@@ -56,7 +56,9 @@ fn sanitize_settings(mut settings: PersistedSettings) -> PersistedSettings {
             removed.push(idx);
         }
     }
-    for idx in removed {
+    // Remap from the end: each removal is applied to indices as they stood
+    // before that removal, so a surviving entry keeps its correct new index.
+    for idx in removed.into_iter().rev() {
         hexedit::write_mode::remap_write_mode(&mut settings.write_mode, idx);
     }
     settings.custom_encodings = kept;
@@ -436,6 +438,55 @@ mod tests {
 
         std::fs::remove_file(&mixed).unwrap();
         std::fs::remove_file(&only_unsupported).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn test_load_settings_remaps_mode_after_multiple_removals() {
+        let dir = std::env::temp_dir().join(format!(
+            "hexedit_multi_removal_settings_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let surviving = dir.join("InventedSurviving.json");
+        let removed = dir.join("InventedRemoved.json");
+        let entries = r#"[{"label":"Mistvale UTF-16LE","encoding_name":"UTF-16LE"},{"label":"Duskhaven 1250","encoding_name":"windows-1250"},{"label":"Elderglen UTF-16BE","encoding_name":"UTF-16BE"},{"label":"Gloomvale 932","encoding_name":"Shift_JIS"}]"#;
+
+        std::fs::write(
+            &surviving,
+            format!(r#"{{"write_mode":"Custom#3","custom_encodings":{entries}}}"#),
+        )
+        .unwrap();
+        std::fs::write(
+            &removed,
+            format!(r#"{{"write_mode":"Custom#2","custom_encodings":{entries}}}"#),
+        )
+        .unwrap();
+
+        let loaded = load_settings_from(&surviving);
+        assert_eq!(
+            loaded
+                .custom_encodings
+                .iter()
+                .map(|e| e.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Duskhaven 1250", "Gloomvale 932"]
+        );
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Custom(1),
+            "the last surviving entry moves from index 3 to index 1"
+        );
+
+        let loaded = load_settings_from(&removed);
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Hex,
+            "a mode pointing at a removed entry must not land on another encoding"
+        );
+
+        std::fs::remove_file(&surviving).unwrap();
+        std::fs::remove_file(&removed).unwrap();
         let _ = std::fs::remove_dir(&dir);
     }
 }
