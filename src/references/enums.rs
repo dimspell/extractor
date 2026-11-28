@@ -60,7 +60,7 @@ impl_wire_value!(SmallRange0to3, u8, from_u8);
 impl_wire_value!(HealItemFlag, u8, from_u8);
 impl_wire_value!(MagicType, u32, from_u32);
 impl_wire_value!(SpellTargetType, u32, from_u32);
-impl_wire_value!(MagicSpellFlag, u32, from_u32);
+impl_wire_value!(TargetSelectionFlag, u32, from_u32);
 impl_wire_value!(MagicSpellConstant, u32, from_u32);
 impl_wire_value!(NpcLookingDirection, i32, from_i32);
 impl_wire_value!(ProductType, i32, from_i32);
@@ -1485,23 +1485,25 @@ impl From<SpellTargetType> for u32 {
     }
 }
 
-/// Magic spell boolean flags
+/// Whether casting a spell requires a target.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u32)]
-pub enum MagicSpellFlag {
-    /// Flag is disabled/false
+pub enum TargetSelectionFlag {
+    /// The spell does not pick a target.
     #[default]
-    Disabled = 0,
-    /// Flag is enabled/true
-    Enabled = 1,
+    #[serde(alias = "Disabled")]
+    NotRequired = 0,
+    /// The spell picks a target.
+    #[serde(alias = "Enabled")]
+    Required = 1,
 }
 
-impl MagicSpellFlag {
+impl TargetSelectionFlag {
     /// Convert from u32 with validation
     pub fn from_u32(value: u32) -> Option<Self> {
         match value {
-            0 => Some(MagicSpellFlag::Disabled),
-            1 => Some(MagicSpellFlag::Enabled),
+            0 => Some(TargetSelectionFlag::NotRequired),
+            1 => Some(TargetSelectionFlag::Required),
             _ => None,
         }
     }
@@ -1514,39 +1516,39 @@ impl MagicSpellFlag {
     /// Convert from display name
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
-            "Disabled" => Some(MagicSpellFlag::Disabled),
-            "Enabled" => Some(MagicSpellFlag::Enabled),
+            "NotRequired" | "Disabled" => Some(TargetSelectionFlag::NotRequired),
+            "Required" | "Enabled" => Some(TargetSelectionFlag::Required),
             _ => None,
         }
     }
 }
 
-impl TryFrom<u32> for MagicSpellFlag {
+impl TryFrom<u32> for TargetSelectionFlag {
     type Error = &'static str;
 
     fn try_from(value: u32) -> Result<Self, Self::Error> {
-        MagicSpellFlag::from_u32(value).ok_or("Invalid magic spell flag value")
+        TargetSelectionFlag::from_u32(value).ok_or("Invalid target selection flag value")
     }
 }
 
-impl From<MagicSpellFlag> for u32 {
-    fn from(flag: MagicSpellFlag) -> Self {
+impl From<TargetSelectionFlag> for u32 {
+    fn from(flag: TargetSelectionFlag) -> Self {
         flag.value()
     }
 }
 
-impl From<MagicSpellFlag> for bool {
-    fn from(flag: MagicSpellFlag) -> Self {
-        flag == MagicSpellFlag::Enabled
+impl From<TargetSelectionFlag> for bool {
+    fn from(flag: TargetSelectionFlag) -> Self {
+        flag == TargetSelectionFlag::Required
     }
 }
 
-impl From<bool> for MagicSpellFlag {
+impl From<bool> for TargetSelectionFlag {
     fn from(value: bool) -> Self {
         if value {
-            MagicSpellFlag::Enabled
+            TargetSelectionFlag::Required
         } else {
-            MagicSpellFlag::Disabled
+            TargetSelectionFlag::NotRequired
         }
     }
 }
@@ -2046,15 +2048,24 @@ mod tests {
     }
 
     #[test]
-    fn test_magic_spell_flag_conversion() {
-        assert_eq!(MagicSpellFlag::from_u32(0), Some(MagicSpellFlag::Disabled));
-        assert_eq!(MagicSpellFlag::from_u32(1), Some(MagicSpellFlag::Enabled));
-        assert_eq!(MagicSpellFlag::from_u32(99), None);
+    fn test_target_selection_flag_conversion() {
+        assert_eq!(
+            TargetSelectionFlag::from_u32(0),
+            Some(TargetSelectionFlag::NotRequired)
+        );
+        assert_eq!(
+            TargetSelectionFlag::from_u32(1),
+            Some(TargetSelectionFlag::Required)
+        );
+        assert_eq!(TargetSelectionFlag::from_u32(99), None);
 
-        assert_eq!(u32::from(MagicSpellFlag::Enabled), 1);
-        assert_eq!(MagicSpellFlag::Enabled.value(), 1);
-        assert!(bool::from(MagicSpellFlag::Enabled));
-        assert_eq!(MagicSpellFlag::from(true), MagicSpellFlag::Enabled);
+        assert_eq!(u32::from(TargetSelectionFlag::Required), 1);
+        assert_eq!(TargetSelectionFlag::Required.value(), 1);
+        assert!(bool::from(TargetSelectionFlag::Required));
+        assert_eq!(
+            TargetSelectionFlag::from(true),
+            TargetSelectionFlag::Required
+        );
     }
 
     #[test]
@@ -2169,7 +2180,7 @@ mod tests {
         assert_wire_fallback!(HealItemFlag, u8, from_u8, 1, 254);
         assert_wire_fallback!(MagicType, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(SpellTargetType, u32, from_u32, 1, u32::MAX);
-        assert_wire_fallback!(MagicSpellFlag, u32, from_u32, 1, u32::MAX);
+        assert_wire_fallback!(TargetSelectionFlag, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(MagicSpellConstant, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(NpcLookingDirection, i32, from_i32, 7, i32::MIN);
         assert_wire_fallback!(ProductType, i32, from_i32, 2, i32::MIN);

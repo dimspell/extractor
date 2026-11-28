@@ -1,10 +1,10 @@
 use crate::components::editable::EditableRecord;
-use dispel_core::{MagicSpell, MagicSpellFlag, MagicType};
+use dispel_core::{MagicSpell, MagicType, TargetSelectionFlag};
 
 use crate::editable_record_fields;
 
 editable_record_fields!(MagicSpell, {
-    { enabled = Enum(MagicSpellFlag, ["Disabled", "Enabled"]) / "Enabled:" },
+    { requires_target = Enum(TargetSelectionFlag, ["NotRequired", "Required"]) / "Requires Target:" },
     { effect_visual_blends_with_background = Boolean / "Effect Visual Blends:" },
     { base_damage = Integer / "Base Damage:" },
     { base_success_rate = Integer / "Base Success Rate:" },

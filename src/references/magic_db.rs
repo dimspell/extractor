@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::references::enums::{MagicSpellFlag, MagicType};
+use crate::references::enums::{MagicType, TargetSelectionFlag};
 use crate::references::extractor::Extractor;
 use dispel_macros::{Extractor, RecordLayout, RecordPatcher};
 use rusqlite::{Connection, Result, params};
@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 /// +--------------------------------------+
 /// | [Record 1] - 88 bytes               |
 /// | - id: i32 (auto-generated)           |
-/// | - enabled: u32 (MagicSpellFlag)      |
+/// | - requires_target: u32 (TargetSelectionFlag) |
 /// | - effect_visual_blends_with_background: u32 (0=Off, 1=On) |
 /// | - base_damage: u32                    |
 /// | - base_success_rate: u32              |
@@ -78,9 +78,11 @@ pub struct MagicSpell {
     #[extractor(index)]
     pub id: i32,
 
-    /// Whether the spell is enabled/available
-    #[extractor(enum_from_u32(type = "MagicSpellFlag"))]
-    pub enabled: MagicSpellFlag,
+    /// Whether casting the spell requires a target.
+    #[extractor(enum_from_u32(type = "TargetSelectionFlag"))]
+    #[serde(alias = "enabled")]
+    #[patcher(field_alias = "enabled")]
+    pub requires_target: TargetSelectionFlag,
 
     /// Selects blended rendering (`1`) rather than direct blitting (`0`) for
     /// the spell's initial visual effect.
@@ -186,7 +188,7 @@ pub fn save_magic_spells(conn: &mut Connection, spells: &[MagicSpell]) -> Result
         for spell in spells {
             stmt.execute(params![
                 spell.id,
-                u32::from(spell.enabled),
+                u32::from(spell.requires_target),
                 spell.effect_visual_blends_with_background,
                 spell.base_damage,
                 spell.base_success_rate,
@@ -261,6 +263,23 @@ mod tests {
     }
 
     #[test]
+    fn test_legacy_patcher_key_sets_requires_target() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let data = spell_bytes(20, 50, 1);
+        let out = MagicSpellPatcher
+            .apply_field(&data, 0, "enabled", &Value::I64(1))
+            .expect("the stored patcher key must still be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(
+            spells[0].requires_target,
+            crate::references::enums::TargetSelectionFlag::Required
+        );
+    }
+
+    #[test]
     fn test_legacy_patcher_key_sets_animation_cycles() {
         use crate::modding::patcher::RecordPatcher;
         use crate::modding::value::Value;
@@ -284,7 +303,10 @@ mod tests {
 
         assert_eq!(spells.len(), 1);
         assert_eq!(spells[0].id, 0);
-        assert_eq!(spells[0].enabled, MagicSpellFlag::Enabled);
+        assert_eq!(
+            spells[0].requires_target,
+            crate::references::enums::TargetSelectionFlag::Required
+        );
         assert_eq!(spells[0].base_damage, 20);
         assert_eq!(spells[0].mana_cost, 50);
         assert_eq!(spells[0].magic_type, MagicType::HolyMagic);

@@ -1018,6 +1018,42 @@ mod renamed_field_labels {
     use dispel_core::{ExtraRef, Extractor, MagicSpell, Monster, WeaponItem};
 
     #[test]
+    fn test_magic_requires_target_flag_accepts_old_names() {
+        let descriptor = MagicSpell::__editable_fields()
+            .iter()
+            .find(|field| field.name == "requires_target")
+            .expect("the targeting flag must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Requires Target:");
+
+        let mut cursor = std::io::Cursor::new(vec![0u8; 88]);
+        let spells = MagicSpell::parse(&mut cursor, 88).unwrap();
+        let mut value = serde_json::to_value(&spells[0]).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("requires_target").is_some());
+        object.insert("enabled".to_string(), serde_json::json!("Disabled"));
+        let restored: MagicSpell = serde_json::from_value(value).unwrap();
+        let value = serde_json::to_value(&restored).unwrap();
+        assert_eq!(
+            value.get("requires_target").and_then(|v| v.as_str()),
+            Some("NotRequired")
+        );
+
+        let mut cursor = std::io::Cursor::new(vec![1u8, 0, 0, 0]);
+        cursor.get_mut().extend_from_slice(&[0u8; 84]);
+        let spells = MagicSpell::parse(&mut cursor, 88).unwrap();
+        let mut value = serde_json::to_value(&spells[0]).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.remove("requires_target");
+        object.insert("enabled".to_string(), serde_json::json!("Enabled"));
+        let restored: MagicSpell = serde_json::from_value(value).unwrap();
+        let value = serde_json::to_value(&restored).unwrap();
+        assert_eq!(
+            value.get("requires_target").and_then(|v| v.as_str()),
+            Some("Required")
+        );
+    }
+
+    #[test]
     fn test_monster_attack_cooldown_label_accepts_old_key() {
         let descriptor = Monster::__editable_fields()
             .iter()

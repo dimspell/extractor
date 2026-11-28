@@ -13,7 +13,7 @@ All fields are little-endian `u32` values. The record ID is its zero-based posit
 
 | Offset | Field                                            | Meaning                                                                                                                                             |
 |-------:|--------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-|      0 | `enabled`                                        | Spell availability flag                                                                                                                             |
+|      0 | `requires_target`                                | `0`=no target required, `1`=target required                                                                                                          |
 |      4 | `effect_visual_blends_with_background`           | `0`=Off, `1`=On — uses blended rendering for the initial spell visual instead of direct blitting                                                    |
 |      8 | `base_damage`                                    | Base damage used by the spell-damage calculation                                                                                                    |
 |     12 | `base_success_rate`                              | Base casting-success chance before skill adjustment                                                                                                 |

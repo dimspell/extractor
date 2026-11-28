@@ -14,9 +14,9 @@ use dispel_core::references::enums::WireValue;
 use dispel_core::{
     BooleanFlag, DialogOwner, DialogType, DialogueScript, DrawItem, EditItem, EditItemEffect,
     EditItemModification, Event, EventNpcRef, EventType, ExtraObjectType, ExtraRef, HealItem,
-    HealItemFlag, MagicSpell, MagicSpellFlag, MagicType, Map, MapLighting, Monster, MonsterAiType,
-    MonsterRef, MonsterSpawn, NPC, NpcInteractionMode, NpcLookingDirection, NpcMovementMode,
-    NpcRoleResult, SmallRange0to3,
+    HealItemFlag, MagicSpell, MagicType, Map, MapLighting, Monster, MonsterAiType, MonsterRef,
+    MonsterSpawn, NPC, NpcInteractionMode, NpcLookingDirection, NpcMovementMode, NpcRoleResult,
+    SmallRange0to3, TargetSelectionFlag,
 };
 
 use super::common::{activate_select_option, filter_select, select_shows, select_values};
@@ -464,7 +464,7 @@ fn test_every_enum_field_round_trips_through_both_views() {
     audit_enum::<EditItem, EditItemModification, u8, _>("modifies_item", DebugFormat);
     audit_enum::<EditItem, EditItemEffect, i16, _>("additional_effect", DebugFormat);
     audit_enum::<MagicSpell, MagicType, u32, _>("magic_type", DebugFormat);
-    audit_enum::<MagicSpell, MagicSpellFlag, u32, _>("enabled", DebugFormat);
+    audit_enum::<MagicSpell, TargetSelectionFlag, u32, _>("requires_target", DebugFormat);
 }
 
 #[test]
