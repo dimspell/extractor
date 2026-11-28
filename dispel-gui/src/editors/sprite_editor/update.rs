@@ -152,10 +152,10 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
         }
 
         // ── Frame editing ────────────────────────────────────────────────────
-        SpriteViewerMessage::InsertFrame => {
+        SpriteViewerMessage::InsertFrame(frame_idx) => {
             viewer.push_undo();
             let seq_idx = viewer.selected_sequence;
-            let frame_idx = viewer.selected_frame;
+            viewer.selected_frame = frame_idx;
             let new_selected = frame_idx + 1;
             let pixel_format = viewer
                 .sprite_file
@@ -185,10 +185,10 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 tab.modified = true;
             }
         }
-        SpriteViewerMessage::DuplicateFrame => {
+        SpriteViewerMessage::DuplicateFrame(frame_idx) => {
             viewer.push_undo();
             let seq_idx = viewer.selected_sequence;
-            let frame_idx = viewer.selected_frame;
+            viewer.selected_frame = frame_idx;
             let new_selected = frame_idx + 1;
             if let Some(ref mut sf) = viewer.sprite_file
                 && let Some(seq) = sf.sequences.get_mut(seq_idx)
@@ -204,9 +204,9 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 tab.modified = true;
             }
         }
-        SpriteViewerMessage::DeleteFrame => {
+        SpriteViewerMessage::DeleteFrame(frame_idx) => {
             let seq_idx = viewer.selected_sequence;
-            let frame_idx = viewer.selected_frame;
+            viewer.selected_frame = frame_idx;
             // Check frame count without mutable borrow
             let can_delete = viewer.sprite_file.as_ref().is_some_and(|sf| {
                 sf.sequences

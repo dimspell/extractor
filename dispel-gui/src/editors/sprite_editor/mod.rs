@@ -11,4 +11,4 @@ pub use state::*;
 pub use update::handle;
 pub use view::view;
 #[cfg(test)]
-pub(crate) use view::view_preview;
+pub(crate) use view::{frame_strip_for_test, view_preview};

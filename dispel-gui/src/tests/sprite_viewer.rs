@@ -542,4 +542,118 @@ mod bmp_viewer_tests {
         assert_eq!(app.state.editors.bmp_viewers[&2].zoom, 1.0);
         assert!(app.state.editors.bmp_viewers[&2].error.is_some());
     }
+
+    #[cfg(feature = "iced_test")]
+    #[test]
+    fn test_duplicate_frame_context_action_targets_clicked_frame() {
+        use crate::editors::sprite_editor::SpriteViewerState;
+        use crate::editors::sprite_editor::frame_strip_for_test;
+        use crate::message::{EditorMessage, Message};
+        use dispel_core::sprite::{SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence};
+        use iced::mouse;
+        use iced_test::selector::Candidate;
+        use std::sync::Mutex;
+
+        static ENV_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe { std::env::set_var("DISPEL_FORCE_CUSTOM_CONTEXT_MENU", "1") };
+
+        let mut app = App::test_new(Workspace::new());
+        app.state.workspace.tabs.push(WorkspaceTab {
+            id: 0,
+            label: "MistvaleFrames.spr".into(),
+            path: None,
+            editor_type: EditorType::SpriteViewer,
+            modified: false,
+            pinned: false,
+        });
+        app.state.workspace.active_tab = Some(0);
+        app.state
+            .editors
+            .sprite_viewers
+            .insert(0, SpriteViewerState::default());
+        let frames = (0..10)
+            .map(|i| SpriteFrameData {
+                unknown: [0u8; 24],
+                origin_x: i * 7,
+                origin_y: 0,
+                width: 1,
+                height: 1,
+                pixel_format: SpritePixelFormat::Rgb565,
+                raw_pixels: vec![0, 0],
+            })
+            .collect();
+        {
+            let viewer = app.state.editors.sprite_viewers.get_mut(&0).unwrap();
+            viewer.sprite_file = Some(SpriteFile {
+                sequences: vec![SpriteSequence {
+                    has_stamp: false,
+                    frames,
+                }],
+            });
+            viewer.selected_frame = 3;
+            viewer.rebuild_preview_frames();
+            viewer.selected_frame = 3;
+        }
+
+        let duplicate_msg = {
+            let viewer = &app.state.editors.sprite_viewers[&0];
+            let mut ui = iced_test::simulator(frame_strip_for_test(viewer));
+            let mut nth = 0usize;
+            let bounds = ui
+                .find(move |candidate: Candidate<'_>| {
+                    if matches!(candidate, Candidate::Focusable { .. }) {
+                        if nth == 8 {
+                            return Some(candidate.bounds());
+                        }
+                        nth += 1;
+                    }
+                    None
+                })
+                .expect("the eighth thumbnail is focusable");
+            ui.point_at(bounds.center());
+            ui.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(
+                mouse::Button::Right,
+            ))]);
+            let entry = ui
+                .find("Duplicate Frame")
+                .expect("Duplicate Frame menu entry");
+            let entry_center = entry.bounds().center();
+            ui.point_at(entry_center);
+            // The menu publishes its action on a left press only after a hover
+            // event has marked the entry as the hovered one.
+            ui.simulate([
+                iced::Event::Mouse(mouse::Event::CursorMoved {
+                    position: entry_center,
+                }),
+                iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            ]);
+            ui.into_messages()
+                .find_map(|message| match message {
+                    Message::Editor(EditorMessage::SpriteViewer(msg))
+                        if format!("{msg:?}").contains("DuplicateFrame") =>
+                    {
+                        Some(msg)
+                    }
+                    _ => None,
+                })
+                .expect("Duplicate Frame action message")
+        };
+
+        let _ = crate::editors::sprite_editor::handle(duplicate_msg, &mut app);
+        unsafe { std::env::remove_var("DISPEL_FORCE_CUSTOM_CONTEXT_MENU") };
+
+        let viewer = &app.state.editors.sprite_viewers[&0];
+        let frames = &viewer.sprite_file.as_ref().unwrap().sequences[0].frames;
+        assert_eq!(frames.len(), 11);
+        assert_eq!(
+            frames[4].origin_x, 28,
+            "frame 4 must be untouched — the duplicate must not go after frame 3"
+        );
+        assert_eq!(
+            frames[9].origin_x, 56,
+            "the duplicate of frame 8 must be inserted at index 9"
+        );
+    }
 }
