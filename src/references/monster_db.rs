@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 /// | - health_points_min: i32             |
 /// | - mana_points_max: i32              |
 /// | - mana_points_min: i32              |
-/// | - walk_speed: i32                    |
+/// | - attack_cooldown_ticks: i32         |
 /// | - to_hit_max: i32                    |
 /// | - to_hit_min: i32                    |
 /// | - to_dodge_max: i32                 |
@@ -124,9 +124,11 @@ pub struct Monster {
     /// Minimum MP limit.
     #[extractor(primitive(type = "i32"))]
     pub mana_points_min: i32,
-    /// Baseline tiles moved per tick.
+    /// Attack cooldown measured in ticks.
     #[extractor(primitive(type = "i32"))]
-    pub walk_speed: i32,
+    #[serde(alias = "walk_speed")]
+    #[patcher(field_alias = "walk_speed")]
+    pub attack_cooldown_ticks: i32,
     /// Upper bound of accuracy.
     #[extractor(primitive(type = "i32"))]
     pub to_hit_max: i32,
@@ -236,7 +238,7 @@ pub fn save_monsters(conn: &mut Connection, monsters: &[Monster]) -> Result<()> 
                 monster.health_points_min,
                 monster.mana_points_max,
                 monster.mana_points_min,
-                monster.walk_speed,
+                monster.attack_cooldown_ticks,
                 monster.to_hit_max,
                 monster.to_hit_min,
                 monster.to_dodge_max,
@@ -311,12 +313,30 @@ mod tests {
     }
 
     #[test]
+    fn test_legacy_patcher_key_sets_attack_cooldown() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let stats = [0i32; 34];
+        let mut data = monster_bytes("MistvaleWolf", &stats);
+        let mut framed = Vec::new();
+        framed.extend_from_slice(&1i32.to_le_bytes());
+        framed.append(&mut data);
+        let out = MonsterPatcher
+            .apply_field(&framed, 0, "walk_speed", &Value::I64(9))
+            .expect("the stored patcher key must still be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let records = Monster::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(records[0].attack_cooldown_ticks, 9);
+    }
+
+    #[test]
     fn parse_single_record() {
         #[rustfmt::skip]
         let stats: [i32; 34] = [
             100, 80,  // hp max/min
             50,  30,  // mp max/min
-            5,        // walk_speed
+            5,        // attack cooldown
             70,  60,  // to_hit max/min
             10,  10,  // to_dodge max/min
             20,  15,  // offense max/min

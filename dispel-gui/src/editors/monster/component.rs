@@ -8,7 +8,7 @@ crate::editable_record_fields!(Monster, {
     { health_points_min = Integer / "HP Min:" },
     { mana_points_max = Integer / "MP Max:" },
     { mana_points_min = Integer / "MP Min:" },
-    { walk_speed = Integer / "Walk Speed:" },
+    { attack_cooldown_ticks = Integer / "Attack Cooldown Ticks:" },
     { to_hit_max = Integer / "To Hit Max:" },
     { to_hit_min = Integer / "To Hit Min:" },
     { to_dodge_max = Integer / "Dodge Max:" },

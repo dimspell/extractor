@@ -1015,7 +1015,40 @@ mod modified_flag_routing {
 
 mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
-    use dispel_core::{ExtraRef, Extractor, MagicSpell, WeaponItem};
+    use dispel_core::{ExtraRef, Extractor, MagicSpell, Monster, WeaponItem};
+
+    #[test]
+    fn test_monster_attack_cooldown_label_accepts_old_key() {
+        let descriptor = Monster::__editable_fields()
+            .iter()
+            .find(|field| field.name == "attack_cooldown_ticks")
+            .expect("the cooldown must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Attack Cooldown Ticks:");
+
+        let mut bytes = Vec::new();
+        Monster::to_writer(
+            &[Monster {
+                name: "MistvaleWolf".into(),
+                ..Default::default()
+            }],
+            &mut bytes,
+        )
+        .unwrap();
+        let mut cursor = std::io::Cursor::new(&bytes);
+        let records = Monster::parse(&mut cursor, bytes.len() as u64).unwrap();
+        let mut value = serde_json::to_value(&records[0]).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("attack_cooldown_ticks").is_some());
+        object.insert("walk_speed".to_string(), serde_json::json!(9));
+        let restored: Monster = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            serde_json::to_value(&restored)
+                .unwrap()
+                .get("attack_cooldown_ticks")
+                .and_then(|v| v.as_i64()),
+            Some(9)
+        );
+    }
 
     #[test]
     fn test_magic_range_label_describes_target_power_cap() {

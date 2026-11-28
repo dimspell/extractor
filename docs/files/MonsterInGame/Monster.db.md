@@ -26,7 +26,7 @@ The tool reads `Monster.db` as fixed-size monster records. Each record holds a n
 - health_points_min: i32
 - mana_points_max: i32
 - mana_points_min: i32
-- walk_speed: i32
+- attack_cooldown_ticks: i32
 - to_hit_max: i32
 - to_hit_min: i32
 - to_dodge_max: i32
@@ -68,7 +68,7 @@ The tool reads `Monster.db` as fixed-size monster records. Each record holds a n
 | health_points_min       | 4    | i32    | Minimum HP floor                       |
 | mana_points_max         | 4    | i32    | Maximum MP limit                       |
 | mana_points_min         | 4    | i32    | Minimum MP limit                       |
-| walk_speed              | 4    | i32    | Baseline tiles moved per tick          |
+| attack_cooldown_ticks   | 4    | i32    | Attack cooldown in ticks               |
 | to_hit_max              | 4    | i32    | Upper bound of accuracy                |
 | to_hit_min              | 4    | i32    | Lower bound of accuracy                |
 | to_dodge_max            | 4    | i32    | Upper bound for evasion rate           |
@@ -128,7 +128,7 @@ pub struct Monster {
     health_points_min: i32,   // Minimum HP
     mana_points_max: i32,     // Maximum MP
     mana_points_min: i32,     // Minimum MP
-    walk_speed: i32,          // Movement speed
+    attack_cooldown_ticks: i32, // Attack cooldown in ticks
     to_hit_max: i32,           // Max accuracy
     to_hit_min: i32,           // Min accuracy
     to_dodge_max: i32,        // Max evasion (usually 10)
