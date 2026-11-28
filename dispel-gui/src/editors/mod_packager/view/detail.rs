@@ -205,7 +205,10 @@ fn describe(action: &ChangeAction) -> String {
 fn preview_value(value: &dispel_core::modding::Value) -> String {
     use dispel_core::modding::Value;
     match value {
-        Value::String(s) if s.len() > 40 => format!("\"{}…\"", &s[..40]),
+        Value::String(s) if s.chars().count() > 40 => {
+            let prefix: String = s.chars().take(40).collect();
+            format!("\"{prefix}…\"")
+        }
         Value::String(s) => format!("\"{s}\""),
         Value::I64(i) => i.to_string(),
         Value::F64(f) => f.to_string(),
@@ -221,5 +224,27 @@ fn action_btn(label: &str, msg: ModPackagerMessage, disabled: bool) -> button::B
         b
     } else {
         b.on_press(Message::mod_packager(msg))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dispel_core::modding::Value;
+
+    #[test]
+    fn test_preview_value_truncates_on_char_boundary() {
+        // A two-byte character starting at byte 39 makes byte 40 fall in the
+        // middle of it; slicing by bytes would panic here.
+        let mut text = "MistvaleDuskhaven".repeat(3);
+        text.truncate(39);
+        text.push('é');
+        text.push_str("ElderglenTail");
+        let rendered = preview_value(&Value::String(text));
+
+        assert!(rendered.ends_with('"'));
+        assert!(rendered.contains('…'));
+        assert!(rendered.contains('é'), "the split character must survive");
+        assert_eq!(rendered.matches('…').count(), 1);
     }
 }
