@@ -27,7 +27,7 @@ Known files store zero at offset 236. The tool reads this word as `weapon_item_i
 |    256 |    2 | i16    | `attack`           | Attack bonus                                   |
 |    258 |    2 | i16    | `defense`          | Defence bonus                                  |
 |    260 |    2 | i16    | `magical_strength` | Magic-power bonus                              |
-|    262 |    2 | i16    | `durability`       | Item durability                                |
+|    262 |    2 | i16    | `modification_budget` | Remaining workshop modification budget       |
 |    264 |    2 | i16    | `reserved_0x108`   | Reserved; zero by default              |
 |    266 |    2 | i16    | `reserved_0x10a`   | Reserved; zero by default              |
 |    268 |    2 | i16    | `req_strength`     | Minimum strength                               |

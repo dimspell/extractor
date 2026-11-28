@@ -1015,7 +1015,40 @@ mod modified_flag_routing {
 
 mod renamed_field_labels {
     use crate::components::editable::EditableRecordGenerated;
-    use dispel_core::ExtraRef;
+    use dispel_core::{ExtraRef, Extractor, WeaponItem};
+
+    #[test]
+    fn test_weapon_modification_budget_label_accepts_old_key() {
+        let descriptor = WeaponItem::__editable_fields()
+            .iter()
+            .find(|field| field.name == "modification_budget")
+            .expect("the workshop budget must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Modification Budget:");
+
+        let mut bytes = Vec::new();
+        WeaponItem::to_writer(
+            &[WeaponItem {
+                name: "Mistvale Blade".into(),
+                ..Default::default()
+            }],
+            &mut bytes,
+        )
+        .unwrap();
+        let mut cursor = std::io::Cursor::new(&bytes);
+        let records = WeaponItem::parse(&mut cursor, bytes.len() as u64).unwrap();
+        let mut value = serde_json::to_value(&records[0]).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("modification_budget").is_some());
+        object.insert("durability".to_string(), serde_json::json!(5));
+        let restored: WeaponItem = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            serde_json::to_value(&restored)
+                .unwrap()
+                .get("modification_budget")
+                .and_then(|v| v.as_i64()),
+            Some(5)
+        );
+    }
 
     #[test]
     fn test_extra_ref_reset_frame_label_accepts_old_key() {

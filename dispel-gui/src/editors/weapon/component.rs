@@ -19,7 +19,7 @@ editable_record_fields!(WeaponItem, {
     { attack = Integer / "Attack:" },
     { defense = Integer / "Defense:" },
     { magical_strength = Integer / "Magic Strength:" },
-    { durability = Integer / "Durability:" },
+    { modification_budget = Integer / "Modification Budget:" },
     { reserved_0x108 = Integer / "Reserved (0x108):" },
     { reserved_0x10a = Integer / "Reserved (0x10A):" },
     { req_strength = Integer / "Required STR:" },

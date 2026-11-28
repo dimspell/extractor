@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 /// | - attack: i16 (offense)              |
 /// | - defense: i16 (armor class)         |
 /// | - magical_strength: i16 (magical)    |
-/// | - durability: i16 (item HP)          |
+/// | - modification_budget: i16 (budget)  |
 /// | - reserved_0x108: i16                |
 /// | - reserved_0x10a: i16                |
 /// | - req_strength: i16 (requirement)    |
@@ -66,7 +66,7 @@ use serde::{Deserialize, Serialize};
 /// - **Stat Modifiers**: `health_points`, `mana_points`, `strength`, `agility`, `wisdom`, `constitution`
 /// - **Combat Stats**: `to_dodge` (evasion), `to_hit` (accuracy), `attack` (offense), `defense` (armor)
 /// - **Magical**: `magical_strength` (magical power)
-/// - **Durability**: `durability` (item HP/wear limit)
+/// - **Workshop**: `modification_budget` (remaining modification budget)
 /// - **Requirements**: `req_strength`, `req_agility`, `req_wisdom` (minimum stats to equip)
 /// - **Runtime identity**: `weapon_item_id` is overwritten with the zero-based
 ///   record index at load time.
@@ -77,7 +77,7 @@ use serde::{Deserialize, Serialize};
 /// # Special Values
 ///
 /// - `base_price`: i32 economic value
-/// - `durability`: Item health points before destruction
+/// - `modification_budget`: remaining workshop budget
 /// - `weapon_item_id`: Runtime-only ID; the on-disk value is ignored and replaced
 ///   with the record index when the database loads.
 /// - `reserved_0x*`: Preserved 16-bit values. All are zero by default.
@@ -86,7 +86,7 @@ use serde::{Deserialize, Serialize};
 /// # File Purpose
 ///
 /// Defines weapons and armor with stat modifications,
-/// requirements, and durability. Used for equipment
+/// requirements, and the modification budget. Used for equipment
 /// system, character progression, and combat mechanics.
 #[derive(
     Debug,
@@ -155,9 +155,11 @@ pub struct WeaponItem {
     /// Enhanced magical defense/offense.
     #[extractor(primitive(type = "i16"))]
     pub magical_strength: i16,
-    /// Item health points or wear limit.
+    /// Remaining workshop modification budget.
     #[extractor(primitive(type = "i16"))]
-    pub durability: i16,
+    #[serde(alias = "durability")]
+    #[patcher(field_alias = "durability")]
+    pub modification_budget: i16,
     /// Reserved serialized word at byte offset `0x108`. It is zero by default
     /// with no observed reader.
     #[extractor(padding(count = 1, type = "i16"))]
@@ -217,7 +219,7 @@ pub fn save_weapons(conn: &mut Connection, weapons: &[WeaponItem]) -> Result<()>
                 weapon.attack,
                 weapon.defense,
                 weapon.magical_strength,
-                weapon.durability,
+                weapon.modification_budget,
                 weapon.reserved_0x108,
                 weapon.reserved_0x10a,
                 weapon.req_strength,
@@ -251,8 +253,23 @@ mod tests {
         rec.extend(vec![0u8; 8]); // hp, mp, str, agi
         rec.extend(vec![0u8; 8]); // wis, con, dodge, to_hit
         rec.extend_from_slice(&attack.to_le_bytes());
-        rec.extend(vec![0u8; 26]); // defense, magical_str, durability, pads, reqs
+        rec.extend(vec![0u8; 26]); // defense, magical_str, budget, pads, reqs
         rec
+    }
+
+    #[test]
+    fn test_legacy_patcher_key_sets_modification_budget() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let mut data = 1i32.to_le_bytes().to_vec();
+        data.extend(weapon_bytes("MistvaleBlade", 100, 3, 12));
+        let out = WeaponItemPatcher
+            .apply_field(&data, 0, "durability", &Value::I64(25))
+            .expect("the stored patcher key must still be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let records = WeaponItem::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(records[0].modification_budget, 25);
     }
 
     #[test]
