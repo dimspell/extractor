@@ -112,7 +112,7 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub effect_animation_repeats: u32,
 
-    /// Maximum target distance checked by the casting code.
+    /// Maximum magic power a target may have for the spell to affect it.
     #[extractor(primitive(type = "u32"))]
     pub range: u32,
 

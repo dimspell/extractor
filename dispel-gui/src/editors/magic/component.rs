@@ -12,7 +12,7 @@ editable_record_fields!(MagicSpell, {
     { reserved_0x14 = Integer / "Reserved (0x14):" },
     { reserved_0x18 = Integer / "Reserved (0x18):" },
     { effect_animation_repeats = Boolean / "Effect Animation Repeats:" },
-    { range = Integer / "Range:" },
+    { range = Integer / "Max Target Magic Power:" },
     { reserved_0x24 = Integer / "Reserved (0x24):" },
     { cast_duration = Integer / "Cast Duration:" },
     { animation_data_index = Integer / "Animation Data Index:" },

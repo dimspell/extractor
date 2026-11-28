@@ -1018,6 +1018,15 @@ mod renamed_field_labels {
     use dispel_core::{ExtraRef, Extractor, MagicSpell, WeaponItem};
 
     #[test]
+    fn test_magic_range_label_describes_target_power_cap() {
+        let descriptor = MagicSpell::__editable_fields()
+            .iter()
+            .find(|field| field.name == "range")
+            .expect("range stays an editable field");
+        assert_eq!(descriptor.label, "Max Target Magic Power:");
+    }
+
+    #[test]
     fn test_magic_animation_cycles_is_an_integer_field() {
         let descriptor = MagicSpell::__editable_fields()
             .iter()
