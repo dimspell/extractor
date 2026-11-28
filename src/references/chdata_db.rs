@@ -78,12 +78,12 @@ pub struct ChData {
     /// Derived-stat bonus for the Knight class: added to defense (AGI-derived).
     #[extractor(primitive(type = "i32"))]
     pub knight_defense_bonus: i32,
-    /// Derived-stat bonus for the Archer class: added to dodge_rate (CON-derived).
-    #[extractor(primitive(type = "i32"))]
-    pub archer_dodge_bonus: i32,
-    /// Derived-stat bonus for the Archer class: added to hit_rate (CON-derived).
+    /// Archer accuracy bonus.
     #[extractor(primitive(type = "i32"))]
     pub archer_hit_bonus: i32,
+    /// Archer dodge bonus at offset 0x4C (CON-derived).
+    #[extractor(primitive(type = "i32"))]
+    pub archer_dodge_bonus: i32,
     /// Derived-stat bonus for the Mage class: added to magic_power (WIS-derived).
     #[extractor(primitive(type = "i32"))]
     pub mage_magic_power_bonus: i32,

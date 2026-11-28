@@ -61,7 +61,9 @@ impl RecordPatcher for DialogueScriptPatcher {
                 )));
             }
             "required_event_id" => rec.required_event_id = parse_optional_i32(field, new)?,
-            "next_dialog_to_check" => rec.fallback_dialog_id = parse_optional_i32(field, new)?,
+            "fallback_dialog_id" | "next_dialog_to_check" => {
+                rec.fallback_dialog_id = parse_optional_i32(field, new)?
+            }
             "dialog_id" => rec.dialog_id = parse_optional_i32(field, new)?,
             "next_dialog_id1" => rec.next_dialog_id1 = parse_optional_i32(field, new)?,
             "next_dialog_id2" => rec.next_dialog_id2 = parse_optional_i32(field, new)?,
@@ -149,7 +151,7 @@ impl RecordPatcher for DialogueParagraphPatcher {
                 Value::String(s) => rec.comment = s.clone(),
                 _ => return Err(wrong_type(Self::RECORD_NAME, field, "string", new)),
             },
-            "param1" => rec.next_page_id = parse_i32(field, new)?,
+            "next_page_id" | "param1" => rec.next_page_id = parse_i32(field, new)?,
             "wave_ini_entry_id" => rec.wave_ini_entry_id = parse_i32(field, new)?,
             other => return Err(unknown_field(Self::RECORD_NAME, other)),
         }
@@ -189,6 +191,24 @@ mod tests {
 
     fn parse_dlgs(b: &[u8]) -> Vec<DialogueScript> {
         DialogueScript::parse(&mut Cursor::new(b), b.len() as u64).unwrap()
+    }
+
+    #[test]
+    fn dlg_new_fallback_key_is_accepted() {
+        let p = DialogueScriptPatcher;
+        let out = p
+            .apply_field(&dlg_blob(), 0, "fallback_dialog_id", &Value::I64(55))
+            .expect("the new key must be accepted by the patcher");
+        assert_eq!(parse_dlgs(&out)[0].fallback_dialog_id, Some(55));
+    }
+
+    #[test]
+    fn dlg_legacy_next_dialog_key_still_works() {
+        let p = DialogueScriptPatcher;
+        let out = p
+            .apply_field(&dlg_blob(), 0, "next_dialog_to_check", &Value::I64(65))
+            .expect("the stored key must still be accepted");
+        assert_eq!(parse_dlgs(&out)[0].fallback_dialog_id, Some(65));
     }
 
     #[test]
@@ -251,6 +271,15 @@ mod tests {
 
     fn parse_paras(b: &[u8]) -> Vec<DialogueParagraph> {
         DialogueParagraph::parse(&mut Cursor::new(b), b.len() as u64).unwrap()
+    }
+
+    #[test]
+    fn pgp_new_next_page_key_is_accepted() {
+        let p = DialogueParagraphPatcher;
+        let out = p
+            .apply_field(&pgp_blob(), 0, "next_page_id", &Value::I64(27))
+            .expect("the new key must be accepted by the patcher");
+        assert_eq!(parse_paras(&out)[0].next_page_id, 27);
     }
 
     #[test]
