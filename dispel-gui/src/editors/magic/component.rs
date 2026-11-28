@@ -1,5 +1,5 @@
 use crate::components::editable::EditableRecord;
-use dispel_core::{MagicSpell, MagicSpellFlag, MagicType, SpellTargetType};
+use dispel_core::{MagicSpell, MagicSpellFlag, MagicType};
 
 use crate::editable_record_fields;
 
@@ -25,7 +25,7 @@ editable_record_fields!(MagicSpell, {
     { animation_set_id = Integer / "Animation Set ID:" },
     { effect_visual_id = Integer / "Effect Visual ID:" },
     { icon_id = Integer / "Icon ID:" },
-    { targeting_mode = Enum(SpellTargetType, ["Single", "SelfTarget", "AreaOfEffect", "MultiTarget"]) / "Targeting Mode:" },
+    { target_animation_cycles = Integer / "Target FX Cycles:" },
 });
 
 impl EditableRecord for MagicSpell {

@@ -16,7 +16,7 @@ use dispel_core::{
     EditItemModification, Event, EventNpcRef, EventType, ExtraObjectType, ExtraRef, HealItem,
     HealItemFlag, MagicSpell, MagicSpellFlag, MagicType, Map, MapLighting, Monster, MonsterAiType,
     MonsterRef, MonsterSpawn, NPC, NpcInteractionMode, NpcLookingDirection, NpcMovementMode,
-    NpcRoleResult, SmallRange0to3, SpellTargetType,
+    NpcRoleResult, SmallRange0to3,
 };
 
 use super::common::{activate_select_option, filter_select, select_shows, select_values};
@@ -464,7 +464,6 @@ fn test_every_enum_field_round_trips_through_both_views() {
     audit_enum::<EditItem, EditItemModification, u8, _>("modifies_item", DebugFormat);
     audit_enum::<EditItem, EditItemEffect, i16, _>("additional_effect", DebugFormat);
     audit_enum::<MagicSpell, MagicType, u32, _>("magic_type", DebugFormat);
-    audit_enum::<MagicSpell, SpellTargetType, u32, _>("targeting_mode", DebugFormat);
     audit_enum::<MagicSpell, MagicSpellFlag, u32, _>("enabled", DebugFormat);
 }
 

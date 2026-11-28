@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::references::enums::{MagicSpellFlag, MagicType, SpellTargetType};
+use crate::references::enums::{MagicSpellFlag, MagicType};
 use crate::references::extractor::Extractor;
 use dispel_macros::{Extractor, RecordLayout, RecordPatcher};
 use rusqlite::{Connection, Result, params};
@@ -49,7 +49,7 @@ use serde::{Deserialize, Serialize};
 /// | - animation_set_id: u32               |
 /// | - effect_visual_id: u32               |
 /// | - icon_id: u32                       |
-/// | - targeting_mode: u32 (SpellTargetType)|
+/// | - target_animation_cycles: u32 (FX count)|
 /// +--------------------------------------+
 /// | [Record 2]                           |
 /// | ... (same structure) ...             |
@@ -168,9 +168,11 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub icon_id: u32,
 
-    /// Targeting-mode configuration. Exact values need further confirmation.
-    #[extractor(enum_from_u32(type = "SpellTargetType"))]
-    pub targeting_mode: SpellTargetType,
+    /// Number of times the stationary target animation cycles.
+    #[extractor(primitive(type = "u32"))]
+    #[serde(alias = "targeting_mode")]
+    #[patcher(field_alias = "targeting_mode")]
+    pub target_animation_cycles: u32,
 }
 
 pub fn read_magic_db(source_path: &Path) -> std::io::Result<Vec<MagicSpell>> {
@@ -205,7 +207,7 @@ pub fn save_magic_spells(conn: &mut Connection, spells: &[MagicSpell]) -> Result
                 spell.animation_set_id,
                 spell.effect_visual_id,
                 spell.icon_id,
-                u32::from(spell.targeting_mode),
+                spell.target_animation_cycles,
             ])?;
         }
     }
@@ -226,11 +228,11 @@ impl std::fmt::Display for MagicSpell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::references::enums::{MagicType, SpellTargetType};
+    use crate::references::enums::MagicType;
 
     use std::io::Cursor;
 
-    fn spell_bytes(base_damage: u32, mana_cost: u32, targeting_mode: u32) -> Vec<u8> {
+    fn spell_bytes(base_damage: u32, mana_cost: u32, target_animation_cycles: u32) -> Vec<u8> {
         let fields: [u32; 22] = [
             1, // enabled
             1, // effect_visual_blends_with_background
@@ -253,9 +255,23 @@ mod tests {
             1,  // animation_set_id
             2,  // effect_visual_id
             3,  // icon_id
-            targeting_mode,
+            target_animation_cycles,
         ];
         fields.iter().flat_map(|&v| v.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn test_legacy_patcher_key_sets_animation_cycles() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let data = spell_bytes(20, 50, 1);
+        let out = MagicSpellPatcher
+            .apply_field(&data, 0, "targeting_mode", &Value::I64(7))
+            .expect("the stored patcher key must still be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(spells[0].target_animation_cycles, 7);
     }
 
     #[test]
@@ -272,7 +288,7 @@ mod tests {
         assert_eq!(spells[0].base_damage, 20);
         assert_eq!(spells[0].mana_cost, 50);
         assert_eq!(spells[0].magic_type, MagicType::HolyMagic);
-        assert_eq!(spells[0].targeting_mode, SpellTargetType::Single);
+        assert_eq!(spells[0].target_animation_cycles, 1);
     }
 
     #[test]
@@ -287,7 +303,7 @@ mod tests {
         assert_eq!(spells.len(), 2);
         assert_eq!(spells[0].mana_cost, 30);
         assert_eq!(spells[1].mana_cost, 80);
-        assert_eq!(spells[1].targeting_mode, SpellTargetType::AreaOfEffect);
+        assert_eq!(spells[1].target_animation_cycles, 3);
     }
 
     #[test]

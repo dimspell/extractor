@@ -1014,8 +1014,38 @@ mod modified_flag_routing {
 // ============================================================================
 
 mod renamed_field_labels {
-    use crate::components::editable::EditableRecordGenerated;
-    use dispel_core::{ExtraRef, Extractor, WeaponItem};
+    use crate::components::editable::{EditableRecordGenerated, FieldKind};
+    use dispel_core::{ExtraRef, Extractor, MagicSpell, WeaponItem};
+
+    #[test]
+    fn test_magic_animation_cycles_is_an_integer_field() {
+        let descriptor = MagicSpell::__editable_fields()
+            .iter()
+            .find(|field| field.name == "target_animation_cycles")
+            .expect("the animation cycle count must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Target FX Cycles:");
+        assert!(
+            matches!(descriptor.kind, FieldKind::Integer),
+            "the cycle count is a number, not a pick list"
+        );
+
+        let mut bytes = vec![0u8; 88];
+        bytes[84..88].copy_from_slice(&7u32.to_le_bytes());
+        let mut cursor = std::io::Cursor::new(&bytes);
+        let spells = MagicSpell::parse(&mut cursor, bytes.len() as u64).unwrap();
+        let mut value = serde_json::to_value(&spells[0]).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("target_animation_cycles").is_some());
+        object.insert("targeting_mode".to_string(), serde_json::json!(7));
+        let restored: MagicSpell = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            serde_json::to_value(&restored)
+                .unwrap()
+                .get("target_animation_cycles")
+                .and_then(|v| v.as_u64()),
+            Some(7)
+        );
+    }
 
     #[test]
     fn test_weapon_modification_budget_label_accepts_old_key() {

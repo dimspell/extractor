@@ -31,7 +31,7 @@ All fields are little-endian `u32` values. The record ID is its zero-based posit
 |     72 | `animation_set_id`                               | Cast-animation set                                                                                                                                  |
 |     76 | `effect_visual_id`                               | Visual/projectile mapping selected when casting                                                                                                     |
 |     80 | `icon_id`                                        | UI icon ID (inferred from its use as a UI-facing ID)                                                                                                |
-|     84 | `targeting_mode`                                 | Targeting-mode configuration; exact value meanings need confirmation                                                                                |
+|     84 | `target_animation_cycles`                        | Number of times the stationary target animation cycles                                                                                              |
 
 ## Field semantics
 
