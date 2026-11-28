@@ -29,10 +29,10 @@
 | 196 | u32  | `game.tmp` journal key identifying the current session's payload                              |
 | 200 | u32  | map/world id active at save time                                                              |
 | 204 | u32  | reserved; zero in known files                                                                 |
-| 208 | u32  | payload element count A — snapshot used as size multiplier when traversing the `game.tmp` log |
-| 212 | u32  | payload element count B (same role)                                                           |
-| 216 | u32  | payload element count C (same role)                                                           |
-| 220 | u32  | payload element count D (same role)                                                           |
+| 208 | u32  | monster journal record stride — size multiplier for traversing the `game.tmp` log            |
+| 212 | u32  | NPC journal record stride (same role)                                                        |
+| 216 | u32  | spell journal record stride (same role)                                                      |
+| 220 | u32  | extra journal record stride (same role)                                                      |
 
 ## Usage
 

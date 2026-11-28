@@ -2,7 +2,7 @@
 //!
 //! Hand-written because the editable surface is the 32-byte global tail of a
 //! single fixed-size record, addressed by dotted field paths
-//! (`tail.game_version`, `tail.payload_counts.0`, …) rather than the flat
+//! (`tail.game_version`, `tail.journal_strides.0`, …) rather than the flat
 //! field names the derive macros generate.
 
 use crate::modding::error::{ModdingError, Result};
@@ -44,12 +44,10 @@ impl RecordPatcher for SaveIfoPatcher {
             "tail.map_id" => ifo.map_id = parse_u32(field, new)?,
             "tail.reserved" => ifo.reserved = parse_u32(field, new)?,
             other => {
-                let index = other
-                    .strip_prefix("tail.payload_counts.")
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .filter(|&i| i < ifo.payload_counts.len())
+                let index = stride_index(other)
+                    .filter(|&i| i < ifo.journal_strides.len())
                     .ok_or_else(|| unknown_field(Self::RECORD_NAME, other))?;
-                ifo.payload_counts[index] = parse_u32(field, new)?;
+                ifo.journal_strides[index] = parse_u32(field, new)?;
             }
         }
 
@@ -57,6 +55,14 @@ impl RecordPatcher for SaveIfoPatcher {
         ifo.write_to(&mut out)?;
         Ok(out)
     }
+}
+
+/// Read a stride index from either the current or the stored field path.
+fn stride_index(field: &str) -> Option<usize> {
+    field
+        .strip_prefix("tail.journal_strides.")
+        .or_else(|| field.strip_prefix("tail.payload_counts."))
+        .and_then(|s| s.parse::<usize>().ok())
 }
 
 fn parse_f32(field: &str, new: &Value) -> Result<f32> {
@@ -94,7 +100,7 @@ mod tests {
             game_tmp_key: 6,
             map_id: 12,
             reserved: 0,
-            payload_counts: [329, 349, 0, 200],
+            journal_strides: [329, 349, 0, 200],
         };
         let mut out = Vec::new();
         ifo.write_to(&mut out).unwrap();
@@ -120,7 +126,7 @@ mod tests {
 
         let patched = apply(&original, "tail.payload_counts.2", Value::I64(42));
         let ifo = SaveIfo::parse(&patched).unwrap();
-        assert_eq!(ifo.payload_counts, [329, 349, 42, 200]);
+        assert_eq!(ifo.journal_strides, [329, 349, 42, 200]);
     }
 
     #[test]
