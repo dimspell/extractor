@@ -20,7 +20,7 @@ editable_record_fields!(MagicSpell, {
     { effect_type = Integer / "Effect Type:" },
     { effect_modifier = Integer / "Effect Modifier:" },
     { reserved_0x3c = Integer / "Reserved (0x3C):" },
-    { magic_type = Enum(MagicType, ["Magic", "HolyMagic", "DarkMagic", "Fire", "Water", "Earth", "Air"]) / "Magic Type:" },
+    { magic_type = Enum(MagicType, ["Magic", "HolyMagic", "DarkMagic", "Fire (no proficiency)", "Water (no proficiency)", "Earth (no proficiency)", "Air (no proficiency)"]) / "Magic Type:" },
     { target_animation_blends_with_background = Boolean / "Target Animation Blends:" },
     { animation_set_id = Integer / "Animation Set ID:" },
     { effect_visual_id = Integer / "Effect Visual ID:" },
@@ -29,7 +29,25 @@ editable_record_fields!(MagicSpell, {
 });
 
 impl EditableRecord for MagicSpell {
-    crate::editable_record_delegate!();
+    fn field_descriptors() -> &'static [crate::components::editable::FieldDescriptor] {
+        <Self as crate::components::editable::EditableRecordGenerated>::__editable_fields()
+    }
+
+    fn get_field(&self, f: &str) -> String {
+        if f == "magic_type"
+            && matches!(
+                self.magic_type,
+                MagicType::Fire | MagicType::Water | MagicType::Earth | MagicType::Air
+            )
+        {
+            return format!("{:?} (no proficiency)", self.magic_type);
+        }
+        <Self as crate::components::editable::EditableRecordGenerated>::__editable_get(self, f)
+    }
+
+    fn set_field(&mut self, f: &str, v: String) -> bool {
+        <Self as crate::components::editable::EditableRecordGenerated>::__editable_set(self, f, v)
+    }
 
     fn list_label(&self) -> String {
         format!(

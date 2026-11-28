@@ -148,8 +148,8 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub reserved_0x3c: u32,
 
-    /// Magic type (Magic=0, HolyMagic=1, DarkMagic=2) — selects which character
-    /// magic-skill attribute drives damage, success, and mana-cost calculations.
+    /// Magic type. Wizardry, holy and dark magic have a proficiency that feeds
+    /// damage, success and mana-cost calculations; the elemental types do not.
     #[extractor(enum_from_u32(type = "MagicType"))]
     pub magic_type: MagicType,
 

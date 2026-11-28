@@ -1015,6 +1015,25 @@ mod modified_flag_routing {
 
 mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
+
+    #[test]
+    fn test_magic_type_options_mark_elemental_schools_without_proficiency() {
+        let descriptor = MagicSpell::__editable_fields()
+            .iter()
+            .find(|field| field.name == "magic_type")
+            .expect("magic type must be exposed in the inspector");
+        let FieldKind::Enum { variants } = &descriptor.kind else {
+            panic!("magic type must be an enum");
+        };
+        for school in ["Fire", "Water", "Earth", "Air"] {
+            let label = format!("{school} (no proficiency)");
+            assert!(variants.contains(&label.as_str()), "missing option {label}");
+        }
+        for school in ["Magic", "HolyMagic", "DarkMagic"] {
+            assert!(variants.contains(&school), "missing option {school}");
+        }
+    }
+
     use dispel_core::{
         EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell, Monster, MonsterIni,
         WeaponItem,

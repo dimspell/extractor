@@ -1358,9 +1358,9 @@ impl From<bool> for HealItemFlag {
 
 /// Magic type classification for spells.
 ///
-/// Each spell belongs to one of seven types: three schools of magic plus four
-/// elemental types. The player's proficiency in a type rises as they cast
-/// spells of that type.
+/// Each spell belongs to one of seven types. Only wizardry, holy and dark magic
+/// have a proficiency that rises as their spells are cast; the four elemental
+/// types have no proficiency progression.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u32)]
 pub enum MagicType {
@@ -1407,10 +1407,10 @@ impl MagicType {
             "Magic" => Some(MagicType::Magic),
             "HolyMagic" => Some(MagicType::HolyMagic),
             "DarkMagic" => Some(MagicType::DarkMagic),
-            "Fire" => Some(MagicType::Fire),
-            "Water" => Some(MagicType::Water),
-            "Earth" => Some(MagicType::Earth),
-            "Air" => Some(MagicType::Air),
+            "Fire" | "Fire (no proficiency)" => Some(MagicType::Fire),
+            "Water" | "Water (no proficiency)" => Some(MagicType::Water),
+            "Earth" | "Earth (no proficiency)" => Some(MagicType::Earth),
+            "Air" | "Air (no proficiency)" => Some(MagicType::Air),
             _ => None,
         }
     }
