@@ -179,7 +179,7 @@ Core modules: `apply`, `bsdiff`, `change`, `changelog`, `conflicts`, `manifest`,
 The directory holds 118 SQL files: 59 `create_table_*.sql` files for schema DDL and 59 parameterized `insert_*.sql` files. `database.rs` runs them to drop and recreate the schema. The schema has no foreign keys. Code enforces relationships.
 
 ### Tests
-The root crate has **95 `#[cfg(test)]` blocks across 87 `.rs` files**. Parsers use hardcoded byte-slice unit tests. Save-file round-trip checking lives in `examples/check_save_roundtrip.rs`.
+The root crate has **96 `#[cfg(test)]` blocks across 88 `.rs` files**. Parsers use hardcoded byte-slice unit tests. Save-file round-trip checking lives in `examples/check_save_roundtrip.rs`.
 
 ---
 
@@ -495,7 +495,7 @@ Read the relevant `docs/files/*.md` before you change a parser.
 ### Testing
 Effective tests: find real bugs. Compilation alone is not enough. Prefer `iced_test` integration tests that simulate user flows. They catch behavioural regressions, state corruption and edge cases.
 
-- **dispel-core**: unit test every new parser with hardcoded byte slices (95 `#[cfg(test)]` blocks across 87 `.rs` files)
+- **dispel-core**: unit test every new parser with hardcoded byte slices (96 `#[cfg(test)]` blocks across 88 `.rs` files)
 - dispel-gui: write iced_test integration tests that simulate user flows, such as tab opens, data edits, undo, redo and saves. Test state transitions and behaviour, not visuals. The dedicated suite is in `dispel-gui/src/tests/` (30 files), with co-located `#[cfg(test)]` blocks.
 - **Round-trip checks**: `examples/check_save_roundtrip.rs` (parse → write → compare)
 - **Test naming**: `test_${scenario}_${condition}` e.g. `test_undo_weapon_editor_empty_history`
