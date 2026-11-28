@@ -1008,3 +1008,45 @@ mod modified_flag_routing {
         );
     }
 }
+
+// ============================================================================
+// Structural edits must mark the tab dirty
+// ============================================================================
+
+mod structural_edit_tests {
+    use super::*;
+
+    #[test]
+    fn store_product_edit_marks_tab_modified_and_save_clears_it() {
+        use crate::editors::store::{EditableProduct, StoreEditorMessage, handle};
+        use std::path::PathBuf;
+
+        let mut app = App::test_new(Workspace::new());
+        app.state.workspace.open(
+            "MistvaleStore.DB".into(),
+            Some(PathBuf::from("CharacterInGame/STORE.DB")),
+        );
+        app.state.editors.store_editor.edit_products = vec![EditableProduct {
+            order: 0,
+            product_type: 1,
+            item_id: 0,
+        }];
+        assert!(!app.state.workspace.tabs[0].modified);
+
+        let _ = handle(
+            StoreEditorMessage::ProductFieldChanged(0, "item_id".into(), "42".into()),
+            &mut app,
+        );
+        assert_eq!(app.state.editors.store_editor.edit_products[0].item_id, 42);
+        assert!(
+            app.state.workspace.tabs[0].modified,
+            "editing a store product must mark the tab dirty"
+        );
+
+        let _ = handle(StoreEditorMessage::Saved(Ok(())), &mut app);
+        assert!(
+            !app.state.workspace.tabs[0].modified,
+            "a successful save must clear the dirty flag"
+        );
+    }
+}

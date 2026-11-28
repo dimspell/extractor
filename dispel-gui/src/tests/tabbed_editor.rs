@@ -81,6 +81,37 @@ mod tabbed_editor_lifecycle_tests {
     }
 
     #[test]
+    fn add_and_remove_entry_mark_tab_modified() {
+        use crate::editors::npc_ref::{NpcRefEditorMessage, handle};
+        use dispel_core::NPC;
+
+        let mut app = app_with_tabbed_editor(EditorType::NpcRefEditor);
+        let tab_id = app.state.workspace.active().unwrap().id;
+        app.state
+            .editors
+            .npc_ref_editor
+            .editors
+            .get_mut(&tab_id)
+            .unwrap()
+            .editor
+            .catalog = Some(vec![NPC::default()]);
+        assert!(!app.state.workspace.tabs[0].modified);
+
+        let _ = handle(NpcRefEditorMessage::AddEntry, &mut app);
+        assert!(
+            app.state.workspace.tabs[0].modified,
+            "adding a record must mark the tab dirty"
+        );
+
+        app.state.workspace.tabs[0].modified = false;
+        let _ = handle(NpcRefEditorMessage::RemoveEntry(0), &mut app);
+        assert!(
+            app.state.workspace.tabs[0].modified,
+            "removing a record must mark the tab dirty"
+        );
+    }
+
+    #[test]
     fn remove_tab_clears_tabbed_editor_entries() {
         let mut app = app_with_tabbed_editor(EditorType::MonsterRefEditor);
         let tab_id = app.state.workspace.active().unwrap().id;
