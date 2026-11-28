@@ -5,6 +5,7 @@ use std::io::{BufReader, Result, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::map::tileset::{TILE_HEIGHT, Tile, plot_tile, plot_tile_opaque};
+use crate::map::{OverlayMode, RoofBlitMode};
 use crate::sprite::{ImageInfo, rgb16_565_produce_color};
 use byteorder::{LittleEndian, ReadBytesExt};
 
@@ -525,22 +526,25 @@ pub fn plot_roofs(
             if btl_tile_id > 0 {
                 let btl_tile_idx = btl_tile_id as usize;
                 if let Some(btl_tile) = btl_tileset.get(btl_tile_idx) {
-                    // Per-id mode from the map's overlay table: high byte is
-                    // the draw-enable flag (0 hides the overlay), low byte
-                    // selects the blit mode — 0 draws opaquely, any other
-                    // value skips black pixels.
+                    // Per-id mode from the map's overlay table: the shadow-on
+                    // byte gates the overlay, the blit-mode byte picks the
+                    // opaque or skip-black path.
                     let entry = overlay_modes.get(btl_tile_idx).copied().unwrap_or(0);
-                    if entry >> 8 == 0 {
+                    let mode = OverlayMode::from_raw(entry);
+                    if mode.shadow_on == 0 {
                         continue;
                     }
                     let (mut sx, mut sy) =
                         convert_map_coords_to_image_coords(x, y, map_diagonal_tiles);
                     sx -= model.map_non_occluded_start_x;
                     sy -= model.map_non_occluded_start_y;
-                    if entry & 0xFF == 0 {
-                        plot_tile_opaque(image, btl_tile.colors, sx, sy);
-                    } else {
-                        plot_tile(image, btl_tile.colors, sx, sy);
+                    match mode.blit_mode {
+                        RoofBlitMode::Opaque => {
+                            plot_tile_opaque(image, btl_tile.colors, sx, sy);
+                        }
+                        RoofBlitMode::SkipBlack => {
+                            plot_tile(image, btl_tile.colors, sx, sy);
+                        }
                     }
                 }
             }

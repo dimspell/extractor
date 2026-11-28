@@ -64,11 +64,11 @@ pub fn read_tiled_object_refs(reader: &mut BufReader<File>) -> Result<Vec<TiledO
 /// Overlay-id lookup table: `size` (i32) followed by `size` u16 entries.
 ///
 /// Indexed by the Access-Ref grid's low 15 bits. Each entry packs
-/// `{low byte: transparency mode, high byte: draw-enable}` for the BTL
-/// overlay tile with that id.
+/// `{low byte: roof blit mode, high byte: shadow-on}` for the BTL overlay
+/// tile with that id.
 ///
-/// Semantics: a high byte of 0 hides the overlay entirely; a low byte of 0
-/// blits the tile diamond opaquely, any other value blits it skipping black
+/// Semantics: a zero shadow-on byte hides the overlay entirely; blit mode 0
+/// copies the tile diamond opaquely, any other value blits it skipping black
 /// (0,0,0) pixels.
 pub fn read_overlay_id_table(reader: &mut BufReader<File>) -> Result<Vec<u16>> {
     let size = reader.read_i32::<LittleEndian>()?;
@@ -583,6 +583,29 @@ mod tests {
         let err = super::sprite_info_block(&mut reader, &one_sequence(0))
             .expect_err("a sequence with no frames must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn test_overlay_entries_expose_blit_mode_and_shadow() {
+        use crate::map::{OverlayMode, RoofBlitMode};
+
+        let mut bytes = 2_i32.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&0x0100_u16.to_le_bytes());
+        bytes.extend_from_slice(&0x0002_u16.to_le_bytes());
+        let mut reader = reader_from_bytes("overlay-mode-entries", &bytes);
+        let table = super::read_overlay_id_table(&mut reader).unwrap();
+
+        let first = OverlayMode::from_raw(table[0]);
+        assert_eq!(first.blit_mode, RoofBlitMode::Opaque);
+        assert_eq!(first.shadow_on, 1);
+        let second = OverlayMode::from_raw(table[1]);
+        assert_eq!(second.blit_mode, RoofBlitMode::SkipBlack);
+        assert_eq!(second.shadow_on, 0);
+
+        let legacy: OverlayMode =
+            serde_json::from_str(r#"{"transparency_mode":2,"draw_enable":1}"#).unwrap();
+        assert_eq!(legacy.blit_mode, RoofBlitMode::SkipBlack);
+        assert_eq!(legacy.shadow_on, 1);
     }
 
     #[test]

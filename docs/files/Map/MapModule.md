@@ -841,7 +841,7 @@ This JSON schema describes exported `.MAP` data:
 | 12           | 4     | `object_ref_count`       | i32 LE                                                 |
 | 16           | var   | `object_ref_records`     | Skip `(count − 1) × 8` bytes; each record's `value2` is a linear tile index into the end grids |
 | var          | 4     | `overlay_table_size`     | i32 LE                                                 |
-| var          | var   | `overlay_table`          | `size × 2` bytes; u16 entries `{transparency, draw_enable}` indexed by Access-Ref ids |
+| var          | var   | `overlay_table`          | `size × 2` bytes; u16 entries `{blit_mode, shadow_on}` indexed by Access-Ref ids |
 | var          | 4     | `sprite_count`           | i32 LE                                                 |
 | var          | var   | `sprite entries`         | Each: stamp(4) + meta(264) + sequence_info + padding   |
 | var          | 4     | `sprite_placement_count` | i32 LE                                                 |

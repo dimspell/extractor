@@ -203,7 +203,7 @@ This grid packs **two layers** in one u32:
 
 1. BTL overlay ref (bits 0 to 14): when the referenced Second Block entry has its high byte set, the renderer blits BTL pixels from
    `btl_base + ref_id × 2048` (entry *low* byte selects transparent vs opaque
-   blit). So the Second Block is `{transparency, draw_enable}` per overlay id.
+   blit). So the Second Block is `{blit_mode, shadow_on}` per overlay id.
 2. Shadow and fog level (bits 15 to 29): the value spans 0 to 199. The documented rule raises the value for light sources. The highest value wins.
 
 On a dark map, a BTL overlay must have a non-zero reference and at least one
