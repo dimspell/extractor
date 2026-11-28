@@ -7,11 +7,11 @@ editable_record_fields!(MonsterIni, {
     { id = Integer / "ID:" },
     { name = OptStr / "Name:" },
     { sprite_filename = OptStr / "Sprite:" },
-    { attack = Integer / "Attack Seq:" },
-    { hit = Integer / "Hit Seq:" },
-    { death = Integer / "Death Seq:" },
-    { walking = Integer / "Walking Seq:" },
-    { casting_magic = Integer / "Casting Seq:" },
+    { attack = Integer / "Approach SFX:" },
+    { hit = Integer / "Attack SFX:" },
+    { death = Integer / "Death SFX:" },
+    { walking = Integer / "Post-strike SFX:" },
+    { casting_magic = Integer / "Magic SFX:" },
 });
 
 impl EditableRecord for MonsterIni {

@@ -1016,8 +1016,27 @@ mod modified_flag_routing {
 mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
     use dispel_core::{
-        EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell, Monster, WeaponItem,
+        EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell, Monster, MonsterIni,
+        WeaponItem,
     };
+
+    #[test]
+    fn test_monster_ini_sound_fields_have_sfx_labels() {
+        let descriptors = MonsterIni::__editable_fields();
+        for (name, label) in [
+            ("attack", "Approach SFX:"),
+            ("hit", "Attack SFX:"),
+            ("death", "Death SFX:"),
+            ("walking", "Post-strike SFX:"),
+            ("casting_magic", "Magic SFX:"),
+        ] {
+            let descriptor = descriptors
+                .iter()
+                .find(|field| field.name == name)
+                .expect("field must be exposed in the inspector");
+            assert_eq!(descriptor.label, label, "label for {name}");
+        }
+    }
 
     #[test]
     fn test_heal_item_paralysis_label_accepts_old_key() {

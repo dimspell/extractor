@@ -4,7 +4,7 @@
 
 ### Overview
 
-The tool reads `Monster.ini` as a CSV file with comments. Each row holds a visual type ID, a name, a sprite filename and five animation sequence IDs.
+The tool reads `Monster.ini` as a CSV file with comments. Each row holds a visual type ID, a name, a sprite filename and five Wave.ini sound IDs.
 
 ### File Structure
 
@@ -30,22 +30,21 @@ id,name,sprite_filename,attack_seq,hit_seq,death_seq,walk_seq,cast_seq
 | id              | i32    | Unique monster visual type identifier   |
 | name            | string | Monster display name or "null"          |
 | sprite_filename | string | SPR filename or "null" for no sprite    |
-| attack_seq      | i32    | Animation sequence ID for attacking     |
-| hit_seq         | i32    | Animation sequence ID for taking damage |
-| death_seq       | i32    | Animation sequence ID for dying         |
-| walk_seq        | i32    | Animation sequence ID for walking       |
-| cast_seq        | i32    | Animation sequence ID for spellcasting  |
+| attack_seq      | i32    | Wave.ini sound ID for the approach cry  |
+| hit_seq         | i32    | Wave.ini sound ID for a successful hit  |
+| death_seq       | i32    | Wave.ini sound ID for death             |
+| walk_seq        | i32    | Wave.ini sound ID for the post-strike cry |
+| cast_seq        | i32    | Wave.ini sound ID for spellcasting      |
 
-### Animation System
+### Sound Fields
 
-The file maps monster types to animation sequences that reference frame indices in SPR files:
+The five numeric columns are Wave.ini sound IDs, not sprite animation sequences:
 
-**Animation Sequence IDs:**
+**Sound IDs:**
 
-- **0**: No animation (unused sequence)
-- **1-N**: Frame sequence numbers in SPR file
-- **-1**: Special/alternative animation sequence
-- **Positive numbers**: Link to specific animation frames
+- **0**: No sound
+- **1-N**: Wave.ini sound index
+- **-1**: No sound selected
 
 ### Monster Categories
 
@@ -58,26 +57,26 @@ The file organizes monsters into logical groups based on the comment header:
 **Example Monsters:**
 
 - ID 0: Default/null entry (no monster)
-- IDs 1+: Various monster types with sprites and animations
+- IDs 1+: Various monster types with sprites and sound IDs
 
-### Animation Sequence Details
+### Sound Field Details
 
-**Combat Animations:**
+**Combat sounds:**
 
-- `attack_seq`: attack animations
-- `hit_seq`: Damage/taking hit animations
-- `death_seq`: Death/dying animations
+- `attack_seq`: approach cry
+- `hit_seq`: successful strike
+- `death_seq`: death
 
-**Movement Animations:**
+**Other sounds:**
 
-- `walk_seq`: movement animations
-- `cast_seq`: magic animations
+- `walk_seq`: post-strike cry
+- `cast_seq`: spellcasting
 
 ### Special Values
 
 - **"null"**: Literal string indicating no name or sprite
-- **0**: Unused animation sequence (no animation)
-- **-1**: Special or alternative animation sequence
+- **0**: No sound
+- **-1**: No sound selected
 - **`;`**: Lines starting with this mark are comments.
 - **Empty lines**: Ignored during processing
 
@@ -91,7 +90,7 @@ The file organizes monsters into logical groups based on the comment header:
 1,MonsterType,monster.spr,201,202,203,204,205
 2,MonsterType,monster.spr,206,207,208,209,210
 
-; Monster with special casting animation
+; Monster with a distinct spellcasting sound
 30,EliteMonster,elite.spr,251,252,253,254,-1
 ```
 
@@ -116,36 +115,36 @@ The file organizes monsters into logical groups based on the comment header:
 - Monster placement files (`mondun*.ref`, `monmap*.ref`) use these IDs.
 - Other file formats reference these IDs.
 
-### Animation Sequence System
+### Sound Field Structure
 
-The animation sequences link to specific frame ranges in SPR files:
+The sound columns are stored as Wave.ini indices:
 
 ```rust
 pub struct MonsterIni {
     id: i32,                    // Monster ID
     name: Option<String>,       // Display name
     sprite_filename: Option<String>, // SPR file
-    attack: i32,               // Attack animation sequence
-    hit: i32,                   // Hit animation sequence
-    death: i32,                // Death animation sequence
-    walking: i32,              // Walking animation sequence
-    casting_magic: i32,        // Casting animation sequence
+    attack: i32,               // Approach cry sound index
+    hit: i32,                   // Strike sound index
+    death: i32,                // Death sound index
+    walking: i32,              // Post-strike cry sound index
+    casting_magic: i32,        // Spellcasting sound index
 }
 ```
 
 ### File use
 
 1. The tool reads visual definitions from `Monster.ini`.
-2. It links monster IDs to animation sequence IDs.
-3. It stores the attack, hit and death sequence IDs.
-4. It stores the walking sequence ID.
-5. It stores the casting sequence ID.
+2. It links monster IDs to Wave.ini sound IDs.
+3. It stores the approach, strike and death sound IDs.
+4. It stores the post-strike cry sound ID.
+5. It stores the spellcasting sound ID.
 
 ### Notes
 
 - File uses Windows-style line endings (\r\n)
 - Comments are in Polish (WINDOWS-1250 encoding)
-- Animation sequences link to SPR file frame indices
+- Sound columns hold Wave.ini indices, not sprite frame ranges
 - Other file formats link to these IDs.
 
 ## Extractor
