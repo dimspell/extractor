@@ -68,7 +68,7 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 - is_quest_element: i32 (requests a quest-state refresh after a successful requirement check)
 - post_activation_tile_flag: i32 (enables a post-activation map-grid tile flag)
 - post_activation_footprint_mode: i32 (selects the post-activation map-grid footprint update mode)
-- preserve_final_sprite_frame: i32 (prevents the terminal sprite frame from being reset after interaction)
+- reset_to_base_sprite_frame: i32 (non-zero resets to the base frame after interaction)
 - alternate_render_mode: i32 (selects the alternative object renderer)
 - open_sfx_id: u8 (record +0xAC; Wave.ini index played by `extra_play_open_sfx` on activation; 0 = none)
 - open_sfx_reserved: u8 (reserved; preserve verbatim)
@@ -124,7 +124,7 @@ The seven words from `additional_loot_2_count` through `use_counter` hold the tr
 |--------------------------------|-------------|-----------------------------------------------------------------------|
 | post_activation_tile_flag      | BooleanFlag | Enables the post-activation tile flag written to the map-object grid. |
 | post_activation_footprint_mode | BooleanFlag | Selects the footprint update mode after activation.                   |
-| preserve_final_sprite_frame    | i32         | Non-zero keeps the terminal sprite frame after interaction.           |
+| reset_to_base_sprite_frame     | i32         | Non-zero resets to the base frame after interaction.                  |
 | alternate_render_mode          | BooleanFlag | Selects the alternate renderer.                                       |
 | active_overlay_enabled         | BooleanFlag | Enables the active-object overlay render path.                        |
 | map_object_active              | BooleanFlag | Makes the object participate in the map-object grid and update loop.  |

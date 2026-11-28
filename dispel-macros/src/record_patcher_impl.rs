@@ -1,12 +1,45 @@
+use std::collections::HashMap;
+
 use proc_macro2::Span;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{DeriveInput, Ident};
+use syn::{DeriveInput, Ident, LitStr};
 
 use crate::schema::{CodegenConfig, FieldInfo, PatcherKey, RecordSchema};
 
 pub fn expand(input: DeriveInput) -> TokenStream2 {
     codegen(&input, &CodegenConfig::default())
+}
+
+/// Read `#[patcher(field_alias = "old_name")]` from record fields. The alias
+/// keeps an existing patcher key working when a field is renamed.
+fn field_aliases(input: &DeriveInput) -> HashMap<String, Vec<String>> {
+    let mut aliases = HashMap::new();
+    let syn::Data::Struct(data) = &input.data else {
+        return aliases;
+    };
+    for field in &data.fields {
+        let Some(ident) = field.ident.as_ref() else {
+            continue;
+        };
+        for attr in &field.attrs {
+            if !attr.path().is_ident("patcher") {
+                continue;
+            }
+            let _ = attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("field_alias") {
+                    let value = meta.value()?;
+                    let lit: LitStr = value.parse()?;
+                    aliases
+                        .entry(ident.to_string())
+                        .or_insert_with(Vec::new)
+                        .push(lit.value());
+                }
+                Ok(())
+            });
+        }
+    }
+    aliases
 }
 
 /// Generate the `RecordPatcher` impl from the shared record schema.
@@ -53,14 +86,17 @@ pub(crate) fn codegen(input: &DeriveInput, config: &CodegenConfig) -> TokenStrea
     // The field grammar comes from the one shared schema parser; the patch
     // arms below are just another codegen path over that AST.
     let schema = RecordSchema::parse(input);
+    let aliases = field_aliases(input);
     let mut field_arms: Vec<TokenStream2> = Vec::new();
 
     for info in &schema.fields {
         let Some(ident) = info.ident() else { continue };
         let field_name = ident.to_string();
+        let alias_list: &[String] = aliases.get(&field_name).map(Vec::as_slice).unwrap_or(&[]);
+        let pattern = quote! { #field_name #(| #alias_list)* };
         let arm = match info {
             FieldInfo::Id { .. } | FieldInfo::Index { .. } => quote! {
-                #field_name => {
+                #pattern => {
                     return Err(#malformed(format!(
                         "{}.{} is positional and cannot be patched",
                         Self::RECORD_NAME, #field_name
@@ -68,16 +104,18 @@ pub(crate) fn codegen(input: &DeriveInput, config: &CodegenConfig) -> TokenStrea
                 }
             },
             FieldInfo::String { ident, .. } => quote! {
-                #field_name => match new {
+                #pattern => match new {
                     #value::String(s) => rec.#ident = s.clone(),
                     _ => return Err(#wrong_type(
                         Self::RECORD_NAME, #field_name, "string", new,
                     )),
                 },
             },
-            FieldInfo::Primitive { ident, ty } => primitive_arm(&field_name, ident, ty, config),
+            FieldInfo::Primitive { ident, ty } => {
+                primitive_arm(&pattern, &field_name, ident, ty, config)
+            }
             FieldInfo::InventoryItem { ident, .. } => quote! {
-                #field_name => match new {
+                #pattern => match new {
                     #value::I64(v) => {
                         rec.#ident = i32::try_from(*v)
                             .map_err(|_| #wrong_type(
@@ -97,26 +135,26 @@ pub(crate) fn codegen(input: &DeriveInput, config: &CodegenConfig) -> TokenStrea
                 },
             },
             FieldInfo::EnumFromU8 { ident, enum_ty } => {
-                enum_arm(&field_name, ident, enum_ty, "u8", config)
+                enum_arm(&pattern, &field_name, ident, enum_ty, "u8", config)
             }
             FieldInfo::EnumFromU32 { ident, enum_ty } => {
-                enum_arm(&field_name, ident, enum_ty, "u32", config)
+                enum_arm(&pattern, &field_name, ident, enum_ty, "u32", config)
             }
             FieldInfo::EnumFromI16 { ident, enum_ty } => {
-                enum_arm(&field_name, ident, enum_ty, "i16", config)
+                enum_arm(&pattern, &field_name, ident, enum_ty, "i16", config)
             }
             FieldInfo::EnumFromI32 { ident, enum_ty } => {
-                enum_arm(&field_name, ident, enum_ty, "i32", config)
+                enum_arm(&pattern, &field_name, ident, enum_ty, "i32", config)
             }
             FieldInfo::EnumFromI32FromU8 { ident, enum_ty } => {
-                enum_arm(&field_name, ident, enum_ty, "u8", config)
+                enum_arm(&pattern, &field_name, ident, enum_ty, "u8", config)
             }
             FieldInfo::Array { ident, size, ty } => {
                 if ty != "u8" {
                     panic!("RecordPatcher only supports array(type = \"u8\")");
                 }
                 quote! {
-                    #field_name => match new {
+                    #pattern => match new {
                         #value::Bytes(b) if b.len() == #size => {
                             let mut arr = [0u8; #size];
                             arr.copy_from_slice(b);
@@ -137,7 +175,7 @@ pub(crate) fn codegen(input: &DeriveInput, config: &CodegenConfig) -> TokenStrea
                 }
             }
             FieldInfo::VecU8 { ident, size } => quote! {
-                #field_name => match new {
+                #pattern => match new {
                     #value::Bytes(b) if b.len() == #size => {
                         rec.#ident = b.clone();
                     }
@@ -155,7 +193,7 @@ pub(crate) fn codegen(input: &DeriveInput, config: &CodegenConfig) -> TokenStrea
                 },
             },
             FieldInfo::Padding { .. } => quote! {
-                #field_name => {
+                #pattern => {
                     return Err(#malformed(format!(
                         "{}.{} is synthetic padding and cannot be patched",
                         Self::RECORD_NAME, #field_name
@@ -224,6 +262,7 @@ pub(crate) fn codegen(input: &DeriveInput, config: &CodegenConfig) -> TokenStrea
 /// `Value::I64` (range-checked), `Value::F64` for `f` types (none yet),
 /// and `Value::String` (parsed) so recording-mode stringly deltas work.
 fn primitive_arm(
+    pattern: &TokenStream2,
     field_name: &str,
     ident: &Ident,
     ty: &str,
@@ -234,7 +273,7 @@ fn primitive_arm(
     let value = config.modding(&["value", "Value"]);
     let wrong_type = config.modding(&["patcher", "wrong_type"]);
     quote! {
-        #field_name => match new {
+        #pattern => match new {
             #value::I64(v) => {
                 rec.#ident = #ty_ident::try_from(*v).map_err(|_| #wrong_type(
                     Self::RECORD_NAME, #field_name, #expected, new,
@@ -258,6 +297,7 @@ fn primitive_arm(
 /// type). Both routes use the same `WireValue::from_wire` fallback as the
 /// parse side in `Extractor`.
 fn enum_arm(
+    pattern: &TokenStream2,
     field_name: &str,
     ident: &Ident,
     enum_ty: &str,
@@ -274,7 +314,7 @@ fn enum_arm(
     let value = config.modding(&["value", "Value"]);
     let wrong_type = config.modding(&["patcher", "wrong_type"]);
     quote! {
-        #field_name => match new {
+        #pattern => match new {
             #value::I64(v) => {
                 let wire = #wire_ident::try_from(*v).map_err(|_| #wrong_type(
                     Self::RECORD_NAME, #field_name, #expected, new,
@@ -323,6 +363,21 @@ mod tests {
             "{tokens}"
         );
         assert!(tokens.contains("pub const FILENAME : & 'static str = \"Sample.db\""));
+    }
+
+    #[test]
+    fn test_generated_patcher_keeps_field_alias_key() {
+        let input: DeriveInput = parse_quote! {
+            #[extractor(property_item_size = 4)]
+            #[patcher(filename = "Sample.db")]
+            struct Sample {
+                #[extractor(primitive(type = "i32"))]
+                #[patcher(field_alias = "old_value")]
+                value: i32,
+            }
+        };
+        let tokens = codegen(&input, &CodegenConfig::default()).to_string();
+        assert!(tokens.contains("\"value\" | \"old_value\" =>"), "{tokens}");
     }
 
     #[test]

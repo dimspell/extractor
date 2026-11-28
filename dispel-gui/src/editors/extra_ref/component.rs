@@ -46,7 +46,7 @@ editable_record_fields!(ExtraRef, {
     { is_quest_element = DispEnum(BooleanFlag, ["True", "False"]) / "Quest Element:" },
     { post_activation_tile_flag = DispEnum(BooleanFlag, ["True", "False"]) / "Post-activation tile flag:" },
     { post_activation_footprint_mode = DispEnum(BooleanFlag, ["True", "False"]) / "Post-activation footprint mode:" },
-    { preserve_final_sprite_frame = Integer / "Preserve final sprite frame:" },
+    { reset_to_base_sprite_frame = Integer / "Non-zero resets to the base frame:" },
     { alternate_render_mode = DispEnum(BooleanFlag, ["True", "False"]) / "Alternate render mode:" },
     { open_sfx_id = Integer / "Open SFX (Wave.ini, 0 = none):" },
     { open_sfx_reserved = Integer / "Open SFX reserved:" },

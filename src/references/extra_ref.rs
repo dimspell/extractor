@@ -173,9 +173,11 @@ pub struct ExtraRef {
     /// Selects the post-activation footprint update mode in the map-object grid.
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
     pub post_activation_footprint_mode: BooleanFlag,
-    /// Keeps the object's terminal sprite frame instead of resetting it after interaction.
+    /// Non-zero resets the object to its base sprite frame after interaction.
     #[extractor(primitive(type = "i32"))]
-    pub preserve_final_sprite_frame: i32,
+    #[serde(alias = "preserve_final_sprite_frame")]
+    #[patcher(field_alias = "preserve_final_sprite_frame")]
+    pub reset_to_base_sprite_frame: i32,
     /// Selects the alternate renderer used for this object.
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
     pub alternate_render_mode: BooleanFlag,
@@ -288,7 +290,7 @@ pub fn save_extra_refs(conn: &mut Connection, file_id: i32, extra_refs: &[ExtraR
                 i32::from(extra_ref.is_quest_element), // 47
                 i32::from(extra_ref.post_activation_tile_flag), // 48
                 i32::from(extra_ref.post_activation_footprint_mode), // 49
-                extra_ref.preserve_final_sprite_frame, // 50
+                extra_ref.reset_to_base_sprite_frame, // 50
                 i32::from(extra_ref.alternate_render_mode), // 51
                 extra_ref.open_sfx_id,   // 52
                 extra_ref.open_sfx_reserved, // 53
@@ -352,6 +354,21 @@ mod tests {
             out, data,
             "trap fields and open-SFX byte must round-trip verbatim"
         );
+    }
+
+    #[test]
+    fn test_legacy_patcher_key_still_resets_frame() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let mut data = 1i32.to_le_bytes().to_vec();
+        data.extend(ref_bytes("MistvaleChest", 1, 2, 3));
+        let out = ExtraRefPatcher
+            .apply_field(&data, 0, "preserve_final_sprite_frame", &Value::I64(1))
+            .expect("the stored patcher key must still be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let records = ExtraRef::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(records[0].reset_to_base_sprite_frame, 1);
     }
 
     #[test]
