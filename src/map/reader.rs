@@ -16,7 +16,7 @@
 use byteorder::{LittleEndian, ReadBytesExt};
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufReader, Read, Result, Seek, SeekFrom};
+use std::io::{BufReader, Error, ErrorKind, Read, Result, Seek, SeekFrom};
 
 use crate::sprite;
 use crate::sprite::SequenceInfo;
@@ -182,9 +182,29 @@ pub fn sprite_info_block(
         // In known maps left==sprite_x and top==sprite_y; they are stored
         // in separate per-frame arrays so they may diverge in mods.
 
-        let sprite_id: usize = sprite_id.try_into().unwrap_or(0);
-        let skip = (sprites[sprite_id].frame_count - 1) * 6 * 4;
-        reader.seek(SeekFrom::Current(skip.into()))?;
+        let sprite_id = usize::try_from(sprite_id).map_err(|_| {
+            Error::new(
+                ErrorKind::InvalidData,
+                format!("negative sprite id {sprite_id} in sprite info block"),
+            )
+        })?;
+        let frame_count = sprites
+            .get(sprite_id)
+            .map(|s| s.frame_count)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorKind::InvalidData,
+                    format!("sprite id {sprite_id} is outside the sequence table"),
+                )
+            })?;
+        if frame_count <= 0 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                format!("sprite {sprite_id} has no frames"),
+            ));
+        }
+        let skip = i64::from(frame_count - 1) * 6 * 4;
+        reader.seek(SeekFrom::Current(skip))?;
 
         info.push(SpriteInfoBlock {
             sprite_id,
@@ -520,6 +540,48 @@ mod tests {
     fn test_sprite_block_rejects_count_larger_than_file() {
         let mut reader = reader_from_bytes("sprite-count-oversized", &1_000_000_i32.to_le_bytes());
         let err = super::sprite_block(&mut reader).expect_err("oversized count must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    fn one_sprite_info_bytes(sprite_id: i32) -> Vec<u8> {
+        let mut bytes = 1_i32.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&sprite_id.to_le_bytes());
+        for _ in 0..6 {
+            bytes.extend_from_slice(&0_i32.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn one_sequence(frame_count: i32) -> Vec<SequenceInfo> {
+        vec![SequenceInfo {
+            sequence_start_position: 0,
+            sequence_end_position: 0,
+            frame_count,
+            frame_infos: Vec::new(),
+        }]
+    }
+
+    #[test]
+    fn test_sprite_info_block_rejects_out_of_range_id() {
+        let mut reader = reader_from_bytes("sprite-info-bad-id", &one_sprite_info_bytes(5));
+        let err = super::sprite_info_block(&mut reader, &one_sequence(1))
+            .expect_err("a sprite id past the sequence table must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn test_sprite_info_block_rejects_negative_id() {
+        let mut reader = reader_from_bytes("sprite-info-negative-id", &one_sprite_info_bytes(-1));
+        let err = super::sprite_info_block(&mut reader, &one_sequence(1))
+            .expect_err("a negative sprite id must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn test_sprite_info_block_rejects_zero_frame_count() {
+        let mut reader = reader_from_bytes("sprite-info-zero-frames", &one_sprite_info_bytes(0));
+        let err = super::sprite_info_block(&mut reader, &one_sequence(0))
+            .expect_err("a sequence with no frames must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 
