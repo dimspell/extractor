@@ -1422,3 +1422,23 @@ fn fog_data_editor_save_without_session_writes_file_only() {
         "edited table persisted to disk"
     );
 }
+
+#[test]
+fn test_switch_game_path_stops_recording() {
+    use crate::message::Message;
+    use crate::message::startpage::StartPageMessage;
+
+    let previous_game = tempfile::tempdir().expect("temp dir");
+    let next_game = tempfile::tempdir().expect("temp dir");
+
+    let mut app = app_with_recording();
+    app.state.workspace.game_path = Some(previous_game.path().to_path_buf());
+    app.start_page_input = next_game.path().to_string_lossy().to_string();
+
+    let _task = app.update(Message::StartPage(StartPageMessage::Continue));
+
+    assert!(
+        app.state.recording.is_none(),
+        "a session tied to the old game path must not survive a game switch"
+    );
+}

@@ -151,6 +151,13 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
                     // Clear all workspace tabs
                     app.state.workspace.clear_all_tabs();
 
+                    // A session belongs to the old workspace root. Stop it
+                    // through the mod packager so pending edits are flushed.
+                    let stop_recording_task = crate::editors::mod_packager::handle(
+                        crate::editors::mod_packager::ModPackagerMessage::StopRecording,
+                        app,
+                    );
+
                     let pathbuf = PathBuf::from(&s);
                     app.state.workspace.game_path = Some(pathbuf.clone());
                     app.state.shared_game_path = s.clone();
@@ -183,7 +190,7 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
                         },
                     );
 
-                    return Task::batch([file_tree_task, index_task]);
+                    return Task::batch([stop_recording_task, file_tree_task, index_task]);
                 }
                 _ => {}
             }

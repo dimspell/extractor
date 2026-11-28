@@ -40,10 +40,18 @@ pub fn enter_editor_mode(app: &mut App, path: PathBuf) -> Task<Message> {
     // A different game path invalidates every loaded catalog and open tab.
     // Continuing with the same path keeps the current editor session intact.
     let path_changed = app.state.workspace.game_path.as_ref() != Some(&path);
-    if path_changed {
+    let stop_recording_task = if path_changed {
         app.state.clear_editor_states();
         app.state.workspace.clear_all_tabs();
-    }
+        // Stop through the mod packager so pending edits are flushed to the
+        // old workspace instead of being dropped with the session.
+        crate::editors::mod_packager::handle(
+            crate::editors::mod_packager::ModPackagerMessage::StopRecording,
+            app,
+        )
+    } else {
+        Task::none()
+    };
 
     // Update recent game paths (max 5)
     let recent = &mut app.state.workspace.recent_game_paths;
@@ -83,24 +91,20 @@ pub fn enter_editor_mode(app: &mut App, path: PathBuf) -> Task<Message> {
         |index| Message::System(SystemMessage::IndexLoaded(Ok(index))),
     );
 
+    let mut tasks = vec![stop_recording_task, search_task];
     if let Some(ref cache_manager) = app.state.file_index_cache_manager {
         let cache_manager = cache_manager.clone();
-        Task::batch([
-            search_task,
-            Task::perform(
-                async move {
-                    let svc = crate::indexation::indexation_service::IndexationService::new(
-                        cache_manager,
-                    );
-                    svc.start_indexation_with_fallback(gp_cache).await
-                },
-                |result| match result {
-                    Ok(cache) => Message::System(SystemMessage::CacheIndexationComplete(cache)),
-                    Err(_) => Message::System(SystemMessage::CacheIndexationFailed),
-                },
-            ),
-        ])
-    } else {
-        search_task
+        tasks.push(Task::perform(
+            async move {
+                let svc =
+                    crate::indexation::indexation_service::IndexationService::new(cache_manager);
+                svc.start_indexation_with_fallback(gp_cache).await
+            },
+            |result| match result {
+                Ok(cache) => Message::System(SystemMessage::CacheIndexationComplete(cache)),
+                Err(_) => Message::System(SystemMessage::CacheIndexationFailed),
+            },
+        ));
     }
+    Task::batch(tasks)
 }
