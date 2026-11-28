@@ -37,6 +37,14 @@ pub fn handle(message: StartPageMessage, app: &mut App) -> Task<Message> {
 }
 
 pub fn enter_editor_mode(app: &mut App, path: PathBuf) -> Task<Message> {
+    // A different game path invalidates every loaded catalog and open tab.
+    // Continuing with the same path keeps the current editor session intact.
+    let path_changed = app.state.workspace.game_path.as_ref() != Some(&path);
+    if path_changed {
+        app.state.clear_editor_states();
+        app.state.workspace.clear_all_tabs();
+    }
+
     // Update recent game paths (max 5)
     let recent = &mut app.state.workspace.recent_game_paths;
     recent.retain(|p| p != &path);
