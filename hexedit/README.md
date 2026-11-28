@@ -416,11 +416,12 @@ pub struct HexEditorConfig {
     pub save_hint: String,                    // why save is disabled
     pub extra_entries: Vec<InspectorEntry>,   // host-specific decoders
     pub custom_encodings: Vec<EncodingEntry>, // persisted by host
+    pub initial_write_mode: WriteMode,        // applied to newly opened documents
     pub on_write_mode_changed: Option<WriteModeCallback>,
 }
 ```
 
-Build the config with `HexEditorConfig::new()` and its chainable setters: `pane_gap`, `on_save`, `save_label`, `can_save`, `save_hint`, `extra_entries`, `custom_encodings` and `on_write_mode_changed`. Both embedders use this builder. The standalone binary also uses the shared `standalone_config(...)` helper to keep its defaults aligned with the GUI.
+Build the config with `HexEditorConfig::new()` and its chainable setters: `pane_gap`, `on_save`, `save_label`, `can_save`, `save_hint`, `extra_entries`, `custom_encodings`, `initial_write_mode` and `on_write_mode_changed`. Both embedders use this builder. The standalone binary also uses the shared `standalone_config(...)` helper to keep its defaults aligned with the GUI.
 
 Helper methods: `save_label()`, `has_save()` and `can_save_now(state)`. The last one checks `can_save && on_save.is_some() && dirty_count > 0`.
 

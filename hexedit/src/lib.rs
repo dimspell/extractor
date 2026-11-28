@@ -32,7 +32,9 @@ mod state;
 // Types live under the canonical `domain::*` / `ui::*` module paths; these
 // flat re-exports give embedders a shorter path to the same items.
 
-pub use app::{AppMessage, HexEditorApp, HexEditorDocument, app_update, app_view};
+pub use app::{
+    AppMessage, HexEditorApp, HexEditorDocument, app_update, app_view, document_with_settings,
+};
 pub use config::{HexEditorConfig, SavePort, WriteModeCallback, standalone_config};
 pub use message::HexEditorMessage;
 pub use state::{

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::widget::{button, column, container, row, text};
@@ -6,8 +6,8 @@ use iced::{Element, Fill, Font, Task, Theme};
 
 use hexedit::ui::theme::ThemeVariant;
 use hexedit::{
-    AppMessage, EncodingEntry, HexEditorApp, HexEditorConfig, HexEditorDocument, HexEditorMessage,
-    HexEditorState, SaveOutcome, SaveRequest, WriteMode, app_update, app_view, standalone_config,
+    AppMessage, EncodingEntry, HexEditorApp, HexEditorConfig, HexEditorMessage, SaveOutcome,
+    SaveRequest, WriteMode, app_update, app_view, document_with_settings, standalone_config,
 };
 
 /// Settings persisted to `~/.config/hexedit/settings.json`.
@@ -37,8 +37,11 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_settings() -> PersistedSettings {
-    let path = settings_path();
-    match std::fs::read_to_string(&path) {
+    load_settings_from(&settings_path())
+}
+
+fn load_settings_from(path: &Path) -> PersistedSettings {
+    match std::fs::read_to_string(path) {
         Ok(json) => match serde_json::from_str(&json) {
             Ok(settings) => settings,
             Err(e) => {
@@ -109,18 +112,13 @@ impl App {
         // the app stays empty and the welcome screen is shown.
         if !paths.is_empty() {
             for p in &paths {
-                app.documents.push(HexEditorDocument {
-                    state: HexEditorState::load_from_path(p),
-                    pinned: false,
-                });
+                app.documents.push(document_with_settings(
+                    p,
+                    persisted.write_mode,
+                    &persisted.custom_encodings,
+                ));
             }
             app.active_tab = Some(0);
-
-            // Apply persisted settings to every document.
-            for doc in &mut app.documents {
-                doc.state.write_mode = persisted.write_mode;
-                doc.state.custom_encodings = persisted.custom_encodings.clone();
-            }
         }
 
         (
@@ -137,15 +135,13 @@ impl App {
     /// the returned `SaveOutcome` onto its internal `SavedIntoRecording`
     /// message, clears the dirty flag and sets `state.status_msg`.
     fn editor_config(&self) -> HexEditorConfig {
-        let Some(active) = self.app.active_tab else {
-            return HexEditorConfig::default();
-        };
-        let Some(doc) = self.app.documents.get(active) else {
-            return HexEditorConfig::default();
-        };
-
-        let has_dirty = doc.state.provider.dirty_count() > 0;
+        let has_dirty = self
+            .app
+            .active_tab
+            .and_then(|idx| self.app.documents.get(idx))
+            .is_some_and(|doc| doc.state.provider.dirty_count() > 0);
         let settings_path = settings_path();
+        let persisted = load_settings_from(&settings_path);
 
         let save_port: hexedit::SavePort = Arc::new(|request: SaveRequest| {
             let SaveRequest { path, bytes } = request;
@@ -179,11 +175,12 @@ impl App {
 
         standalone_config(
             has_dirty,
-            doc.state.custom_encodings.clone(),
+            persisted.custom_encodings,
             Vec::new(),
             save_port,
             Some(on_write_mode_changed),
         )
+        .initial_write_mode(persisted.write_mode)
     }
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
@@ -291,6 +288,7 @@ impl App {
 mod tests {
     use super::*;
     use hexedit::ui::theme::{DARK_THEME, LIGHT_THEME};
+    use hexedit::{HexEditorDocument, HexEditorState};
 
     #[test]
     fn test_seed_for_variant_uses_that_palette() {
@@ -317,5 +315,49 @@ mod tests {
         app.app.active_tab = Some(0);
         app.app.documents[0].state.theme_variant = ThemeVariant::Light;
         assert_eq!(active_variant(&app), ThemeVariant::Light);
+    }
+
+    #[test]
+    fn test_files_picked_applies_persisted_settings() {
+        let settings_file = settings_path();
+        let previous = std::fs::read(&settings_file).ok();
+
+        let invented = PersistedSettings {
+            write_mode: WriteMode::Windows1250,
+            custom_encodings: vec![EncodingEntry {
+                label: "Mistvale Custom".to_string(),
+                encoding_name: "windows-1250".to_string(),
+            }],
+        };
+        std::fs::write(&settings_file, serde_json::to_string(&invented).unwrap()).unwrap();
+
+        let dir =
+            std::env::temp_dir().join(format!("hexedit_dialog_settings_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("GloomvalePadding.bin");
+        std::fs::write(&file, vec![0u8; 8]).unwrap();
+
+        let mut app = App {
+            app: HexEditorApp::new(),
+            status: String::new(),
+        };
+        let _task = app.update(Msg::FilesPicked(Some(vec![file.clone()])));
+
+        let actual = {
+            let state = &app.app.documents[0].state;
+            (state.write_mode, state.custom_encodings.clone())
+        };
+
+        std::fs::remove_file(&file).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+        match previous {
+            Some(bytes) => std::fs::write(&settings_file, bytes).unwrap(),
+            None => {
+                let _ = std::fs::remove_file(&settings_file);
+            }
+        }
+
+        assert_eq!(actual.0, WriteMode::Windows1250);
+        assert_eq!(actual.1, invented.custom_encodings);
     }
 }

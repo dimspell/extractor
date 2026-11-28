@@ -46,8 +46,11 @@ pub struct HexEditorConfig {
     pub save_hint: String,
     /// Additional inspector entries from host-specific decoders.
     pub extra_entries: Vec<InspectorEntry>,
-    /// User‑defined custom text encodings (persisted by the host).
+    /// User‑defined custom text encodings (persisted by the host). Applied to
+    /// documents opened through [`crate::app_update`].
     pub custom_encodings: Vec<EncodingEntry>,
+    /// Write mode applied to documents opened through [`crate::app_update`].
+    pub initial_write_mode: WriteMode,
     /// Optional callback fired when the write mode or custom encodings change.
     /// The host can use this to persist a complete settings snapshot.
     pub on_write_mode_changed: Option<WriteModeCallback>,
@@ -63,6 +66,7 @@ impl Default for HexEditorConfig {
             save_hint: String::new(),
             extra_entries: Vec::new(),
             custom_encodings: Vec::new(),
+            initial_write_mode: WriteMode::Hex,
             on_write_mode_changed: None,
         }
     }
@@ -114,6 +118,13 @@ impl HexEditorConfig {
 
     pub fn custom_encodings(mut self, encodings: Vec<EncodingEntry>) -> Self {
         self.custom_encodings = encodings;
+        self
+    }
+
+    /// Write mode applied to every document opened after this configuration is
+    /// installed. The host should pass its persisted value here.
+    pub fn initial_write_mode(mut self, mode: WriteMode) -> Self {
+        self.initial_write_mode = mode;
         self
     }
 
