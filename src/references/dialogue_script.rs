@@ -108,7 +108,11 @@ impl Extractor for DialogueScript {
                 continue;
             }
 
-            let id: i32 = parts[0].trim().parse::<i32>().unwrap();
+            // The id is mandatory for a usable row; a bad id is skipped just
+            // like a short line instead of aborting the whole parse.
+            let Some(id) = parse_int(parts[0].trim()) else {
+                continue;
+            };
             let required_event_id = parse_int(parts[1].trim());
             let next_dialog_to_check = parse_int(parts[2].trim());
             let dialog_type_id = parse_int(parts[3].trim());
@@ -244,6 +248,16 @@ mod tests {
         let mut c = Cursor::new(data.as_ref());
         let dlgs = DialogueScript::parse(&mut c, data.len() as u64).unwrap();
         assert_eq!(dlgs.len(), 1);
+    }
+
+    #[test]
+    fn test_parse_skips_line_with_non_numeric_id() {
+        let data = b"MistvaleInvalid,0,2,0,1,100,200,0,0,1000\n2,0,0,1,0,101,201,202,203,0\n";
+        let mut c = Cursor::new(data.as_ref());
+        let dlgs = DialogueScript::parse(&mut c, data.len() as u64)
+            .expect("a bad id must be rejected, not panic");
+        assert_eq!(dlgs.len(), 1, "only the well-formed row survives");
+        assert_eq!(dlgs[0].id, 2);
     }
 
     #[test]
