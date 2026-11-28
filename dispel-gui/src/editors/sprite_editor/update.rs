@@ -13,7 +13,12 @@ use iced::Task;
 const TICK_MS: f32 = 16.0;
 
 pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::message::Message> {
-    let tab_id = app.state.workspace.active_tab_id().as_usize();
+    // Async results carry their tab id so a save that resolves after a tab
+    // switch still reaches the editor that issued it.
+    let tab_id = match &message {
+        SpriteViewerMessage::SaveComplete(id, _) => *id,
+        _ => app.state.workspace.active_tab_id().as_usize(),
+    };
 
     let Some(viewer) = app.state.editors.sprite_viewers.get_mut(&tab_id) else {
         return Task::none();
@@ -84,14 +89,14 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
             });
             return Task::perform(
                 async move { save_sprite_file(path, sf, recording).await },
-                |result| {
+                move |result| {
                     crate::message::Message::Editor(crate::message::EditorMessage::SpriteViewer(
-                        SpriteViewerMessage::SaveComplete(result),
+                        SpriteViewerMessage::SaveComplete(tab_id, result),
                     ))
                 },
             );
         }
-        SpriteViewerMessage::SaveComplete(result) => {
+        SpriteViewerMessage::SaveComplete(_, result) => {
             match result {
                 Ok(_msg) => {
                     viewer.mark_clean();

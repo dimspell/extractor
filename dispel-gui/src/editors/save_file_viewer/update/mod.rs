@@ -234,9 +234,14 @@ fn apply_column_width(state: &mut SaveFileViewerState, key: TableKey, col: usize
 }
 
 pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
-    let tab_id = match app.state.workspace.active() {
-        Some(t) => t.id,
-        None => return Task::none(),
+    // A load result carries its tab id so it still reaches the originating
+    // viewer if another tab became active while the async read was running.
+    let tab_id = match &msg {
+        SaveFileViewerMessage::Loaded(id, _) => *id,
+        _ => match app.state.workspace.active() {
+            Some(t) => t.id,
+            None => return Task::none(),
+        },
     };
 
     let state = match app.state.editors.save_file_viewers.get_mut(&tab_id) {
@@ -1012,7 +1017,7 @@ pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
         SaveFileViewerMessage::TableFilter { key, action } => {
             handle_table_filter(state, key, action)
         }
-        SaveFileViewerMessage::Loaded(result) => {
+        SaveFileViewerMessage::Loaded(_, result) => {
             state.loading = false;
             match result {
                 Ok(loaded) => {

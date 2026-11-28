@@ -21,6 +21,43 @@ pub(crate) fn app_without_recording() -> App {
     App::test_new(Workspace::new())
 }
 
+/// Drain the output messages of a `Task` without an iced runtime.
+/// Async operations made of immediately-ready futures resolve on the first poll.
+#[cfg(feature = "iced_test")]
+pub(crate) fn task_outputs(
+    task: iced::Task<crate::message::Message>,
+) -> Vec<crate::message::Message> {
+    use iced::futures::task::noop_waker;
+    use std::task::Poll;
+
+    let Some(mut stream) = iced_test::runtime::task::into_stream(task) else {
+        return Vec::new();
+    };
+    let waker = noop_waker();
+    let mut context = std::task::Context::from_waker(&waker);
+    let mut outputs = Vec::new();
+    let mut idle_polls = 0;
+    loop {
+        match stream.as_mut().poll_next(&mut context) {
+            Poll::Ready(Some(iced_test::runtime::Action::Output(msg))) => {
+                outputs.push(msg);
+                idle_polls = 0;
+            }
+            Poll::Ready(Some(_)) => {}
+            Poll::Ready(None) => break,
+            // `Task::stream` prepends a yield; re-poll a bounded number of
+            // times so immediately-ready futures can finish.
+            Poll::Pending => {
+                idle_polls += 1;
+                if idle_polls > 16 {
+                    break;
+                }
+            }
+        }
+    }
+    outputs
+}
+
 /// Selected labels of every select box in `element`, in render order.
 /// Selects paint their labels directly instead of exposing them as text
 /// candidates, so read them from the accessibility tree where each select

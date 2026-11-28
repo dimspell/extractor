@@ -530,3 +530,142 @@ mod wave_ini_extension_tests {
         assert!(app.state.editors.wave_ini_editor.loading_state.is_loaded());
     }
 }
+
+// Async completions for per-tab editors must reach the tab that issued them.
+#[cfg(test)]
+mod per_tab_async_routing_tests {
+    use crate::app::App;
+    use crate::editors::sprite_editor::{
+        SpriteViewerMessage, SpriteViewerState, handle as sprite_handle,
+    };
+    use crate::editors::tileset::{
+        ExportDialogState, ExportStatus, TileExportFormat, TilesetEditorMessage,
+        TilesetEditorState, TilesetFileType, handle as tileset_handle,
+    };
+    use crate::tests::common::task_outputs;
+    use crate::workspace::{EditorType, Workspace, WorkspaceTab};
+    use std::path::PathBuf;
+
+    fn two_tab_app(first: EditorType, second: EditorType) -> App {
+        let mut workspace = Workspace::new();
+        for (id, label, editor_type) in
+            [(10, "MistvaleAsset", first), (20, "DuskhavenAsset", second)]
+        {
+            workspace.tabs.push(WorkspaceTab {
+                id,
+                label: label.to_string(),
+                path: Some(PathBuf::from(format!("invented_{label}.dat"))),
+                editor_type,
+                modified: false,
+                pinned: false,
+            });
+        }
+        workspace.active_tab = Some(0);
+        App::test_new(workspace)
+    }
+
+    #[test]
+    fn test_tileset_export_done_reaches_originating_tab() {
+        let mut app = two_tab_app(EditorType::TilesetEditor, EditorType::TilesetEditor);
+
+        for (tab_id, name) in [(10, "MistvaleGround"), (20, "DuskhavenGround")] {
+            app.state.editors.tileset_editors.insert(
+                tab_id,
+                TilesetEditorState {
+                    path: PathBuf::from(format!("invented_missing_{name}.gtl")),
+                    name: name.to_string(),
+                    file_type: TilesetFileType::Gtl,
+                    tiles: Vec::new(),
+                    zoom: 1.0,
+                    error: None,
+                    export_dialog: Some(ExportDialogState {
+                        format: TileExportFormat::SeparateTiles,
+                        export_dir: Some(PathBuf::from("invented_export_dir")),
+                        status: ExportStatus::Idle,
+                    }),
+                },
+            );
+        }
+
+        // Start the export on tab 10, then switch to tab 20 before it completes.
+        let task = tileset_handle(TilesetEditorMessage::ExportConfirm, &mut app);
+        assert_eq!(
+            app.state.editors.tileset_editors[&10]
+                .export_dialog
+                .as_ref()
+                .unwrap()
+                .status,
+            ExportStatus::Exporting
+        );
+        app.state.workspace.active_tab = Some(1);
+
+        let outputs = task_outputs(task);
+        assert_eq!(outputs.len(), 1, "one completion message");
+        let _ = tileset_handle(
+            match outputs.into_iter().next().unwrap() {
+                crate::message::Message::Editor(crate::message::EditorMessage::Tileset(msg)) => msg,
+                other => panic!("unexpected message: {other:?}"),
+            },
+            &mut app,
+        );
+
+        assert!(
+            matches!(
+                app.state.editors.tileset_editors[&10]
+                    .export_dialog
+                    .as_ref()
+                    .unwrap()
+                    .status,
+                ExportStatus::Error(_)
+            ),
+            "tab 10 must receive its own export result"
+        );
+        assert_eq!(
+            app.state.editors.tileset_editors[&20]
+                .export_dialog
+                .as_ref()
+                .unwrap()
+                .status,
+            ExportStatus::Idle,
+            "the tab that became active must be untouched"
+        );
+    }
+
+    #[test]
+    fn test_sprite_save_complete_reaches_originating_tab() {
+        let mut app = two_tab_app(EditorType::SpriteViewer, EditorType::SpriteViewer);
+        app.state
+            .editors
+            .sprite_viewers
+            .insert(10, SpriteViewerState::default());
+        app.state
+            .editors
+            .sprite_viewers
+            .insert(20, SpriteViewerState::default());
+
+        // A save without sprite data fails immediately, so the task is ready.
+        let task = sprite_handle(SpriteViewerMessage::Save, &mut app);
+        app.state.workspace.active_tab = Some(1);
+
+        let outputs = task_outputs(task);
+        assert_eq!(outputs.len(), 1, "one completion message");
+        let _ = sprite_handle(
+            match outputs.into_iter().next().unwrap() {
+                crate::message::Message::Editor(crate::message::EditorMessage::SpriteViewer(
+                    msg,
+                )) => msg,
+                other => panic!("unexpected message: {other:?}"),
+            },
+            &mut app,
+        );
+
+        assert!(
+            app.state.editors.sprite_viewers[&10].error.is_some(),
+            "tab 10 must receive its own save result"
+        );
+        assert!(
+            app.state.editors.sprite_viewers[&20].error.is_none(),
+            "the tab that became active must be untouched"
+        );
+    }
+}

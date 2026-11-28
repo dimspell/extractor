@@ -410,7 +410,9 @@ impl App {
                     },
                     move |result| {
                         crate::message::Message::save_file_viewer(
-                            crate::editors::save_file_viewer::SaveFileViewerMessage::Loaded(result),
+                            crate::editors::save_file_viewer::SaveFileViewerMessage::Loaded(
+                                tab_id, result,
+                            ),
                         )
                     },
                 )

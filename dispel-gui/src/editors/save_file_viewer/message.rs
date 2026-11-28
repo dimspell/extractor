@@ -13,8 +13,8 @@ use crate::editors::save_file_viewer::state::{
 pub enum SaveFileViewerMessage {
     /// Load a save file from disk.
     Load(PathBuf),
-    /// Result of loading a save file.
-    Loaded(Result<SaveFileLoaded, String>),
+    /// Result of loading a save file, tagged with the tab that issued the load.
+    Loaded(usize, Result<SaveFileLoaded, String>),
     /// Switch to a different section.
     SelectSection(SaveFileSection),
     /// Select an inventory category to view.
