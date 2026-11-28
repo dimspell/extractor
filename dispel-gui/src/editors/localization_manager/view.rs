@@ -142,8 +142,10 @@ pub fn view(app: &App) -> Element<'_, Message> {
     const PAGE_SIZE: usize = 250;
     let visible = state.visible_entries();
     let visible_total = visible.len();
-    let page = state.page;
     let total_pages = visible_total.div_ceil(PAGE_SIZE).max(1);
+    // Entries can shrink underneath a stored page (rescan/import). Clamp
+    // before slicing so a stale page can never address outside `visible`.
+    let page = state.page.min(total_pages - 1);
     let page_start = page * PAGE_SIZE;
     let page_end = (page_start + PAGE_SIZE).min(visible_total);
     let page_visible = &visible[page_start..page_end];

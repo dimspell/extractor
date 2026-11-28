@@ -528,6 +528,45 @@ fn test_localization_filter_only_survives_a_rescan_that_keeps_its_file() {
 }
 
 #[test]
+fn test_rescan_to_smaller_catalog_keeps_page_valid() {
+    use crate::editors::localization_manager::LocalizationMessage;
+    use crate::editors::localization_manager::view::view;
+    use crate::message::MessageExt;
+    use dispel_core::TextEntry;
+    use dispel_core::localization::TextEncoding;
+
+    fn entry(file: &str) -> TextEntry {
+        TextEntry {
+            file_path: file.to_string(),
+            record_id: 0,
+            field_name: "name",
+            original: "Invented".to_string(),
+            translation: String::new(),
+            encoding: TextEncoding::Utf8,
+            max_bytes: 64,
+        }
+    }
+
+    let mut app = crate::app::App::test_new(crate::workspace::Workspace::new());
+    app.state.editors.localization_manager.entries = (0..300)
+        .map(|i| entry(&format!("Invented/Chapter{i}.ini")))
+        .collect();
+    app.state.editors.localization_manager.page = 1;
+
+    let _ = app.update(Message::localization(LocalizationMessage::Scanned(
+        app.state.shared_game_path.clone(),
+        Ok(vec![entry("Invented/SmallCatalog.ini")]),
+    )));
+
+    // Rendering used to slice [250..500] into a one-entry list and panic.
+    let _ = view(&app);
+    assert_eq!(
+        app.state.editors.localization_manager.page, 0,
+        "a rescan must return to the first page"
+    );
+}
+
+#[test]
 fn test_event_script_prefix_options_keep_the_current_prefix() {
     use dispel_core::references::event_scr::{ActionFunction, EventScript, SpriteDefinition};
 

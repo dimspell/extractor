@@ -49,6 +49,7 @@ pub fn handle(message: LocalizationMessage, app: &mut App) -> Task<crate::messag
                     let count = entries.len();
                     let translated = entries.iter().filter(|e| e.is_translated()).count();
                     app.state.editors.localization_manager.entries = entries;
+                    app.state.editors.localization_manager.page = 0;
                     app.state
                         .editors
                         .localization_manager
@@ -297,6 +298,7 @@ pub fn handle(message: LocalizationMessage, app: &mut App) -> Task<crate::messag
                     let count = entries.iter().filter(|e| e.is_translated()).count();
                     let overlong = entries.iter().filter(|e| e.would_truncate()).count();
                     app.state.editors.localization_manager.entries = entries;
+                    app.state.editors.localization_manager.page = 0;
                     app.state
                         .editors
                         .localization_manager
