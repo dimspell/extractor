@@ -72,7 +72,7 @@ use dispel_macros::RecordPatcher;
 /// # Special Values
 ///
 /// - `modifies_item`: Enum controlling if item mutates behavior
-/// - `additional_effect`: Enum for procedural elemental modifiers (mana drain, fire, etc.)
+/// - `additional_effect`: Extra effect: none, fire, or health leech
 /// - `runtime_item_id`: Stored as zero in known files; overwritten with the zero-based
 ///   record index at load time and used to identify this item definition.
 /// - `reserved_byte`: Always zero by default; no reader accesses it.
@@ -160,7 +160,7 @@ pub struct EditItem {
     /// Flag specifying if behavior mutates.
     #[extractor(enum_from_u8(type = "EditItemModification"))]
     pub modifies_item: EditItemModification,
-    /// Procedural elemental modifier appended (mana drain, fire).
+    /// Extra effect (none, fire, or health leech).
     #[extractor(enum_from_i16(type = "EditItemEffect"))]
     pub additional_effect: EditItemEffect,
 }

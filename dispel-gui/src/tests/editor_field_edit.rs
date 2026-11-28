@@ -1015,7 +1015,35 @@ mod modified_flag_routing {
 
 mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
-    use dispel_core::{ExtraRef, Extractor, MagicSpell, Monster, WeaponItem};
+    use dispel_core::{
+        EditItem, EditItemEffect, ExtraRef, Extractor, MagicSpell, Monster, WeaponItem,
+    };
+
+    #[test]
+    fn test_edit_item_effect_health_leech_uses_new_name() {
+        let descriptor = EditItem::__editable_fields()
+            .iter()
+            .find(|field| field.name == "additional_effect")
+            .expect("the effect field must be exposed in the inspector");
+        match &descriptor.kind {
+            FieldKind::Enum { variants } => {
+                assert!(
+                    variants.contains(&"HealthLeech"),
+                    "GUI option: {variants:?}"
+                );
+            }
+            _ => panic!("the effect field must be an enum"),
+        }
+
+        let wire = EditItemEffect::from_i16(2).unwrap();
+        assert_eq!(serde_json::to_string(&wire).unwrap(), "\"HealthLeech\"");
+        let legacy: EditItemEffect = serde_json::from_str("\"ManaDrain\"").unwrap();
+        assert_eq!(legacy.value(), 2);
+        assert_eq!(
+            EditItemEffect::from_name("HealthLeech").map(|effect| effect.value()),
+            Some(2)
+        );
+    }
 
     #[test]
     fn test_magic_requires_target_flag_accepts_old_names() {

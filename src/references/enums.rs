@@ -547,8 +547,9 @@ pub enum EditItemEffect {
     None = 0,
     /// Fire effect
     Fire = 1,
-    /// Mana drain effect
-    ManaDrain = 2,
+    /// Health leech effect
+    #[serde(alias = "ManaDrain")]
+    HealthLeech = 2,
 }
 
 impl EditItemEffect {
@@ -557,7 +558,7 @@ impl EditItemEffect {
         match value {
             0 => Some(EditItemEffect::None),
             1 => Some(EditItemEffect::Fire),
-            2 => Some(EditItemEffect::ManaDrain),
+            2 => Some(EditItemEffect::HealthLeech),
             _ => None,
         }
     }
@@ -572,7 +573,9 @@ impl EditItemEffect {
         match name {
             "None" => Some(EditItemEffect::None),
             "Fire" => Some(EditItemEffect::Fire),
-            "ManaDrain" | "Mana Drain" => Some(EditItemEffect::ManaDrain),
+            "HealthLeech" | "Health Leech" | "ManaDrain" | "Mana Drain" => {
+                Some(EditItemEffect::HealthLeech)
+            }
             _ => None,
         }
     }
@@ -1926,11 +1929,14 @@ mod tests {
     fn test_edit_item_effect_conversion() {
         assert_eq!(EditItemEffect::from_i16(0), Some(EditItemEffect::None));
         assert_eq!(EditItemEffect::from_i16(1), Some(EditItemEffect::Fire));
-        assert_eq!(EditItemEffect::from_i16(2), Some(EditItemEffect::ManaDrain));
+        assert_eq!(
+            EditItemEffect::from_i16(2),
+            Some(EditItemEffect::HealthLeech)
+        );
         assert_eq!(EditItemEffect::from_i16(99), None);
 
-        assert_eq!(i16::from(EditItemEffect::ManaDrain), 2);
-        assert_eq!(EditItemEffect::ManaDrain.value(), 2);
+        assert_eq!(i16::from(EditItemEffect::HealthLeech), 2);
+        assert_eq!(EditItemEffect::HealthLeech.value(), 2);
     }
 
     #[test]

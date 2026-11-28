@@ -22,7 +22,7 @@ editable_record_fields!(EditItem, {
     { modification_resistance = Integer / "Modification Resistance:" },
     { reserved_byte = Integer / "Reserved Byte:" },
     { modifies_item = Enum(EditItemModification, ["DoesNotModify", "CanModify"]) / "Modifies Item:" },
-    { additional_effect = Enum(EditItemEffect, ["None", "Fire", "ManaDrain"]) / "Effect:" },
+    { additional_effect = Enum(EditItemEffect, ["None", "Fire", "HealthLeech"]) / "Effect:" },
 });
 
 impl EditableRecord for EditItem {

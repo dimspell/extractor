@@ -24,7 +24,7 @@
 |    262 |    2 | `modification_resistance` | Resistance to modification; a negative value lowers resistance. |
 | 264 | 1 | `reserved_byte` | Always zero by default; purpose unknown. |
 |    265 |    1 | `modifies_item`           | Whether this material can modify an item.                       |
-|    266 |    2 | `additional_effect`       | Extra effect: none, fire, or mana drain.                        |
+|    266 |    2 | `additional_effect`       | Extra effect: none, fire, or health leech.                      |
 
 ## Runtime item ID
 

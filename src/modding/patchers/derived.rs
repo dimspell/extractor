@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn edit_enum_from_i16_via_i64() {
         let p = EditItemPatcher;
-        let target = i16::from(EditItemEffect::ManaDrain);
+        let target = i16::from(EditItemEffect::HealthLeech);
         let out = p
             .apply_field(
                 &edit_blob(),
@@ -143,7 +143,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             parse_edit(&out)[0].additional_effect,
-            EditItemEffect::ManaDrain
+            EditItemEffect::HealthLeech
         );
     }
 
