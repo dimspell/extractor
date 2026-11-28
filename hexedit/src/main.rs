@@ -36,6 +36,39 @@ fn settings_path() -> PathBuf {
     p
 }
 
+/// True when the named encoding has an encoder that emits its own bytes.
+/// `encoding_rs` reports UTF-16 as UTF-8 on encode, so those labels must not
+/// stay in the persisted custom list.
+fn has_real_encoder(entry: &EncodingEntry) -> bool {
+    match encoding_rs::Encoding::for_label(entry.encoding_name.as_bytes()) {
+        Some(enc) => enc.output_encoding().name() == enc.name(),
+        None => false,
+    }
+}
+
+fn sanitize_settings(mut settings: PersistedSettings) -> PersistedSettings {
+    let mut kept = Vec::with_capacity(settings.custom_encodings.len());
+    let mut removed = Vec::new();
+    for (idx, entry) in settings.custom_encodings.iter().enumerate() {
+        if has_real_encoder(entry) {
+            kept.push(entry.clone());
+        } else {
+            removed.push(idx);
+        }
+    }
+    for idx in removed {
+        hexedit::write_mode::remap_write_mode(&mut settings.write_mode, idx);
+    }
+    settings.custom_encodings = kept;
+    // Settings from older versions may name a custom slot past the end.
+    if let WriteMode::Custom(idx) = settings.write_mode
+        && idx >= settings.custom_encodings.len()
+    {
+        settings.write_mode = WriteMode::Hex;
+    }
+    settings
+}
+
 fn load_settings() -> PersistedSettings {
     load_settings_from(&settings_path())
 }
@@ -43,7 +76,7 @@ fn load_settings() -> PersistedSettings {
 fn load_settings_from(path: &Path) -> PersistedSettings {
     match std::fs::read_to_string(path) {
         Ok(json) => match serde_json::from_str(&json) {
-            Ok(settings) => settings,
+            Ok(settings) => sanitize_settings(settings),
             Err(e) => {
                 eprintln!("[hexedit] invalid settings file, using defaults: {e}");
                 PersistedSettings::default()
@@ -359,5 +392,50 @@ mod tests {
 
         assert_eq!(actual.0, WriteMode::Windows1250);
         assert_eq!(actual.1, invented.custom_encodings);
+    }
+
+    #[test]
+    fn test_load_settings_drops_unsupported_custom_encodings() {
+        let dir =
+            std::env::temp_dir().join(format!("hexedit_sanitize_settings_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mixed = dir.join("InventedMixed.json");
+        let only_unsupported = dir.join("InventedUnsupported.json");
+
+        std::fs::write(
+            &mixed,
+            r#"{"write_mode":"Custom#1","custom_encodings":[{"label":"UTF-16LE","encoding_name":"UTF-16LE"},{"label":"Mistvale Valid","encoding_name":"windows-1250"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &only_unsupported,
+            r#"{"write_mode":"Custom#0","custom_encodings":[{"label":"UTF-16BE","encoding_name":"UTF-16BE"}]}"#,
+        )
+        .unwrap();
+
+        let loaded = load_settings_from(&mixed);
+        assert_eq!(
+            loaded.custom_encodings.len(),
+            1,
+            "the UTF-16 entry must be dropped on load"
+        );
+        assert_eq!(loaded.custom_encodings[0].label, "Mistvale Valid");
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Custom(0),
+            "the active custom mode must follow the surviving entry"
+        );
+
+        let loaded = load_settings_from(&only_unsupported);
+        assert!(loaded.custom_encodings.is_empty());
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Hex,
+            "a mode pointing at the dropped entry must not stay custom"
+        );
+
+        std::fs::remove_file(&mixed).unwrap();
+        std::fs::remove_file(&only_unsupported).unwrap();
+        let _ = std::fs::remove_dir(&dir);
     }
 }
