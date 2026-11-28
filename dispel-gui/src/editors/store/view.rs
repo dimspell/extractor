@@ -258,7 +258,7 @@ fn product_list_pane<'a>(
     misc: &'a Option<Vec<dispel_core::MiscItem>>,
     edit_items: &'a Option<Vec<dispel_core::EditItem>>,
 ) -> Element<'a, Message> {
-    let can_add = editor.selected_idx.is_some() && !editor.is_inn();
+    let can_add = editor.selected_idx.is_some();
 
     let header = container(
         row![
@@ -280,14 +280,6 @@ fn product_list_pane<'a>(
     let body: Element<'_, Message> = if editor.selected_idx.is_none() {
         container(
             text("Select a store to view products")
-                .size(12)
-                .style(style::subtle_text),
-        )
-        .padding(16)
-        .into()
-    } else if editor.is_inn() {
-        container(
-            text("Inns have no products")
                 .size(12)
                 .style(style::subtle_text),
         )

@@ -23,13 +23,10 @@ The tool reads `Store.db` as shop and inn records. Each record holds a name, a c
 
 [Records: 948 bytes each]
 - name: 32 bytes (WINDOWS-1250, null-padded)
-- inn_night_cost: i32 (determines record type)
-- IF inn_night_cost > 0 (Inn):
-  - 144 bytes padding (price modifier + 15 product slots, all zero)
-- ELSE (Shop):
-  - price_modifier: i16 (percentage applied to item prices)
-  - products: 15 × (i16, i16) slots (type, item_id), terminated by type = 0
-  - 82 bytes padding
+- inn_night_cost: i32 (>0 means lodging is offered)
+- price_modifier: i16 (percentage applied to item prices)
+- products: 15 × (i16, i16) slots (type, item_id), terminated by type = 0
+- 82 bytes padding
 - invitation: 512 bytes (WINDOWS-1250, null-padded)
 - haggle_success: 128 bytes (WINDOWS-1250, null-padded)
 - haggle_fail: 128 bytes (WINDOWS-1250, null-padded)
@@ -41,20 +38,20 @@ The tool reads `Store.db` as shop and inn records. Each record holds a name, a c
 |----------------|------|--------|------------------------------------------------|
 | index          | N/A  | i32    | Record index (assigned during parsing)         |
 | store_name     | 32   | string | Shop/Inn name (WINDOWS-1250 encoded)           |
-| inn_night_cost | 4    | i32    | Night cost (>0 = inn, 0 = shop)                |
-| price_modifier | 2    | i16    | Percentage applied to item prices (shops only) |
-| products       | 60   | array  | Product list (shops only, up to 15 slots)      |
-| padding        | 82   | bytes  | Always zero (shops)                            |
+| inn_night_cost | 4    | i32    | Night cost (>0 = lodging offered)              |
+| price_modifier | 2    | i16    | Percentage applied to item prices              |
+| products       | 60   | array  | Product list (up to 15 slots)                  |
+| padding        | 82   | bytes  | Always zero                                    |
 | invitation     | 512  | string | Merchant greeting (WINDOWS-1250)               |
 | haggle_success | 128  | string | Successful haggle response                     |
 | haggle_fail    | 128  | string | Failed haggle response                         |
 
 ### Store Types
 
-**Inn (inn_night_cost > 0):**
+**Lodging offered (inn_night_cost > 0):**
 
-- No products, 144 bytes of padding
-- A nightly cost value
+- Up to 15 product slots, like any other record
+- A nightly cost value and a price modifier
 - Text fields
 
 **Shop (inn_night_cost = 0):**
@@ -129,8 +126,8 @@ Offset | Size | Field | Description
 
 ### Special Values
 
-- **inn_night_cost > 0**: Inn record (no products)
-- **inn_night_cost = 0**: Shop record (with products)
+- **inn_night_cost > 0**: lodging offered; products are still present
+- **inn_night_cost = 0**: shop record
 
 ### Example Structures
 

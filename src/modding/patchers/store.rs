@@ -1,12 +1,9 @@
 //! Field-level patcher for `CharacterInGame/Store.db` (shops & inns).
 //!
-//! Hand-written because [`Store`] has a conditional structure: when
-//! `inn_night_cost > 0` the record is an inn (144 bytes of padding,
-//! no products); otherwise it's a shop with up to 71 `(type, id)`
-//! product pairs. Field patching only covers the scalar fields —
-//! mutating the product list is best done by replacing the whole
-//! file via `FileReplace`, since rebalancing 71 packed slots from
-//! a single `FieldDelta` would be fragile.
+//! All records share the same layout: a price modifier followed by
+//! 15 `(type, id)` product slots, whether or not lodging is offered.
+//! Field patching only covers the scalar fields — mutating the product
+//! list is best done by replacing the whole file via `FileReplace`.
 
 use std::io::Cursor;
 

@@ -1,4 +1,4 @@
-use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
@@ -40,7 +40,7 @@ use dispel_macros::Localizable;
 /// | [Record 1] - 948 bytes               |
 /// | - store_name: 32 bytes (WINDOWS-1250)|
 /// | - inn_night_cost: i32                |
-/// | - price_modifier: i16 (shops only)   |
+/// | - price_modifier: i16                |
 /// | - products: 15 × (type, id)          |
 /// | - padding: 82 bytes                  |
 /// | - invitation: 512 bytes (WINDOWS-1250)|
@@ -54,9 +54,9 @@ use dispel_macros::Localizable;
 ///
 /// # Store Types
 ///
-/// - `inn_night_cost > 0`: Inn (no products; the 2-byte price modifier and
-///   15 product slots are all zero, i.e. 144 bytes of padding)
-/// - `inn_night_cost = 0`: Shop (with price modifier + products)
+/// - `inn_night_cost > 0`: lodging is offered; the price modifier and the 15
+///   product slots still follow and carry the same data as any other record
+/// - `inn_night_cost = 0`: shop
 ///
 /// # Product Types
 ///
@@ -74,14 +74,14 @@ use dispel_macros::Localizable;
 /// # Field Categories
 ///
 /// - **Identification**: `index`, `store_name` (32 bytes, WINDOWS-1250)
-/// - **Economy**: `inn_night_cost` (0 = shop, >0 = inn), `price_modifier` (i16)
+/// - **Economy**: `inn_night_cost` (0 = shop, >0 = lodging), `price_modifier` (i16)
 /// - **Inventory**: `products` (up to 15 items as `(type, id)`)
 /// - **Dialogue**: `invitation` (512 bytes), `haggle_success` (128 bytes), `haggle_fail` (128 bytes)
 ///
 /// # Special Values
 ///
-/// - `inn_night_cost > 0`: Inn mode (padding instead of products)
-/// - `inn_night_cost = 0`: Shop mode (with product list)
+/// - `inn_night_cost > 0`: lodging offered; product list still present
+/// - `inn_night_cost = 0`: shop
 /// - Product list terminated by `type == 0`
 ///
 /// # File Purpose
@@ -96,10 +96,9 @@ pub struct Store {
     /// 32-byte shopkeeper title.
     #[translatable(encoding = "WINDOWS-1250", max_bytes = 32)]
     pub store_name: String,
-    /// Price to rest; dictates physical structure padding in save format.
+    /// Price to rest. Independent of the product list.
     pub inn_night_cost: i32,
-    /// Price modifier (percentage) applied to item prices. Only meaningful for shops
-    /// (`inn_night_cost == 0`); for inns it is always 0.
+    /// Price modifier (percentage) applied to item prices.
     ///
     /// Used by the game as a signed percentage markup on an item's base price:
     /// `buy_price = base + (modifier * base) / 100` and
@@ -134,31 +133,26 @@ impl Extractor for Store {
             let name = read_null_terminated_windows_1250(&buffer).unwrap();
 
             let inn_night_cost = reader.read_i32::<LittleEndian>()?;
-            let mut price_modifier = 0;
+            let price_modifier = reader.read_i16::<LittleEndian>()?;
             let mut products: Vec<StoreProduct> = vec![];
 
-            if inn_night_cost > 0 {
-                reader.seek(SeekFrom::Current(144))?;
-            } else {
-                price_modifier = reader.read_i16::<LittleEndian>()?; // price modifier
+            // 15 product slots (4 bytes each) + 82 bytes padding. The lodge
+            // price does not replace this area: inns keep their products too.
+            let mut buffer = [0u8; 142];
+            reader.read_exact(&mut buffer)?;
+            let mut cursor = Cursor::new(&buffer);
 
-                // 15 product slots (4 bytes each) + 82 bytes padding
-                let mut buffer = [0u8; 142];
-                reader.read_exact(&mut buffer)?;
-                let mut cursor = Cursor::new(&buffer);
-
-                for i in 0..15 {
-                    let item_type_raw = cursor.read_i16::<LittleEndian>().unwrap();
-                    if item_type_raw == 0 {
-                        break;
-                    }
-
-                    let product_type = ProductType::from_i32(item_type_raw as i32)
-                        .unwrap_or(ProductType::MiscItem);
-
-                    let item_id = cursor.read_i16::<LittleEndian>().unwrap();
-                    products.push((i as i16, product_type, item_id));
+            for i in 0..15 {
+                let item_type_raw = cursor.read_i16::<LittleEndian>().unwrap();
+                if item_type_raw == 0 {
+                    break;
                 }
+
+                let product_type =
+                    ProductType::from_i32(item_type_raw as i32).unwrap_or(ProductType::MiscItem);
+
+                let item_id = cursor.read_i16::<LittleEndian>().unwrap();
+                products.push((i as i16, product_type, item_id));
             }
 
             // text
@@ -205,18 +199,16 @@ impl Extractor for Store {
             writer.write_all(&name_buf)?;
 
             writer.write_i32::<LittleEndian>(record.inn_night_cost)?;
-            if record.inn_night_cost > 0 {
-                writer.write_all(&[0u8; 144])?;
-            } else {
-                writer.write_i16::<LittleEndian>(record.price_modifier)?;
-                let mut prod_buf = [0u8; 142];
+            writer.write_i16::<LittleEndian>(record.price_modifier)?;
+            let mut prod_buf = [0u8; 142];
+            {
                 let mut cursor = Cursor::new(&mut prod_buf[..]);
                 for prod in &record.products {
                     cursor.write_i16::<LittleEndian>(i32::from(prod.1) as i16)?; // type
                     cursor.write_i16::<LittleEndian>(prod.2)?; // id
                 }
-                writer.write_all(&prod_buf)?;
             }
+            writer.write_all(&prod_buf)?;
 
             let write_str =
                 |w: &mut dyn Write, text: &str, max_len: usize| -> std::io::Result<()> {
@@ -344,5 +336,67 @@ mod tests {
         let mut out = Vec::new();
         Store::to_writer(&records, &mut out).unwrap();
         assert_eq!(out, data);
+    }
+
+    fn shop_record_with_products(
+        name: &str,
+        night_cost: i32,
+        price_modifier: i16,
+        products: &[(i16, i16)],
+    ) -> Vec<u8> {
+        let mut rec = Vec::with_capacity(948);
+        rec.extend(encode_str_w1250(name, 32));
+        rec.extend_from_slice(&night_cost.to_le_bytes());
+        rec.extend_from_slice(&price_modifier.to_le_bytes());
+        let mut slots = [0u8; 142];
+        {
+            let mut cursor = Cursor::new(&mut slots[..]);
+            for (item_type, item_id) in products {
+                cursor.write_i16::<LittleEndian>(*item_type).unwrap();
+                cursor.write_i16::<LittleEndian>(*item_id).unwrap();
+            }
+        }
+        rec.extend_from_slice(&slots);
+        rec.extend(encode_str_w1250("Welcome!", 512));
+        rec.extend(encode_str_w1250("Sure!", 128));
+        rec.extend(encode_str_w1250("No.", 128));
+        assert_eq!(rec.len(), 948);
+        rec
+    }
+
+    #[test]
+    fn test_lodging_store_preserves_products() {
+        let products = [(2i16, 11i16), (4, 27), (1, 5)];
+        let mut data = 2i32.to_le_bytes().to_vec();
+        data.extend(shop_record_with_products(
+            "Mistvale Lodge",
+            60,
+            7,
+            &products,
+        ));
+        data.extend(shop_record_with_products(
+            "Duskhaven Shop",
+            0,
+            -3,
+            &products,
+        ));
+
+        let mut cursor = Cursor::new(&data[..]);
+        let stores = Store::parse(&mut cursor, data.len() as u64).unwrap();
+        assert_eq!(stores.len(), 2);
+
+        let expected: Vec<StoreProduct> = vec![
+            (0, ProductType::Healing, 11),
+            (1, ProductType::MiscItem, 27),
+            (2, ProductType::Weapon, 5),
+        ];
+        assert_eq!(stores[0].inn_night_cost, 60);
+        assert_eq!(stores[0].price_modifier, 7);
+        assert_eq!(stores[0].products, expected);
+        assert_eq!(stores[1].products, expected, "ordinary shop is unchanged");
+
+        let mut out = Vec::new();
+        Store::to_writer(&stores, &mut out).unwrap();
+        assert_eq!(out, data, "both records round-trip bit-exactly");
     }
 }
