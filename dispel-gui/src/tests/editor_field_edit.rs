@@ -1016,8 +1016,33 @@ mod modified_flag_routing {
 mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
     use dispel_core::{
-        EditItem, EditItemEffect, ExtraRef, Extractor, MagicSpell, Monster, WeaponItem,
+        EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell, Monster, WeaponItem,
     };
+
+    #[test]
+    fn test_heal_item_paralysis_label_accepts_old_key() {
+        let descriptor = HealItem::__editable_fields()
+            .iter()
+            .find(|field| field.name == "cures_paralysis")
+            .expect("the paralysis cure must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Cures Paralysis:");
+
+        let mut value = serde_json::to_value(HealItem::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("cures_paralysis").is_some());
+        object.insert(
+            "cures_petrification".to_string(),
+            serde_json::json!("Active"),
+        );
+        let restored: HealItem = serde_json::from_value(value).unwrap();
+        assert!(
+            serde_json::to_value(&restored)
+                .unwrap()
+                .get("cures_paralysis")
+                .is_some(),
+            "the stored key must still be accepted"
+        );
+    }
 
     #[test]
     fn test_edit_item_effect_health_leech_uses_new_name() {

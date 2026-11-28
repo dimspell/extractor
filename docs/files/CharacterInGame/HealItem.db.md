@@ -24,7 +24,7 @@ The tool reads `HealItem.db` as fixed-size definitions for items that restore he
 | 244    |    1 | `restores_full_health`    | flag   | Full-health restore.           |
 | 245    |    1 | `restores_full_mana`      | flag   | Full-mana restore.             |
 | 246    |    1 | `cures_poison`            | flag   | Poison cure.                   |
-| 247    |    1 | `cures_petrification`     | flag   | Petrification cure.            |
+| 247    |    1 | `cures_paralysis`         | flag   | Paralysis cure.                |
 | 248    |    1 | `cures_polymorph`         | flag   | Polymorph cure.                |
 | 249    |    3 | `reserved_trailer`        | bytes  | Preserved opaque data. Unused. |
 

@@ -17,7 +17,7 @@ editable_record_fields!(HealItem, {
     { restores_full_health = Enum(HealItemFlag, Shared(FLAGS)) / "Restore Full HP:" },
     { restores_full_mana = Enum(HealItemFlag, Shared(FLAGS)) / "Restore Full MP:" },
     { cures_poison = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Poison:" },
-    { cures_petrification = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Petrification:" },
+    { cures_paralysis = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Paralysis:" },
     { cures_polymorph = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Polymorph:" },
     { reserved_trailer = HexString / "Reserved Trailer:" },
 });
@@ -42,7 +42,7 @@ impl EditableRecord for HealItem {
             "restores_full_health"
             | "restores_full_mana"
             | "cures_poison"
-            | "cures_petrification"
+            | "cures_paralysis"
             | "cures_polymorph" => {
                 if HealItemFlag::from_name(value).is_none() {
                     Some(format!("Invalid {field}"))

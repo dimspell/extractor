@@ -441,7 +441,7 @@ fn test_every_enum_field_round_trips_through_both_views() {
         "restores_full_health",
         "restores_full_mana",
         "cures_poison",
-        "cures_petrification",
+        "cures_paralysis",
         "cures_polymorph",
     ] {
         audit_enum::<HealItem, HealItemFlag, u8, _>(field, DebugFormat);
