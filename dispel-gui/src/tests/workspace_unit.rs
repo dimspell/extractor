@@ -135,6 +135,25 @@ fn test_workspace_open_reactivates_existing() {
 }
 
 #[test]
+fn test_workspace_open_distinguishes_hex_tab_by_editor_type() {
+    let mut workspace = Workspace::new();
+    let path = PathBuf::from("/test/MistvaleSprite.spr");
+    workspace.open_with_editor_type(
+        "MistvaleSprite.spr (hex)".to_string(),
+        Some(path.clone()),
+        EditorType::HexEditor,
+    );
+
+    let idx = workspace.open("MistvaleSprite.spr".to_string(), Some(path));
+
+    assert_eq!(idx, 1);
+    assert_eq!(workspace.tabs.len(), 2, "normal and hex tabs are distinct");
+    assert_eq!(workspace.tabs[0].editor_type, EditorType::HexEditor);
+    assert_eq!(workspace.tabs[1].editor_type, EditorType::SpriteViewer);
+    assert_eq!(workspace.active_tab, Some(1));
+}
+
+#[test]
 fn test_workspace_close() {
     let mut workspace = Workspace::new();
     workspace.open("Tab 1".to_string(), Some(PathBuf::from("/path1")));
