@@ -10,7 +10,7 @@ little-endian byte order.
 - **Extension:** `.spr`
 - **Data:** counted sequence records
 - **Pixel data:** one or two bytes per pixel
-- **Two-byte formats:** RGB555 or RGB565
+- **Two-byte format:** RGB565 for shipped assets; RGB555 is a legacy compatibility option
 
 ## File Layout
 
@@ -72,7 +72,7 @@ pixel_data_size = pixel_count × bytes_per_pixel
 
 ## Two-Byte Pixel Data
 
-Two-byte pixels use RGB555 or RGB565 packing.
+Shipped assets use RGB565 packing. RGB555 is a legacy compatibility option and is not used by shipped assets.
 
 | Format | Red | Green | Blue |
 |---|---|---|---|
@@ -86,16 +86,17 @@ to export this value as opaque `#000000`.
 
 ### Format Selection
 
-The layout has no field that selects RGB555 or RGB565.
+The layout has no field that selects RGB555 or RGB565. Shipped assets use
+RGB565, so that is the expected format for every two-byte archive.
 
-The parser uses this rule for an archive with two-byte pixels:
+The bit-15 classifier is a legacy compatibility option only:
 
 1. If a non-zero pixel has bit 15 set, use RGB565.
 2. Otherwise, use RGB555.
 3. If all pixels are zero, use RGB565.
 
-This rule cannot identify an RGB565 archive that never sets bit 15. Add an
-explicit format option if such a file needs different handling.
+The classifier cannot identify an RGB565 archive that never sets bit 15. It is
+retained for compatibility and does not change how shipped assets are encoded.
 
 ## Frame Position
 

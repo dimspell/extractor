@@ -18,7 +18,8 @@ use std::{fs::File, path::Path};
 //   - leading i32 sequence count, followed by counted, variable-length groups
 //   - each sequence has a 268-byte header and zero or more frame groups
 //   - each group: 12-byte header → frame metadata blocks → pixel data
-//   - 16-bit RGB555 or RGB565, 0x0000=transparent, little-endian
+//   - 16-bit RGB565 for shipped assets, 0x0000=transparent, little-endian
+//   - RGB555 classification is a legacy compatibility option only
 //   - Frames have origin_x/origin_y for alignment in a bounding rect
 //
 // Reading flow:
@@ -63,8 +64,8 @@ pub struct ImageInfo {
     pub size_bytes: i64,
     /// Number of bytes occupied by one pixel in the source stream.
     ///
-    /// Normal groups use two-byte RGB555 or RGB565 pixels. The original loader
-    /// also recognizes one-byte groups; they are parsed and skipped correctly,
+    /// Normal groups use two-byte RGB565 pixels; RGB555 classification is a
+    /// legacy compatibility option. One-byte groups are parsed and skipped correctly,
     /// but cannot be rendered without their palette.
     pub bytes_per_pixel: u8,
     /// Channel packing for a two-byte pixel.
@@ -310,9 +311,9 @@ fn read_sprite_sequence_infos<R: Read + Seek>(
     Ok(sequences)
 }
 
-/// The archive has no explicit RGB555/RGB565 tag. The original blitter selects
-/// its masks from the display configuration; assets themselves reveal RGB555
-/// by never using bit 15. `Menu/MBack.spr` is the verified shipped example.
+/// The archive has no explicit RGB555/RGB565 tag. Shipped assets use RGB565.
+/// The bit-15 check below is a legacy compatibility option kept for files that
+/// need the older classification; it does not change the shipped-asset format.
 fn assign_16bit_pixel_format<R: Read + Seek>(
     reader: &mut BufReader<R>,
     sequences: &mut [SequenceInfo],
@@ -966,7 +967,8 @@ pub fn rgba_to_rgb565_bytes(r: u8, g: u8, b: u8, a: u8) -> [u8; 2] {
 
 /// Encode a single RGBA pixel as two RGB555 bytes (little-endian).
 ///
-/// Pixels with alpha < 128 are encoded as `0x0000` (transparent).
+/// Shipped assets use RGB565; this helper supports the legacy classification
+/// path only. Pixels with alpha < 128 are encoded as `0x0000`.
 pub fn rgba_to_rgb555_bytes(r: u8, g: u8, b: u8, a: u8) -> [u8; 2] {
     if a < 128 {
         return [0, 0];
@@ -994,6 +996,15 @@ pub fn rgba_to_rgb16_bytes(r: u8, g: u8, b: u8, a: u8, pixel_format: SpritePixel
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn test_docs_state_shipped_sprites_use_rgb565() {
+        let docs = include_str!("../docs/files/Sprites.spr.md");
+        assert!(
+            docs.contains("Shipped assets use RGB565"),
+            "the format doc must describe RGB565 as the shipped format"
+        );
+    }
 
     #[test]
     fn test_get_sequence_info_rejects_negative_frame_count() {
@@ -1109,8 +1120,8 @@ mod tests {
 
     #[test]
     fn test_editor_model_write_reparse_fidelity() {
-        // Rgb565 (bit 15 set) and Rgb555 (bit 15 clear) archives must both
-        // survive a write → reparse through the authoritative decoder.
+        // Shipped RGB565 archives and legacy-classified Rgb555 archives must
+        // both survive a write → reparse through the decoder.
         for (label, pixel, format) in [
             ("rgb565", 0xF800_u16, SpritePixelFormat::Rgb565),
             ("rgb555", 0x03E0_u16, SpritePixelFormat::Rgb555),
