@@ -19,7 +19,7 @@ editable_record_fields!(EditItem, {
     { offense = Integer / "Offense:" },
     { defense = Integer / "Defense:" },
     { magical_power = Integer / "Magic Power:" },
-    { modification_resistance = Integer / "Modification Resistance:" },
+    { modification_cost = Integer / "Modification Cost:" },
     { reserved_byte = Integer / "Reserved Byte:" },
     { modifies_item = Enum(EditItemModification, ["DoesNotModify", "CanModify"]) / "Modifies Item:" },
     { additional_effect = Enum(EditItemEffect, ["None", "Fire", "HealthLeech"]) / "Effect:" },

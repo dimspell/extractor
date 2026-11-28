@@ -49,7 +49,7 @@ use dispel_macros::RecordPatcher;
 /// | - offense: i16                       |
 /// | - defense: i16                       |
 /// | - magical_power: i16                  |
-/// | - modification_resistance: i16        |
+/// | - modification_cost: i16              |
 /// | - reserved_byte: u8                  |
 /// | - modifies_item: u8 (EditItemModification)|
 /// | - additional_effect: i16 (EditItemEffect)|
@@ -65,7 +65,7 @@ use dispel_macros::RecordPatcher;
 /// - **Economy**: `base_price` (i32, economic valuation)
 /// - **Stats**: `health_points`, `mana_points`, `strength`, `agility`, `wisdom`, `constitution`
 /// - **Combat**: `to_dodge`, `to_hit`, `offense`, `defense`, `magical_power`
-/// - **Modification**: `modification_resistance` (resistance to item modification)
+/// - **Modification**: `modification_cost` (budget cost of modifying an item)
 /// - **Behavior**: `modifies_item` (EditItemModification flag), `additional_effect` (EditItemEffect)
 /// - **Runtime metadata**: `runtime_item_id` is assigned by the game after loading.
 ///
@@ -151,9 +151,11 @@ pub struct EditItem {
     /// Magical power bonus.
     #[extractor(primitive(type = "i16"))]
     pub magical_power: i16,
-    /// Resistance to modification by edit items. Negative values make an item easier to modify.
+    /// Budget cost charged when modifying an item.
     #[extractor(primitive(type = "i16"))]
-    pub modification_resistance: i16,
+    #[serde(alias = "modification_resistance")]
+    #[patcher(field_alias = "modification_resistance")]
+    pub modification_cost: i16,
     /// Reserved byte. Always zero by default; purpose unknown.
     #[extractor(primitive(type = "u8"))]
     pub reserved_byte: u8,
@@ -191,7 +193,7 @@ pub fn save_edit_items(conn: &mut Connection, edit_items: &[EditItem]) -> Result
                 item.offense,
                 item.defense,
                 item.magical_power,
-                item.modification_resistance,
+                item.modification_cost,
                 item.reserved_byte,
                 u8::from(item.modifies_item),
                 i16::from(item.additional_effect),
@@ -221,6 +223,21 @@ mod tests {
         rec.extend_from_slice(&defense.to_le_bytes());
         rec.extend(vec![0u8; 8]); // magical_power, item_destroy, pad4+modifies, additional_effect
         rec
+    }
+
+    #[test]
+    fn test_legacy_patcher_key_sets_modification_cost() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let mut data = 1i32.to_le_bytes().to_vec();
+        data.extend(item_bytes("MistvaleCharm", 120, 4, 10));
+        let out = EditItemPatcher
+            .apply_field(&data, 0, "modification_resistance", &Value::I64(15))
+            .expect("the stored patcher key must still be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let items = EditItem::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(items[0].modification_cost, 15);
     }
 
     #[test]
