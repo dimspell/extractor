@@ -150,7 +150,7 @@ impl MapsTableKind {
                 ("render_direction_flag", 60.0),
                 ("cell_offset_x", 60.0),
                 ("cell_offset_y", 60.0),
-                ("spawn_group_id", 60.0),
+                ("own_entity_id", 60.0),
                 ("constructor_marker", 60.0),
                 ("movement_animation_frame", 60.0),
                 ("dead_or_removed_flag", 60.0),
@@ -162,7 +162,7 @@ impl MapsTableKind {
                 ("status_effect_animation_ticks_remaining", 60.0),
                 ("ground_effect_animation_active", 60.0),
                 ("ground_effect_animation_frame", 60.0),
-                ("ground_effect_handle", 60.0),
+                ("selected_spell_id", 60.0),
                 ("path_buffer_length", 60.0),
                 ("path_buffer_index", 60.0),
                 ("loot_item1", 60.0),
@@ -188,7 +188,7 @@ impl MapsTableKind {
                 ("blood_effect_direction", 60.0),
                 ("timed_overlay_active", 60.0),
                 ("timed_overlay_ticks_remaining", 60.0),
-                ("ai_tick_counter", 60.0),
+                ("flee_throttle", 60.0),
                 ("sight_backup", 60.0),
                 ("patrol_countdown_backup", 60.0),
                 ("hidden_or_delisted_flag", 60.0),
@@ -1114,4 +1114,35 @@ pub fn get_hex_editors(save_file: &SaveFile) -> Vec<RawHexEditorData> {
     // }
 
     hex_editors
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dispel_core::references::save_file::MonsterRecord;
+
+    #[test]
+    fn test_monster_columns_name_runtime_state_accurately() {
+        let columns = MapsTableKind::Monsters.default_columns();
+        let headers: Vec<&str> = columns.iter().map(|column| column.label.as_str()).collect();
+        for header in ["own_entity_id", "selected_spell_id", "flee_throttle"] {
+            assert!(headers.contains(&header), "missing column {header}");
+        }
+        for stale in ["spawn_group_id", "ground_effect_handle", "ai_tick_counter"] {
+            assert!(!headers.contains(&stale), "stale column {stale}");
+        }
+
+        let mut value = serde_json::to_value(MonsterRecord::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("own_entity_id").is_some());
+        assert!(object.remove("selected_spell_id").is_some());
+        assert!(object.remove("flee_throttle").is_some());
+        object.insert("spawn_group_id".to_string(), serde_json::json!(7));
+        object.insert("ground_effect_handle".to_string(), serde_json::json!(11));
+        object.insert("ai_tick_counter".to_string(), serde_json::json!(13));
+        let restored: MonsterRecord = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.own_entity_id, 7);
+        assert_eq!(restored.selected_spell_id, 11);
+        assert_eq!(restored.flee_throttle, 13);
+    }
 }

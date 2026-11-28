@@ -67,7 +67,8 @@ are `0=(0,+32)`, `1=(-32,+16)`, `2=(-64,0)`, `3=(-32,-16)`,
 destination cell.
 
 Monster runtime data includes the current combat target, timed status-effect type and duration, movement-animation frame
-and offsets, path-buffer length and index, and temporary visual effects. Temporary visuals have separate active, frame,
+and offsets, path-buffer length and index, and temporary visual effects. The runtime state also carries this entity's own
+id, the selected spell id and a flee-check throttle. Temporary visuals have separate active, frame,
 and duration fields for status, ground, special-attack, guard, blood, and timed-overlay effects. Blood-effect directions
 use values `0..=7`.
 

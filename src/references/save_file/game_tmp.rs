@@ -329,8 +329,9 @@ pub struct MonsterRecord {
     pub cell_offset_x: u8,
     /// Screen-space Y offset while moving between cells.
     pub cell_offset_y: u8,
-    /// Spawn/group ID.
-    pub spawn_group_id: u16,
+    /// This entity's own id.
+    #[serde(alias = "spawn_group_id")]
+    pub own_entity_id: u16,
     /// Constructor-initialized to `0xff`.
     pub constructor_marker: u8,
     /// Current frame within the active movement animation.
@@ -353,8 +354,9 @@ pub struct MonsterRecord {
     pub ground_effect_animation_active: u8,
     /// Current frame of the ground-effect animation.
     pub ground_effect_animation_frame: u32,
-    /// Runtime handle for the active ground effect; `-1` means none.
-    pub ground_effect_handle: i32,
+    /// Selected spell id; `-1` means none.
+    #[serde(alias = "ground_effect_handle")]
+    pub selected_spell_id: i32,
     /// Number of entries in the movement path buffer.
     pub path_buffer_length: u32,
     /// Current entry in the movement path buffer.
@@ -410,8 +412,9 @@ pub struct MonsterRecord {
     pub timed_overlay_active: u8,
     /// Remaining ticks for the timed overlay.
     pub timed_overlay_ticks_remaining: u32,
-    /// AI update/tick counter.
-    pub ai_tick_counter: u32,
+    /// Throttle countdown before the next flee check.
+    #[serde(alias = "ai_tick_counter")]
+    pub flee_throttle: u32,
     /// Backup of `detection_sight_size`.
     pub sight_backup: u8,
     /// Backup of `patrol_countdown`.
