@@ -36,8 +36,8 @@ The tool reads 5 `i32` derived-stat bonuses, one per class. Known files store sm
 |--------|---------|------------------------|--------------|-----------|
 | 64     | Warrior | warrior_offense_bonus  | offense      | STR       |
 | 68     | Knight  | knight_defense_bonus   | defense      | AGI       |
-| 72     | Archer  | archer_dodge_bonus     | dodge_rate   | CON       |
-| 76     | Archer  | archer_hit_bonus       | hit_rate     | CON       |
+| 72     | Archer  | archer_hit_bonus       | hit_rate     | CON       |
+| 76     | Archer  | archer_dodge_bonus     | dodge_rate   | CON       |
 | 80     | Mage    | mage_magic_power_bonus | magic_power  | WIS       |
 
 > The tool does not read a points-per-level value from this file. The documented value is 5.
@@ -100,8 +100,8 @@ Bytes 60-61:  mage_agility (i16)
 Bytes 62-63:  reserved_stat (i16)
 Bytes 64-67:  warrior_offense_bonus (i32)
 Bytes 68-71:  knight_defense_bonus (i32)
-Bytes 72-75:  archer_dodge_bonus (i32)
-Bytes 76-79:  archer_hit_bonus (i32)
+Bytes 72-75:  archer_hit_bonus (i32)
+Bytes 76-79:  archer_dodge_bonus (i32)
 Bytes 80-83:  mage_magic_power_bonus (i32)
 ```
 

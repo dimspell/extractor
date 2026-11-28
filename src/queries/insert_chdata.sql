@@ -19,7 +19,7 @@ INSERT OR REPLACE INTO ch_datas (
     reserved_stat,
     warrior_offense_bonus,
     knight_defense_bonus,
-    archer_dodge_bonus,
     archer_hit_bonus,
+    archer_dodge_bonus,
     mage_magic_power_bonus
 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23);
