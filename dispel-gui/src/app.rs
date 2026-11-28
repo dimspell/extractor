@@ -83,9 +83,10 @@ impl App {
         let init_task: Option<Task<Message>> =
             if game_path.is_some() && search_index.file_mappings.is_empty() {
                 game_path.map(|gp| {
+                    let gp_tag = gp.to_string_lossy().to_string();
                     Task::perform(
                         async move { crate::indexation::search_index::build_index(&gp).await },
-                        |index| Message::System(SystemMessage::IndexLoaded(Ok(index))),
+                        move |index| Message::System(SystemMessage::IndexLoaded(gp_tag, Ok(index))),
                     )
                 })
             } else {

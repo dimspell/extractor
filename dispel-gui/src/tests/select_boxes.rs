@@ -519,9 +519,10 @@ fn test_localization_filter_only_survives_a_rescan_that_keeps_its_file() {
     app.state.editors.localization_manager.filter_file = Some("Invented/Kept.ini".to_string());
     assert!(select_shows(view(&app), "Kept.ini"));
 
-    let _ = app.update(Message::localization(LocalizationMessage::Scanned(Ok(
-        vec![entry("Invented/Other.ini")],
-    ))));
+    let _ = app.update(Message::localization(LocalizationMessage::Scanned(
+        app.state.shared_game_path.clone(),
+        Ok(vec![entry("Invented/Other.ini")]),
+    )));
     assert_eq!(app.state.editors.localization_manager.filter_file, None);
     assert!(select_shows(view(&app), "All files"));
 }

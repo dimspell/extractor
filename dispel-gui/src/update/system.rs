@@ -170,23 +170,30 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
                     let cache_mgr = app.state.file_index_cache_manager.clone();
                     app.file_tree.set_loading(true);
                     let ft_path = pathbuf.clone();
+                    let ft_tag = s.clone();
                     let file_tree_task = Task::perform(
                         async move {
                             crate::components::file_tree::FileTree::scan_with_cache(
                                 &ft_path, &cache_mgr,
                             )
                         },
-                        |tree| {
-                            crate::message::Message::System(SystemMessage::FileTreeScanned(tree))
+                        move |tree| {
+                            crate::message::Message::System(SystemMessage::FileTreeScanned(
+                                ft_tag, tree,
+                            ))
                         },
                     );
 
                     // Async search index build
                     let gp = pathbuf.clone();
+                    let idx_tag = s.clone();
                     let index_task = Task::perform(
                         async move { crate::indexation::search_index::build_index(&gp).await },
-                        |index| {
-                            crate::message::Message::System(SystemMessage::IndexLoaded(Ok(index)))
+                        move |index| {
+                            crate::message::Message::System(SystemMessage::IndexLoaded(
+                                idx_tag,
+                                Ok(index),
+                            ))
                         },
                     );
 
@@ -197,8 +204,10 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
             Task::none()
         }
         SystemMessage::BrowseSharedGamePath => browse_folder("workspace_game_path"),
-        SystemMessage::FileTreeScanned(tree) => {
-            app.file_tree = tree;
+        SystemMessage::FileTreeScanned(path, tree) => {
+            if path == app.state.shared_game_path {
+                app.file_tree = tree;
+            }
             Task::none()
         }
         SystemMessage::RebuildIndex => {
@@ -213,11 +222,16 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
 
                 let gp = gp.clone();
                 let gp_cache = gp.clone();
+                let gp_tag = gp.to_string_lossy().to_string();
+                let gp_index_tag = gp_tag.clone();
+                let gp_cache_tag = gp_tag.clone();
 
                 // Rebuild search index
                 let search_index_task = Task::perform(
                     async move { crate::indexation::search_index::build_index(&gp).await },
-                    |index| Message::System(SystemMessage::IndexLoaded(Ok(index))),
+                    move |index| {
+                        Message::System(SystemMessage::IndexLoaded(gp_index_tag, Ok(index)))
+                    },
                 );
 
                 // Also rebuild file index cache if cache manager is available
@@ -235,13 +249,15 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
                                     .start_indexation_with_fallback(gp_cache)
                                     .await
                             },
-                            |result| match result {
-                                Ok(cache) => {
-                                    Message::System(SystemMessage::CacheIndexationComplete(cache))
-                                }
+                            move |result| match result {
+                                Ok(cache) => Message::System(
+                                    SystemMessage::CacheIndexationComplete(gp_cache_tag, cache),
+                                ),
                                 Err(e) => {
                                     eprintln!("Failed to rebuild file index cache: {}", e);
-                                    Message::System(SystemMessage::CacheIndexationFailed)
+                                    Message::System(SystemMessage::CacheIndexationFailed(
+                                        gp_cache_tag,
+                                    ))
                                 }
                             },
                         ),
@@ -266,7 +282,10 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
             app.state.status_msg = "Workspace cleared. All tabs and editors reset.".to_string();
             Task::none()
         }
-        SystemMessage::IndexLoaded(res) => {
+        SystemMessage::IndexLoaded(path, res) => {
+            if path != app.state.shared_game_path {
+                return Task::none();
+            }
             match res {
                 Ok(index) => {
                     app.search_index = index;
@@ -288,7 +307,10 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
             );
             Task::none()
         }
-        SystemMessage::CacheIndexationComplete(cache) => {
+        SystemMessage::CacheIndexationComplete(path, cache) => {
+            if path != app.state.shared_game_path {
+                return Task::none();
+            }
             // Cache indexation completed successfully
             if let Some(ref mut cache_manager) = app.state.file_index_cache_manager {
                 if let Err(e) = cache_manager.save_cache(&cache) {
@@ -313,7 +335,10 @@ pub fn handle(message: SystemMessage, app: &mut App) -> Task<crate::message::Mes
             app.is_indexing = false;
             Task::none()
         }
-        SystemMessage::CacheIndexationFailed => {
+        SystemMessage::CacheIndexationFailed(path) => {
+            if path != app.state.shared_game_path {
+                return Task::none();
+            }
             eprintln!("File index cache indexation failed");
             app.is_indexing = false;
             Task::none()

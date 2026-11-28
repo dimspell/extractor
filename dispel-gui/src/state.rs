@@ -190,6 +190,7 @@ impl AppState {
         // Cache is missing or invalid, start background indexation with fallback
         let cache_manager_clone = cache_manager.clone();
         let game_path_clone = game_path.clone();
+        let game_path_tag = game_path.to_string_lossy().to_string();
 
         Some(Task::perform(
             async move {
@@ -224,7 +225,7 @@ impl AppState {
             },
             move |cache: FileIndexCache| {
                 // Even with partial results, we use what we got
-                Message::System(SystemMessage::CacheIndexationComplete(cache))
+                Message::System(SystemMessage::CacheIndexationComplete(game_path_tag, cache))
             },
         ))
     }

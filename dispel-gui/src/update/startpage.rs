@@ -85,10 +85,13 @@ pub fn enter_editor_mode(app: &mut App, path: PathBuf) -> Task<Message> {
     app.search_index.game_path = Some(path.to_string_lossy().to_string());
     let gp = path.clone();
     let gp_cache = path.clone();
+    let gp_tag = path.to_string_lossy().to_string();
+    let gp_index_tag = gp_tag.clone();
+    let gp_cache_tag = gp_tag;
 
     let search_task = Task::perform(
         async move { crate::indexation::search_index::build_index(&gp).await },
-        |index| Message::System(SystemMessage::IndexLoaded(Ok(index))),
+        move |index| Message::System(SystemMessage::IndexLoaded(gp_index_tag, Ok(index))),
     );
 
     let mut tasks = vec![stop_recording_task, search_task];
@@ -100,9 +103,11 @@ pub fn enter_editor_mode(app: &mut App, path: PathBuf) -> Task<Message> {
                     crate::indexation::indexation_service::IndexationService::new(cache_manager);
                 svc.start_indexation_with_fallback(gp_cache).await
             },
-            |result| match result {
-                Ok(cache) => Message::System(SystemMessage::CacheIndexationComplete(cache)),
-                Err(_) => Message::System(SystemMessage::CacheIndexationFailed),
+            move |result| match result {
+                Ok(cache) => {
+                    Message::System(SystemMessage::CacheIndexationComplete(gp_cache_tag, cache))
+                }
+                Err(_) => Message::System(SystemMessage::CacheIndexationFailed(gp_cache_tag)),
             },
         ));
     }

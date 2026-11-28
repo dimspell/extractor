@@ -24,6 +24,7 @@ pub fn handle(message: LocalizationMessage, app: &mut App) -> Task<crate::messag
             app.state.editors.localization_manager.loading_state = LoadingState::Loading;
             app.state.editors.localization_manager.status_msg = "Scanning…".into();
             let game_path = PathBuf::from(&app.state.shared_game_path);
+            let game_path_tag = app.state.shared_game_path.clone();
             let session_path = app
                 .state
                 .editors
@@ -31,12 +32,18 @@ pub fn handle(message: LocalizationMessage, app: &mut App) -> Task<crate::messag
                 .session_path(&app.state.shared_game_path);
             Task::perform(
                 async move { scan_all_entries(&game_path, session_path.as_deref()) },
-                |result| {
-                    crate::message::Message::localization(LocalizationMessage::Scanned(result))
+                move |result| {
+                    crate::message::Message::localization(LocalizationMessage::Scanned(
+                        game_path_tag,
+                        result,
+                    ))
                 },
             )
         }
-        LocalizationMessage::Scanned(result) => {
+        LocalizationMessage::Scanned(path, result) => {
+            if path != app.state.shared_game_path {
+                return Task::none();
+            }
             match result {
                 Ok(entries) => {
                     let count = entries.len();
@@ -918,12 +925,16 @@ mod tests {
         }
 
         let mut app = App::test_new(Workspace::new());
+        app.state.shared_game_path = "InventedGame".to_string();
         app.state.editors.localization_manager.filter_file =
             Some("Invented/Removed.ini".to_string());
         app.state.editors.localization_manager.entries = vec![entry("Invented/Removed.ini")];
 
         let _ = app.update(crate::message::Message::localization(
-            LocalizationMessage::Scanned(Ok(vec![entry("Invented/Kept.ini")])),
+            LocalizationMessage::Scanned(
+                "InventedGame".to_string(),
+                Ok(vec![entry("Invented/Kept.ini")]),
+            ),
         ));
 
         assert_eq!(

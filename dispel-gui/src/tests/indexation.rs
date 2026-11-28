@@ -22,7 +22,9 @@ mod indexation_edge_tests {
     #[test]
     fn system_cache_indexation_failed_does_not_panic() {
         let mut app = App::test_new(Workspace::new());
-        let task = app.update(Message::System(SystemMessage::CacheIndexationFailed));
+        let task = app.update(Message::System(SystemMessage::CacheIndexationFailed(
+            app.state.shared_game_path.clone(),
+        )));
         assert_eq!(task.units(), 0);
     }
 }

@@ -38,7 +38,8 @@ pub struct ImportResult {
 #[derive(Debug, Clone)]
 pub enum LocalizationMessage {
     Scan,
-    Scanned(Result<Vec<TextEntry>, String>),
+    /// Scan result tagged with the game path that requested it.
+    Scanned(String, Result<Vec<TextEntry>, String>),
     SelectEntry(usize),
     TranslationAction(text_editor::Action),
     SearchChanged(String),
