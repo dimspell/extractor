@@ -20,7 +20,7 @@
 - `id`: i32 - Unique dialogue text identifier
 - `text`: String - Display text content
 - `comment`: String - Developer notes (accumulated from preceding `;` comment lines, joined with ` | `)
-- `param1`: i32 - Dialogue branch conditions
+- `param1`: i32 - next page id in the PGP chain
 - `wave_ini_entry_id`: i32 - ID of sound from `Wave.ini`, played at start of dialogue
 
 ## Field Definitions
@@ -28,12 +28,12 @@
 - `id`: Unique dialogue text identifier
 - `text`: Display text content
 - `comment`: Developer notes (accumulated from preceding `;` comment lines)
-- `param1`: Dialogue branch conditions
+- `param1`: next page id in the PGP chain
 - `wave_ini_entry_id`: Sound effect ID from `Wave.ini`
 
 ## Parameter Usage
 
-- `param1`: Dialogue branch conditions
+- `param1`: next page id; zero ends the chain
 - `wave_ini_entry_id`: sound effect at dialogue start. Zero means none.
 
 ## Text Formatting
@@ -46,7 +46,7 @@
 
 ## Special Values
 
-- `param1 = 0`: Unconditional dialogue
+- `param1 = 0`: no next page
 - `wave_ini_entry_id = 0`: No sound trigger
 - Empty text: `"null"` literal (mapped to empty string on parse)
 - Comment lines preserved with `;` prefix

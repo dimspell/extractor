@@ -149,7 +149,7 @@ impl RecordPatcher for DialogueParagraphPatcher {
                 Value::String(s) => rec.comment = s.clone(),
                 _ => return Err(wrong_type(Self::RECORD_NAME, field, "string", new)),
             },
-            "param1" => rec.param1 = parse_i32(field, new)?,
+            "param1" => rec.next_page_id = parse_i32(field, new)?,
             "wave_ini_entry_id" => rec.wave_ini_entry_id = parse_i32(field, new)?,
             other => return Err(unknown_field(Self::RECORD_NAME, other)),
         }
@@ -251,6 +251,15 @@ mod tests {
 
     fn parse_paras(b: &[u8]) -> Vec<DialogueParagraph> {
         DialogueParagraph::parse(&mut Cursor::new(b), b.len() as u64).unwrap()
+    }
+
+    #[test]
+    fn pgp_param1_key_still_sets_next_page_id() {
+        let p = DialogueParagraphPatcher;
+        let out = p
+            .apply_field(&pgp_blob(), 1, "param1", &Value::I64(17))
+            .expect("the stored patcher key must still be accepted");
+        assert_eq!(parse_paras(&out)[1].next_page_id, 17);
     }
 
     #[test]

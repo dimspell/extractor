@@ -1017,6 +1017,28 @@ mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
 
     #[test]
+    fn test_dialogue_next_page_id_label_accepts_old_key() {
+        let descriptor = DialogueParagraph::__editable_fields()
+            .iter()
+            .find(|field| field.name == "next_page_id")
+            .expect("the next page id must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Next Page ID:");
+
+        let mut value = serde_json::to_value(DialogueParagraph::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("next_page_id").is_some());
+        object.insert("param1".to_string(), serde_json::json!(17));
+        let restored: DialogueParagraph = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            serde_json::to_value(&restored)
+                .unwrap()
+                .get("next_page_id")
+                .and_then(|v| v.as_i64()),
+            Some(17)
+        );
+    }
+
+    #[test]
     fn test_dialogue_fallback_label_accepts_old_key() {
         let descriptor = DialogueScript::__editable_fields()
             .iter()
@@ -1057,8 +1079,8 @@ mod renamed_field_labels {
     }
 
     use dispel_core::{
-        DialogueScript, EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell,
-        Monster, MonsterIni, WeaponItem,
+        DialogueParagraph, DialogueScript, EditItem, EditItemEffect, ExtraRef, Extractor, HealItem,
+        MagicSpell, Monster, MonsterIni, WeaponItem,
     };
 
     #[test]
