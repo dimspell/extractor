@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// - `id`: Unique dialogue line identifier
 /// - `required_event_id`: Required event ID to trigger (shown as `prev_event` in file)
-/// - `next_dialog_to_check`: Next dialogue ID in chain (shown as `next_dlg` in file)
+/// - `fallback_dialog_id`: alternate dialogue when the gate fails or the paragraph is empty (`next_dlg` in file)
 /// - `dialog_type`: 0 = normal, 1 = choice dialog (shown as `type` in file)
 /// - `dialog_owner`: 0 = player, 1 = NPC (shown as `owner` in file)
 /// - `dialog_id`: Reference to PGP text content (shown as `dlg_id` in file)
@@ -72,8 +72,9 @@ pub struct DialogueScript {
     pub id: i32,
     /// Required event to trigger this dialog.
     pub required_event_id: Option<i32>,
-    /// Reference link to the next dialog node in the chain.
-    pub next_dialog_to_check: Option<i32>,
+    /// Alternate dialog used when the gate fails or the paragraph is empty; `0` ends the chain.
+    #[serde(alias = "next_dialog_to_check")]
+    pub fallback_dialog_id: Option<i32>,
     /// Type of dialog (normal or choice).
     /// In case of the choice, the choices are in next_dialog_id1, next_dialog_id2, next_dialog_id3 unless they are zero.
     pub dialog_type: Option<DialogType>,
@@ -114,7 +115,7 @@ impl Extractor for DialogueScript {
                 continue;
             };
             let required_event_id = parse_int(parts[1].trim());
-            let next_dialog_to_check = parse_int(parts[2].trim());
+            let fallback_dialog_id = parse_int(parts[2].trim());
             let dialog_type_id = parse_int(parts[3].trim());
             let dialog_owner_id = parse_int(parts[4].trim());
             let dialog_id = parse_int(parts[5].trim());
@@ -129,7 +130,7 @@ impl Extractor for DialogueScript {
             dlgs.push(DialogueScript {
                 id,
                 required_event_id,
-                next_dialog_to_check,
+                fallback_dialog_id,
                 dialog_type,
                 dialog_owner,
                 dialog_id,
@@ -148,7 +149,7 @@ impl Extractor for DialogueScript {
                 .required_event_id
                 .map_or_else(|| "0".to_string(), |v| v.to_string());
             let next = record
-                .next_dialog_to_check
+                .fallback_dialog_id
                 .map_or_else(|| "0".to_string(), |v| v.to_string());
             let dtype = record
                 .dialog_type
@@ -200,7 +201,7 @@ pub fn save_dialogs(
                 dialog_file_id,
                 dialog.id,
                 dialog.required_event_id,
-                dialog.next_dialog_to_check,
+                dialog.fallback_dialog_id,
                 dialog.dialog_type.map(|v| v.value()),
                 dialog.dialog_owner.map(|v| v.value()),
                 dialog.dialog_id,

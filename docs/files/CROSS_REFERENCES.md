@@ -138,7 +138,7 @@ NpcInGame/Eventnpc.ref
 
 NpcInGame/Dlgcat1.dlg (on-disk labels in parentheses)
     ├── required_event_id (prev_event) → event index
-    ├── next_dialog_to_check (next_dlg) → Dlg script
+    ├── fallback_dialog_id (next_dlg) → alternate Dlg script on gate failure
     ├── dialog_id (dlg_id) → Pgpcat1.pgp paragraph
     └── triggered_event_id (event_id) → event index
 
@@ -227,7 +227,7 @@ Note: 0 ends the list. A store holds at most 15 products.
 | Eventnpc.ref | show_on_event | event index | - | Trigger |
 | Eventnpc.ref | dialog_id | Dlgcat1.dlg | id | Dialogue |
 | Dlgcat1.dlg | required_event_id | event index | - | Prerequisite |
-| Dlgcat1.dlg | next_dialog_to_check | Dlgcat1.dlg | id | Chain |
+| Dlgcat1.dlg | fallback_dialog_id | Dlgcat1.dlg | id | Gate-failure fallback |
 | Dlgcat1.dlg | dialog_id | Pgpcat1.pgp | paragraph | Text |
 | Dlgcat1.dlg | triggered_event_id | event index | - | Trigger |
 | Pgpcat1.pgp | wave_ini_entry_id | Wave.ini | index | Voice audio |

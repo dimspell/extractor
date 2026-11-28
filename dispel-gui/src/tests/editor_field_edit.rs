@@ -1017,6 +1017,28 @@ mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
 
     #[test]
+    fn test_dialogue_fallback_label_accepts_old_key() {
+        let descriptor = DialogueScript::__editable_fields()
+            .iter()
+            .find(|field| field.name == "fallback_dialog_id")
+            .expect("the fallback node must be exposed in the inspector");
+        assert_eq!(descriptor.label, "Fallback Node (gate fails):");
+
+        let mut value = serde_json::to_value(DialogueScript::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        assert!(object.remove("fallback_dialog_id").is_some());
+        object.insert("next_dialog_to_check".to_string(), serde_json::json!(42));
+        let restored: DialogueScript = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            serde_json::to_value(&restored)
+                .unwrap()
+                .get("fallback_dialog_id")
+                .and_then(|v| v.as_i64()),
+            Some(42)
+        );
+    }
+
+    #[test]
     fn test_magic_type_options_mark_elemental_schools_without_proficiency() {
         let descriptor = MagicSpell::__editable_fields()
             .iter()
@@ -1035,8 +1057,8 @@ mod renamed_field_labels {
     }
 
     use dispel_core::{
-        EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell, Monster, MonsterIni,
-        WeaponItem,
+        DialogueScript, EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell,
+        Monster, MonsterIni, WeaponItem,
     };
 
     #[test]

@@ -4,7 +4,7 @@ use dispel_core::{DialogOwner, DialogType, DialogueScript};
 crate::editable_record_fields!(DialogueScript, {
     { id = Integer / "ID:" },
     { required_event_id = OptInt / "Requires Event ID:" },
-    { next_dialog_to_check = OptInt / "Next Dialog:" },
+    { fallback_dialog_id = OptInt / "Fallback Node (gate fails):" },
     { dialog_type = Opti32Enum(DialogType, ["Normal", "Choice"]) / "Type:" },
     { dialog_owner = Opti32Enum(DialogOwner, ["Player", "Npc"]) / "Owner:" },
     { dialog_id = OptInt / "Dialog ID:" },
