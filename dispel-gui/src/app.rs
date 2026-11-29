@@ -36,11 +36,16 @@ pub struct App {
     pub start_page_input: String,
     pub is_indexing: bool,
     pub error_dialog: Option<String>,
+    #[cfg(test)]
+    _test_root: Option<tempfile::TempDir>,
 }
 
 impl App {
     pub fn new() -> (Self, Task<Message>) {
-        let mut state = AppState::default();
+        Self::boot(AppState::default())
+    }
+
+    fn boot(mut state: AppState) -> (Self, Task<Message>) {
         if let Err(e) = state.load_workspace() {
             eprintln!("Failed to load workspace: {}", e);
         }
@@ -134,9 +139,21 @@ impl App {
                 start_page_input,
                 is_indexing,
                 error_dialog: None,
+                #[cfg(test)]
+                _test_root: None,
             },
             final_init_task,
         )
+    }
+
+    #[cfg(test)]
+    pub fn test_app() -> Self {
+        let root = tempfile::tempdir().expect("temp dir");
+        let mut state = AppState::default();
+        state.paths = crate::paths::AppPaths::test_paths(root.path());
+        let (mut app, _) = Self::boot(state);
+        app._test_root = Some(root);
+        app
     }
 
     pub(crate) fn set_title(&self) -> String {
@@ -152,10 +169,12 @@ impl App {
     pub fn test_new(workspace: crate::workspace::Workspace) -> Self {
         use crate::state::AppState;
 
-        let state = AppState {
+        let root = tempfile::tempdir().expect("temp dir");
+        let mut state = AppState {
             workspace,
             ..Default::default()
         };
+        state.paths = crate::paths::AppPaths::test_paths(root.path());
 
         Self {
             state,
@@ -171,6 +190,7 @@ impl App {
             start_page_input: String::new(),
             is_indexing: false,
             error_dialog: None,
+            _test_root: Some(root),
         }
     }
 

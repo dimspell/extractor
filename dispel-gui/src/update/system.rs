@@ -377,7 +377,7 @@ mod tests {
     #[test]
     fn test_clear_workspace_message_handler() {
         // Create a test app with some state
-        let mut app = App::new().0;
+        let mut app = App::test_app();
 
         // Add some workspace tabs
         app.state
@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn test_clear_workspace_with_no_tabs() {
         // Create a test app with no tabs
-        let mut app = App::new().0;
+        let mut app = App::test_app();
 
         // Note: App is created with some default tabs, so we just verify the clear works
         let _initial_tab_count = app.state.workspace.tabs.len();
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn test_clear_workspace_preserves_game_path() {
         // Create a test app
-        let mut app = App::new().0;
+        let mut app = App::test_app();
 
         // Set a game path
         app.state.workspace.game_path = Some(std::path::PathBuf::from("/test/game"));
@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn test_clear_workspace_is_idempotent() {
         // Create a test app
-        let mut app = App::new().0;
+        let mut app = App::test_app();
 
         // First clear
         let task1 = handle(SystemMessage::ClearWorkspace, &mut app);
@@ -531,7 +531,7 @@ mod tests {
 
     #[test]
     fn test_undo_nothing_no_tab() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         app.state.workspace.tabs.clear();
         app.state.workspace.active_tab = None;
         let _ = handle(SystemMessage::Undo, &mut app);
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn test_redo_nothing_no_tab() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         app.state.workspace.tabs.clear();
         app.state.workspace.active_tab = None;
         let _ = handle(SystemMessage::Redo, &mut app);
@@ -549,7 +549,7 @@ mod tests {
 
     #[test]
     fn test_undo_viewer_tab_returns_nothing() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         app.state.workspace.tabs.clear();
         app.state
             .workspace
@@ -571,7 +571,7 @@ mod tests {
     fn test_undo_weapon_editor() {
         use dispel_core::WeaponItem;
 
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         push_weapon_tab(&mut app);
 
         // Load a weapon into the editor
@@ -607,7 +607,7 @@ mod tests {
     fn test_redo_weapon_editor() {
         use dispel_core::WeaponItem;
 
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         push_weapon_tab(&mut app);
 
         let weapon = WeaponItem {
@@ -639,7 +639,7 @@ mod tests {
 
     #[test]
     fn test_undo_weapon_editor_empty_history() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         push_weapon_tab(&mut app);
         let _ = handle(SystemMessage::Undo, &mut app);
         assert_eq!(app.state.status_msg, "Nothing to undo");
@@ -647,7 +647,7 @@ mod tests {
 
     #[test]
     fn test_file_selected_cancelled_or_empty_path_is_noop() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         push_weapon_tab(&mut app);
 
         let game_path = std::path::PathBuf::from("/test/game");
@@ -678,7 +678,7 @@ mod tests {
 
     #[test]
     fn test_modified_tab_warns_file_edits_discarded() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         let (title, description) = close_dialog_text(&app);
         assert_eq!(title, "Save workspace?");
         assert!(!description.contains("unsaved"));
@@ -718,7 +718,7 @@ mod tests {
 
     #[test]
     fn test_dirty_snf_tab_warns_without_tab_modified_flag() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         app.state.workspace.tabs.clear();
         app.state
             .workspace
@@ -742,7 +742,7 @@ mod tests {
 
     #[test]
     fn test_dirty_event_script_tab_warns_without_tab_modified_flag() {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         app.state.workspace.tabs.clear();
         app.state
             .workspace

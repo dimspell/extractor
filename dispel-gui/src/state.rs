@@ -2,9 +2,9 @@ use crate::components::composite_item::CompositeItemOptions;
 use crate::editor_registry::EditorRegistry;
 use crate::indexation::file_index_cache::{FileIndexCache, FileIndexCacheManager};
 use crate::message::{Message, system::SystemMessage};
+use crate::paths::AppPaths;
 use crate::workspace::EditorType;
 use crate::workspace::Workspace;
-use dirs;
 use dispel_core::Extractor;
 use iced::{
     Task,
@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 /// Application state — all mutable data for the GUI.
 pub struct AppState {
+    pub paths: AppPaths,
     pub status_msg: String,
     pub shared_game_path: String,
     pub editors: EditorRegistry,
@@ -73,7 +74,7 @@ pub struct PendingEdit {
 
 impl AppState {
     pub fn save_workspace(&self) -> io::Result<()> {
-        let path = Self::workspace_path();
+        let path = self.workspace_path();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -84,7 +85,8 @@ impl AppState {
     }
 
     pub fn load_workspace(&mut self) -> io::Result<()> {
-        self.load_workspace_from(&Self::workspace_path())
+        let path = self.workspace_path();
+        self.load_workspace_from(&path)
     }
 
     fn load_workspace_from(&mut self, path: &PathBuf) -> io::Result<()> {
@@ -102,7 +104,8 @@ impl AppState {
     /// Initialize file index cache manager
     pub fn initialize_cache_manager(&mut self) {
         if self.file_index_cache_manager.is_none()
-            && let Ok(cache_manager) = FileIndexCacheManager::new()
+            && let Ok(cache_manager) =
+                FileIndexCacheManager::new_with_dir(self.paths.cache_dir.clone())
         {
             // Perform initial cache cleanup
             if let Err(e) = cache_manager.perform_periodic_cleanup() {
@@ -230,9 +233,8 @@ impl AppState {
         ))
     }
 
-    fn workspace_path() -> PathBuf {
-        let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-        base.join("dispel-gui").join("workspace.json")
+    fn workspace_path(&self) -> PathBuf {
+        self.paths.workspace_path()
     }
 
     /// Clear all editor states when workspace changes
@@ -258,6 +260,7 @@ impl AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
+            paths: AppPaths::from_dirs(),
             shared_game_path: String::new(),
             status_msg: String::new(),
             editors: EditorRegistry::default(),

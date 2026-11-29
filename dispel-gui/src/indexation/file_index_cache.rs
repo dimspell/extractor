@@ -59,16 +59,16 @@ pub struct FileIndexCacheManager {
 impl FileIndexCacheManager {
     /// Create new cache manager
     pub fn new() -> Result<Self, CacheError> {
-        let cache_dir = Self::get_cache_directory()?;
+        let base = dirs::cache_dir().ok_or(CacheError::DirectoryAccess)?;
+        Self::new_with_dir(base)
+    }
+
+    /// Create a cache manager under a given base directory
+    pub fn new_with_dir(base: PathBuf) -> Result<Self, CacheError> {
+        let cache_dir = base.join("dispel-gui");
         std::fs::create_dir_all(&cache_dir)?;
 
         Ok(Self { cache_dir })
-    }
-
-    /// Get cache directory using dirs crate
-    fn get_cache_directory() -> Result<PathBuf, CacheError> {
-        let cache_dir = dirs::cache_dir().ok_or(CacheError::DirectoryAccess)?;
-        Ok(cache_dir.join("dispel-gui"))
     }
 
     /// Get cache file path
@@ -192,19 +192,20 @@ mod tests {
 
     #[test]
     fn test_cache_directory_is_app_subdirectory() {
-        let dir = FileIndexCacheManager::get_cache_directory().expect("cache directory available");
+        let root = tempfile::tempdir().expect("temp dir");
+        let manager =
+            FileIndexCacheManager::new_with_dir(root.path().to_path_buf()).expect("cache manager");
         assert_eq!(
-            dir.file_name().and_then(|name| name.to_str()),
+            manager.cache_dir.file_name().and_then(|name| name.to_str()),
             Some("dispel-gui")
         );
         assert!(
-            !dir.components()
+            !manager
+                .cache_dir
+                .components()
                 .any(|component| component == std::path::Component::ParentDir),
-            "cache path must not traverse above the platform cache directory"
+            "cache path must not traverse above the base directory"
         );
-
-        let manager = FileIndexCacheManager::new().expect("cache manager created");
-        assert_eq!(manager.cache_dir, dir);
         assert!(
             manager.cache_dir.exists(),
             "cache directory must exist after creation"

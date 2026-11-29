@@ -729,26 +729,26 @@ pub struct DrawItemEditItem {
     pub name: String, // 30
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32,              // 236
-    pub edit_item_id: u32,            // 240
-    pub health_points: i16,           // 242
-    pub mana_points: i16,             // 244
-    pub strength: i16,                // 246
-    pub agility: i16,                 // 248
-    pub wisdom: i16,                  // 250
-    pub constitution: i16,            // 252
-    pub to_dodge: i16,                // 254
-    pub to_hit: i16,                  // 256
-    pub offense: i16,                 // 258
-    pub defense: i16,                 // 260
-    pub magical_power: i16,           // 262
+    pub base_price: u32,        // 236
+    pub edit_item_id: u32,      // 240
+    pub health_points: i16,     // 242
+    pub mana_points: i16,       // 244
+    pub strength: i16,          // 246
+    pub agility: i16,           // 248
+    pub wisdom: i16,            // 250
+    pub constitution: i16,      // 252
+    pub to_dodge: i16,          // 254
+    pub to_hit: i16,            // 256
+    pub offense: i16,           // 258
+    pub defense: i16,           // 260
+    pub magical_power: i16,     // 262
     pub modification_cost: i16, // 264
     /// Reserved byte; observed as zero and not used by the game.
     pub reserved_byte: u8, // 265
-    pub modifies_item: u8,            // 266
-    pub additional_effect: i16,       // 268
-    pub map_coordinate_x: u32,        // 272
-    pub map_coordinate_y: u32,        // 276
+    pub modifies_item: u8,      // 266
+    pub additional_effect: i16, // 268
+    pub map_coordinate_x: u32,  // 272
+    pub map_coordinate_y: u32,  // 276
     /// One-based encoded object ID used by the map's ground-item grid.
     pub ground_item_object_id: u16,
     /// Preserved bytes following the ground-item object ID.
@@ -769,7 +769,7 @@ pub struct DrawItemHealItem {
     pub restore_full_health: u8, // 245
     pub restore_full_mana: u8,   // 246
     pub poison_heal: u8,         // 247
-    pub cures_paralysis: u8,         // 248
+    pub cures_paralysis: u8,     // 248
     pub polimorph_heal: u8,      // 249
     /// Reserved trailer bytes; preserve them verbatim.
     pub reserved_trailer: [u8; 3], // 252
@@ -788,32 +788,32 @@ pub struct DrawItemWeaponItem {
     pub name: String,
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32,       // 236
-    pub weapon_item_id: u32,   // 240
-    pub health_points: i16,    // 242
-    pub mana_points: i16,      // 244
-    pub strength: i16,         // 246
-    pub agility: i16,          // 248
-    pub wisdom: i16,           // 250
-    pub constitution: i16,     // 252
-    pub to_dodge: i16,         // 254
-    pub to_hit: i16,           // 256
-    pub attack: i16,           // 258
-    pub defense: i16,          // 260
-    pub magical_strength: i16, // 262
-    pub modification_budget: i16,       // 264
-    pub padding2: i16,         // 266
-    pub padding3: i16,         // 268
-    pub req_strength: i16,     // 270
-    pub padding4: i16,         // 272
-    pub req_agility: i16,      // 274
-    pub padding5: i16,         // 276
-    pub req_wisdom: i16,       // 278
-    pub padding6: i16,         // 280
-    pub padding7: i16,         // 282
-    pub padding8: i16,         // 284
-    pub map_coordinate_x: u32, // 288
-    pub map_coordinate_y: u32, // 292
+    pub base_price: u32,          // 236
+    pub weapon_item_id: u32,      // 240
+    pub health_points: i16,       // 242
+    pub mana_points: i16,         // 244
+    pub strength: i16,            // 246
+    pub agility: i16,             // 248
+    pub wisdom: i16,              // 250
+    pub constitution: i16,        // 252
+    pub to_dodge: i16,            // 254
+    pub to_hit: i16,              // 256
+    pub attack: i16,              // 258
+    pub defense: i16,             // 260
+    pub magical_strength: i16,    // 262
+    pub modification_budget: i16, // 264
+    pub padding2: i16,            // 266
+    pub padding3: i16,            // 268
+    pub req_strength: i16,        // 270
+    pub padding4: i16,            // 272
+    pub req_agility: i16,         // 274
+    pub padding5: i16,            // 276
+    pub req_wisdom: i16,          // 278
+    pub padding6: i16,            // 280
+    pub padding7: i16,            // 282
+    pub padding8: i16,            // 284
+    pub map_coordinate_x: u32,    // 288
+    pub map_coordinate_y: u32,    // 292
     /// One-based encoded object ID used by the map's ground-item grid.
     pub ground_item_object_id: u16,
     /// Preserved bytes following the ground-item object ID.

@@ -61,9 +61,7 @@ impl RecordPatcher for DialogueScriptPatcher {
                 )));
             }
             "required_event_id" => rec.required_event_id = parse_optional_i32(field, new)?,
-            "fallback_dialog_id" => {
-                rec.fallback_dialog_id = parse_optional_i32(field, new)?
-            }
+            "fallback_dialog_id" => rec.fallback_dialog_id = parse_optional_i32(field, new)?,
             "dialog_id" => rec.dialog_id = parse_optional_i32(field, new)?,
             "next_dialog_id1" => rec.next_dialog_id1 = parse_optional_i32(field, new)?,
             "next_dialog_id2" => rec.next_dialog_id2 = parse_optional_i32(field, new)?,
