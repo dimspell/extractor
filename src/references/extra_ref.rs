@@ -159,8 +159,8 @@ pub struct ExtraRef {
     #[extractor(primitive(type = "u8"))]
     pub footprint_orientation: u8,
     /// Maximum distance at which the object can be activated.
-    #[extractor(primitive(type = "i8"))]
-    pub interaction_range: i8,
+    #[extractor(primitive(type = "u8"))]
+    pub interaction_range: u8,
     /// Padding after [`Self::interaction_range`] (normally `[0xCD; 2]`).
     #[extractor(vec_u8(size = 2))]
     pub interaction_range_padding: Vec<u8>,
