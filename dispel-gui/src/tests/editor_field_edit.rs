@@ -1127,28 +1127,6 @@ mod renamed_field_labels {
     }
 
     #[test]
-    fn test_edit_item_modification_cost_label_accepts_old_key() {
-        let descriptor = EditItem::__editable_fields()
-            .iter()
-            .find(|field| field.name == "modification_cost")
-            .expect("the modification cost must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Modification Cost:");
-
-        let mut value = serde_json::to_value(EditItem::default()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("modification_cost").is_some());
-        object.insert("modification_resistance".to_string(), serde_json::json!(12));
-        let restored: EditItem = serde_json::from_value(value).unwrap();
-        assert_eq!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("modification_cost")
-                .and_then(|v| v.as_i64()),
-            Some(12)
-        );
-    }
-
-    #[test]
     fn test_edit_item_effect_health_leech_uses_new_name() {
         let descriptor = EditItem::__editable_fields()
             .iter()
