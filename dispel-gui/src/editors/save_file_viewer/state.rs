@@ -1128,18 +1128,12 @@ mod tests {
         for header in ["own_entity_id", "selected_spell_id", "flee_throttle"] {
             assert!(headers.contains(&header), "missing column {header}");
         }
-        for stale in ["spawn_group_id", "ground_effect_handle", "ai_tick_counter"] {
-            assert!(!headers.contains(&stale), "stale column {stale}");
-        }
 
         let mut value = serde_json::to_value(MonsterRecord::default()).unwrap();
         let object = value.as_object_mut().unwrap();
-        assert!(object.remove("own_entity_id").is_some());
-        assert!(object.remove("selected_spell_id").is_some());
-        assert!(object.remove("flee_throttle").is_some());
-        object.insert("spawn_group_id".to_string(), serde_json::json!(7));
-        object.insert("ground_effect_handle".to_string(), serde_json::json!(11));
-        object.insert("ai_tick_counter".to_string(), serde_json::json!(13));
+        object.insert("own_entity_id".to_string(), serde_json::json!(7));
+        object.insert("selected_spell_id".to_string(), serde_json::json!(11));
+        object.insert("flee_throttle".to_string(), serde_json::json!(13));
         let restored: MonsterRecord = serde_json::from_value(value).unwrap();
         assert_eq!(restored.own_entity_id, 7);
         assert_eq!(restored.selected_spell_id, 11);

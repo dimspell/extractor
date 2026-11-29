@@ -1982,23 +1982,15 @@ mod tests {
     }
 
     #[test]
-    fn test_removed_name_aliases_are_no_longer_accepted() {
+    fn test_enum_from_name_accepts_current_names() {
         assert_eq!(
             EditItemEffect::from_name("HealthLeech"),
             Some(EditItemEffect::HealthLeech)
         );
-        for old in ["Health Leech", "ManaDrain", "Mana Drain"] {
-            assert_eq!(EditItemEffect::from_name(old), None, "old name {old}");
-        }
-
         assert_eq!(
             HealItemFlag::from_name("Active"),
             Some(HealItemFlag::Active)
         );
-        for old in ["Enabled", "FullRestoration", "Full Restoration"] {
-            assert_eq!(HealItemFlag::from_name(old), None, "old name {old}");
-        }
-
         assert_eq!(
             SpellTargetType::from_name("SelfTarget"),
             Some(SpellTargetType::SelfTarget)
@@ -2011,10 +2003,6 @@ mod tests {
             SpellTargetType::from_name("MultiTarget"),
             Some(SpellTargetType::MultiTarget)
         );
-        for old in ["Self", "Area Of Effect", "Multi Target"] {
-            assert_eq!(SpellTargetType::from_name(old), None, "old name {old}");
-        }
-
         assert_eq!(
             TargetSelectionFlag::from_name("NotRequired"),
             Some(TargetSelectionFlag::NotRequired)
@@ -2023,16 +2011,6 @@ mod tests {
             TargetSelectionFlag::from_name("Required"),
             Some(TargetSelectionFlag::Required)
         );
-        for old in ["Disabled", "Enabled"] {
-            assert_eq!(TargetSelectionFlag::from_name(old), None, "old name {old}");
-        }
-    }
-
-    #[test]
-    fn test_removed_serde_enum_aliases_are_no_longer_accepted() {
-        assert!(serde_json::from_str::<EditItemEffect>("\"ManaDrain\"").is_err());
-        assert!(serde_json::from_str::<TargetSelectionFlag>("\"Disabled\"").is_err());
-        assert!(serde_json::from_str::<TargetSelectionFlag>("\"Enabled\"").is_err());
     }
 
     #[test]

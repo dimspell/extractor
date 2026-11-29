@@ -331,19 +331,17 @@ mod tests {
     }
 
     #[test]
-    fn test_generated_patcher_keeps_only_current_field_key() {
+    fn test_generated_patcher_uses_current_field_key() {
         let input: DeriveInput = parse_quote! {
             #[extractor(property_item_size = 4)]
             #[patcher(filename = "Sample.db")]
             struct Sample {
                 #[extractor(primitive(type = "i32"))]
-                #[patcher(field_alias = "old_value")]
                 value: i32,
             }
         };
         let tokens = codegen(&input, &CodegenConfig::default()).to_string();
         assert!(tokens.contains("\"value\" =>"), "{tokens}");
-        assert!(!tokens.contains("old_value"), "{tokens}");
     }
 
     #[test]

@@ -149,8 +149,10 @@ impl App {
     #[cfg(test)]
     pub fn test_app() -> Self {
         let root = tempfile::tempdir().expect("temp dir");
-        let mut state = AppState::default();
-        state.paths = crate::paths::AppPaths::test_paths(root.path());
+        let state = AppState {
+            paths: crate::paths::AppPaths::test_paths(root.path()),
+            ..AppState::default()
+        };
         let (mut app, _) = Self::boot(state);
         app._test_root = Some(root);
         app

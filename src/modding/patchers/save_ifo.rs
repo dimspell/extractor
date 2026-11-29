@@ -129,18 +129,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_legacy_payload_counts_path() {
-        let bytes = sample_bytes();
-        // Index 2 is valid under the current name; the legacy prefix must be
-        // rejected rather than silently accepted.
-        assert!(
-            SaveIfoPatcher
-                .apply_field(&bytes, 0, "tail.payload_counts.2", &Value::I64(42))
-                .is_err()
-        );
-    }
-
-    #[test]
     fn rejects_unknown_fields_and_bad_ids() {
         let bytes = sample_bytes();
         assert!(

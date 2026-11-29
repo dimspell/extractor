@@ -259,6 +259,30 @@ mod tests {
     }
 
     #[test]
+    fn test_current_patcher_keys_set_renamed_fields() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let data = spell_bytes(20, 50, 1);
+        let out = MagicSpellPatcher
+            .apply_field(&data, 0, "requires_target", &Value::I64(0))
+            .expect("the current patcher key must be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(
+            spells[0].requires_target,
+            crate::references::enums::TargetSelectionFlag::NotRequired
+        );
+
+        let out = MagicSpellPatcher
+            .apply_field(&data, 0, "target_animation_cycles", &Value::I64(7))
+            .expect("the current patcher key must be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(spells[0].target_animation_cycles, 7);
+    }
+
+    #[test]
     fn parse_single_spell() {
         let data = spell_bytes(20, 50, 1);
         assert_eq!(data.len(), 88);

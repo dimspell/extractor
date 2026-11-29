@@ -1656,7 +1656,7 @@ pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
                                             d.restore_full_health.to_string(),
                                             d.restore_full_mana.to_string(),
                                             d.poison_heal.to_string(),
-                                            d.petrif_heal.to_string(),
+                                            d.cures_paralysis.to_string(),
                                             d.polimorph_heal.to_string(),
                                             hex_bytes(&d.reserved_trailer),
                                             d.map_coordinate_x.to_string(),

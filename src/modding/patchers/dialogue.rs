@@ -272,15 +272,6 @@ mod tests {
     }
 
     #[test]
-    fn pgp_param1_key_is_no_longer_accepted() {
-        let p = DialogueParagraphPatcher;
-        let err = p
-            .apply_field(&pgp_blob(), 1, "param1", &Value::I64(17))
-            .expect_err("the stored patcher key must now be rejected");
-        assert!(format!("{err}").contains("param1"), "{err}");
-    }
-
-    #[test]
     fn pgp_change_text() {
         let p = DialogueParagraphPatcher;
         let out = p

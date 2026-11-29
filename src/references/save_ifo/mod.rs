@@ -179,3 +179,20 @@ impl Extractor for SaveIfo {
         records[0].write_to(writer)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_journal_strides_key_deserializes() {
+        let mut value = serde_json::to_value(SaveIfo::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.insert(
+            "journal_strides".to_string(),
+            serde_json::json!([11, 22, 33, 44]),
+        );
+        let ifo: SaveIfo = serde_json::from_value(value).unwrap();
+        assert_eq!(ifo.journal_strides, [11, 22, 33, 44]);
+    }
+}
