@@ -1,5 +1,5 @@
 use crate::components::editable::EditableRecord;
-use dispel_core::{BooleanFlag, ExtraObjectType, ExtraRef, SmallRange0to3};
+use dispel_core::{BooleanFlag, ExtraObjectType, ExtraRef};
 
 use crate::editable_record_fields;
 
@@ -38,8 +38,8 @@ editable_record_fields!(ExtraRef, {
     { use_counter = Integer / "Use counter:" },
     { interaction_event_id = Integer / "Interaction event ID:" },
     { interaction_message_id = Integer / "Interaction message ID:" },
-    { footprint_width = DispEnum(SmallRange0to3, ["0", "1", "2", "3"]) / "Footprint width:" },
-    { footprint_height = DispEnum(SmallRange0to3, ["0", "1", "2", "3"]) / "Footprint height:" },
+    { footprint_width = Integer / "Footprint width:" },
+    { footprint_height = Integer / "Footprint height:" },
     { footprint_orientation = Integer / "Footprint orientation:" },
     { interaction_range = Integer / "Interaction range:" },
     { interaction_range_padding = HexString / "Interaction range padding:" },

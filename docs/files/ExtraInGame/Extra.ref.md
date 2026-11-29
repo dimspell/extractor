@@ -202,7 +202,7 @@ SQL columns and GUI numeric keys keep the on-disk byte value, so no item reads a
 | 0     | Pillars (e.g., Gods garden)       |
 | 1     | Standard interactive              |
 | 2     | Unknown variant                   |
-| 3     | Special altars (e.g., Vera altar) |
+| 3     | Special altars (e.g., Vara altar) |
 
 ### File Purpose
 
@@ -226,38 +226,6 @@ The tool reads these files as interactive object placements. Each placement hold
 - **File size**: 4 + (record_count × 184) bytes
 - **Text encoding**: WINDOWS-1250 for name fields
 - **Padding**: zeros and 205 bytes
-
-### File Processing
-
-1. Read 4-byte record count header
-2. Calculate expected file size: 4 + (count × 184)
-3. Parse each 184-byte record sequentially
-4. Decode name fields using WINDOWS-1250 encoding
-5. Apply enum conversions for typed fields
-
-### Characteristics
-
-- **Fixed Record Size**: All records are exactly 184 bytes
-- **Binary Format**: Not human-readable without parsing
-- **Map-Specific**: Each map has its own file
-- **Extensive Padding**: Many unknown fields with consistent patterns
-- **Cross-Referenced**: Links to multiple other game data files
-- **Quest-Aware**: Special flag for quest-related objects
-- **Container Support**: Built-in gold and item storage
-- **Key System**: Dual key requirement system (lower/upper bounds)
-
-### Notes
-
-- File uses little-endian byte order throughout
-- Name fields are null-terminated WINDOWS-1250 strings
-- Padding bytes are often filled with the byte value 205 or zero
-- Sign objects use `interaction_message_id` to display text from `Message.scr`.
-- Door objects may require specific keys defined by `required_item_*` fields
-- The dual key system (`required_item_id`/`required_item_id2`) supports key ranges or multiple key types
-
-## Extractor
-
-An extractor is available in `src/references/extra_ref.rs` to parse this file format.
 
 ### How to Run
 

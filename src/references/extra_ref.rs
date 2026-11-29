@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::references::enums::{
-    BooleanFlag, ExtraObjectType, InventoryItem, ItemTypeId, SmallRange0to3,
+    BooleanFlag, ExtraObjectType, InventoryItem, ItemTypeId,
 };
 use crate::references::extractor::Extractor;
 use dispel_macros::{Extractor, Localizable, RecordLayout, RecordPatcher};
@@ -150,17 +150,17 @@ pub struct ExtraRef {
     #[extractor(primitive(type = "i32"))]
     pub interaction_message_id: i32,
     /// Occupied-footprint width in map cells.
-    #[extractor(enum_from_i32(type = "SmallRange0to3"))]
-    pub footprint_width: SmallRange0to3,
+    #[extractor(primitive(type = "i32"))]
+    pub footprint_width: i32,
     /// Occupied-footprint height in map cells.
-    #[extractor(enum_from_i32(type = "SmallRange0to3"))]
-    pub footprint_height: SmallRange0to3,
+    #[extractor(primitive(type = "i32"))]
+    pub footprint_height: i32,
     /// Footprint traversal orientation. Zero selects the normal direction.
     #[extractor(primitive(type = "u8"))]
     pub footprint_orientation: u8,
     /// Maximum distance at which the object can be activated.
-    #[extractor(enum_from_i32_from_u8(type = "SmallRange0to3"))]
-    pub interaction_range: SmallRange0to3,
+    #[extractor(primitive(type = "i8"))]
+    pub interaction_range: i8,
     /// Padding after [`Self::interaction_range`] (normally `[0xCD; 2]`).
     #[extractor(vec_u8(size = 2))]
     pub interaction_range_padding: Vec<u8>,
@@ -175,8 +175,6 @@ pub struct ExtraRef {
     pub post_activation_footprint_mode: BooleanFlag,
     /// Non-zero resets the object to its base sprite frame after interaction.
     #[extractor(primitive(type = "i32"))]
-    #[serde(alias = "preserve_final_sprite_frame")]
-    #[patcher(field_alias = "preserve_final_sprite_frame")]
     pub reset_to_base_sprite_frame: i32,
     /// Selects the alternate renderer used for this object.
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
@@ -282,10 +280,10 @@ pub fn save_extra_refs(conn: &mut Connection, file_id: i32, extra_refs: &[ExtraR
                 } else {
                     None
                 }, // 41
-                i32::from(extra_ref.footprint_width), // 42
-                i32::from(extra_ref.footprint_height), // 43
+                extra_ref.footprint_width, // 42
+                extra_ref.footprint_height, // 43
                 extra_ref.footprint_orientation, // 44
-                u8::from(extra_ref.interaction_range), // 45
+                extra_ref.interaction_range, // 45
                 extra_ref.interaction_range_padding, // 46
                 i32::from(extra_ref.is_quest_element), // 47
                 i32::from(extra_ref.post_activation_tile_flag), // 48
@@ -354,21 +352,6 @@ mod tests {
             out, data,
             "trap fields and open-SFX byte must round-trip verbatim"
         );
-    }
-
-    #[test]
-    fn test_legacy_patcher_key_still_resets_frame() {
-        use crate::modding::patcher::RecordPatcher;
-        use crate::modding::value::Value;
-
-        let mut data = 1i32.to_le_bytes().to_vec();
-        data.extend(ref_bytes("MistvaleChest", 1, 2, 3));
-        let out = ExtraRefPatcher
-            .apply_field(&data, 0, "preserve_final_sprite_frame", &Value::I64(1))
-            .expect("the stored patcher key must still be accepted");
-        let mut cursor = Cursor::new(&out[..]);
-        let records = ExtraRef::parse(&mut cursor, out.len() as u64).unwrap();
-        assert_eq!(records[0].reset_to_base_sprite_frame, 1);
     }
 
     #[test]

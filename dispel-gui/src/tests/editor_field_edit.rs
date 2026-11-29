@@ -1314,32 +1314,6 @@ mod renamed_field_labels {
             Some(5)
         );
     }
-
-    #[test]
-    fn test_extra_ref_reset_frame_label_accepts_old_key() {
-        let fields = ExtraRef::__editable_fields();
-        let descriptor = fields
-            .iter()
-            .find(|field| field.name == "reset_to_base_sprite_frame")
-            .expect("the reset field must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Non-zero resets to the base frame:");
-
-        let mut value = serde_json::to_value(ExtraRef::default()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("reset_to_base_sprite_frame").is_some());
-        object.insert(
-            "preserve_final_sprite_frame".to_string(),
-            serde_json::json!(0),
-        );
-        let restored: ExtraRef = serde_json::from_value(value).unwrap();
-        assert!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("reset_to_base_sprite_frame")
-                .is_some(),
-            "the stored key must still be accepted"
-        );
-    }
 }
 
 // ============================================================================

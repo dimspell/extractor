@@ -55,8 +55,6 @@ impl_wire_value!(NpcMovementMode, i32, from_i32);
 impl_wire_value!(NpcRoleResult, i32, from_i32);
 impl_wire_value!(NpcInteractionMode, i32, from_i32);
 impl_wire_value!(TriStateFlag, i32, from_i32);
-impl_wire_value!(SmallRange0to3, i32, from_i32);
-impl_wire_value!(SmallRange0to3, u8, from_u8);
 impl_wire_value!(HealItemFlag, u8, from_u8);
 impl_wire_value!(MagicType, u32, from_u32);
 impl_wire_value!(SpellTargetType, u32, from_u32);
@@ -1195,90 +1193,6 @@ impl std::str::FromStr for TriStateFlag {
     }
 }
 
-/// Enum for small range values (0, 1, 2, 3)
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(i32)]
-pub enum SmallRange0to3 {
-    /// Value 0 (default)
-    #[default]
-    Value0 = 0,
-    /// Value 1
-    Value1 = 1,
-    /// Value 2
-    Value2 = 2,
-    /// Value 3
-    Value3 = 3,
-}
-
-impl SmallRange0to3 {
-    pub fn from_i32(value: i32) -> Option<Self> {
-        match value {
-            0 => Some(SmallRange0to3::Value0),
-            1 => Some(SmallRange0to3::Value1),
-            2 => Some(SmallRange0to3::Value2),
-            3 => Some(SmallRange0to3::Value3),
-            _ => None,
-        }
-    }
-
-    pub fn from_u8(value: u8) -> Option<Self> {
-        match value {
-            0 => Some(SmallRange0to3::Value0),
-            1 => Some(SmallRange0to3::Value1),
-            2 => Some(SmallRange0to3::Value2),
-            3 => Some(SmallRange0to3::Value3),
-            _ => None,
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "0" => Some(SmallRange0to3::Value0),
-            "1" => Some(SmallRange0to3::Value1),
-            "2" => Some(SmallRange0to3::Value2),
-            "3" => Some(SmallRange0to3::Value3),
-            _ => None,
-        }
-    }
-}
-
-impl From<SmallRange0to3> for i32 {
-    fn from(value: SmallRange0to3) -> Self {
-        value as i32
-    }
-}
-
-impl From<SmallRange0to3> for u8 {
-    fn from(value: SmallRange0to3) -> Self {
-        value as u8
-    }
-}
-
-impl std::fmt::Display for SmallRange0to3 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SmallRange0to3::Value0 => write!(f, "0"),
-            SmallRange0to3::Value1 => write!(f, "1"),
-            SmallRange0to3::Value2 => write!(f, "2"),
-            SmallRange0to3::Value3 => write!(f, "3"),
-        }
-    }
-}
-
-impl std::str::FromStr for SmallRange0to3 {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "0" => Ok(SmallRange0to3::Value0),
-            "1" => Ok(SmallRange0to3::Value1),
-            "2" => Ok(SmallRange0to3::Value2),
-            "3" => Ok(SmallRange0to3::Value3),
-            _ => Err("Invalid SmallRange0to3 value"),
-        }
-    }
-}
-
 /// Enable flags for individual healing-item effects.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
@@ -2181,8 +2095,6 @@ mod tests {
         assert_wire_fallback!(NpcRoleResult, i32, from_i32, 1, i32::MIN);
         assert_wire_fallback!(NpcInteractionMode, i32, from_i32, 1, i32::MIN);
         assert_wire_fallback!(TriStateFlag, i32, from_i32, 1, i32::MIN);
-        assert_wire_fallback!(SmallRange0to3, i32, from_i32, 3, i32::MIN);
-        assert_wire_fallback!(SmallRange0to3, u8, from_u8, 3, 254);
         assert_wire_fallback!(HealItemFlag, u8, from_u8, 1, 254);
         assert_wire_fallback!(MagicType, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(SpellTargetType, u32, from_u32, 1, u32::MAX);

@@ -16,7 +16,7 @@ use dispel_core::{
     EditItemModification, Event, EventNpcRef, EventType, ExtraObjectType, ExtraRef, HealItem,
     HealItemFlag, MagicSpell, MagicType, Map, MapLighting, Monster, MonsterAiType, MonsterRef,
     MonsterSpawn, NPC, NpcInteractionMode, NpcLookingDirection, NpcMovementMode, NpcRoleResult,
-    SmallRange0to3, TargetSelectionFlag,
+    TargetSelectionFlag,
 };
 
 use super::common::{activate_select_option, filter_select, select_shows, select_values};
@@ -410,8 +410,6 @@ fn test_every_enum_field_round_trips_through_both_views() {
     audit_enum::<DialogueScript, DialogOwner, i32, _>("dialog_owner", DisplayFormat);
     audit_enum::<ExtraRef, ExtraObjectType, u8, _>("object_type", DebugFormat);
     audit_enum::<ExtraRef, BooleanFlag, i32, _>("requires_key", DisplayFormat);
-    audit_enum::<ExtraRef, SmallRange0to3, i32, _>("footprint_width", DisplayFormat);
-    audit_enum::<ExtraRef, SmallRange0to3, i32, _>("footprint_height", DisplayFormat);
     for field in [
         "is_quest_element",
         "post_activation_tile_flag",
