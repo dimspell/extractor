@@ -157,8 +157,6 @@ pub struct WeaponItem {
     pub magical_strength: i16,
     /// Remaining workshop modification budget.
     #[extractor(primitive(type = "i16"))]
-    #[serde(alias = "durability")]
-    #[patcher(field_alias = "durability")]
     pub modification_budget: i16,
     /// Reserved serialized word at byte offset `0x108`. It is zero by default
     /// with no observed reader.
@@ -255,21 +253,6 @@ mod tests {
         rec.extend_from_slice(&attack.to_le_bytes());
         rec.extend(vec![0u8; 26]); // defense, magical_str, budget, pads, reqs
         rec
-    }
-
-    #[test]
-    fn test_legacy_patcher_key_sets_modification_budget() {
-        use crate::modding::patcher::RecordPatcher;
-        use crate::modding::value::Value;
-
-        let mut data = 1i32.to_le_bytes().to_vec();
-        data.extend(weapon_bytes("MistvaleBlade", 100, 3, 12));
-        let out = WeaponItemPatcher
-            .apply_field(&data, 0, "durability", &Value::I64(25))
-            .expect("the stored patcher key must still be accepted");
-        let mut cursor = Cursor::new(&out[..]);
-        let records = WeaponItem::parse(&mut cursor, out.len() as u64).unwrap();
-        assert_eq!(records[0].modification_budget, 25);
     }
 
     #[test]

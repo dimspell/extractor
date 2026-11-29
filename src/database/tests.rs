@@ -24,7 +24,7 @@ fn weapon_bytes(name: &str, base_price: i32, weapon_item_id: i32, attack: i16) -
     rec.extend(vec![0u8; 8]); // hp, mp, str, agi
     rec.extend(vec![0u8; 8]); // wis, con, dodge, to_hit
     rec.extend_from_slice(&attack.to_le_bytes());
-    rec.extend(vec![0u8; 26]); // defense, magical_str, durability, pads, reqs
+    rec.extend(vec![0u8; 26]); // defense, magical_str, modification_budget, pads, reqs
     assert_eq!(rec.len(), 284);
 
     let mut data = 1i32.to_le_bytes().to_vec();

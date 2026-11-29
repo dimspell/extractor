@@ -35,14 +35,14 @@ use serde::{Deserialize, Serialize};
 /// # Field Definitions
 ///
 /// - `id`: Unique dialogue line identifier
-/// - `required_event_id`: Required event ID to trigger (shown as `prev_event` in file)
-/// - `fallback_dialog_id`: alternate dialogue when the gate fails or the paragraph is empty (`next_dlg` in file)
-/// - `dialog_type`: 0 = normal, 1 = choice dialog (shown as `type` in file)
-/// - `dialog_owner`: 0 = player, 1 = NPC (shown as `owner` in file)
-/// - `dialog_id`: Reference to PGP text content (shown as `dlg_id` in file)
-/// - `next_dialog_id1`: Next dialog option [1] for choice dialogs (shown as `opt0` in file)
-/// - `next_dialog_id2`: Next dialog option [2] for choice dialogs (shown as `opt1` in file)
-/// - `next_dialog_id3`: Next dialog option [3] for choice dialogs (shown as `opt2` in file)
+/// - `required_event_id`: Required event ID to trigger
+/// - `fallback_dialog_id`: alternate dialogue when the gate fails or the paragraph is empty
+/// - `dialog_type`: 0 = normal, 1 = choice dialog
+/// - `dialog_owner`: 0 = player, 1 = NPC
+/// - `dialog_id`: Reference to PGP text content
+/// - `next_dialog_id1`: Next dialog option [1] for choice dialogs
+/// - `next_dialog_id2`: Next dialog option [2] for choice dialogs
+/// - `next_dialog_id3`: Next dialog option [3] for choice dialogs
 /// - `triggered_event_id`: Event triggered by dialogue (shown as `event_id` in file)
 ///
 /// # Dialogue Types
@@ -73,7 +73,6 @@ pub struct DialogueScript {
     /// Required event to trigger this dialog.
     pub required_event_id: Option<i32>,
     /// Alternate dialog used when the gate fails or the paragraph is empty; `0` ends the chain.
-    #[serde(alias = "next_dialog_to_check")]
     pub fallback_dialog_id: Option<i32>,
     /// Type of dialog (normal or choice).
     /// In case of the choice, the choices are in next_dialog_id1, next_dialog_id2, next_dialog_id3 unless they are zero.

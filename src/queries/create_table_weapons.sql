@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS weapons
     attack        INTEGER,
     defense       INTEGER,
     magical_strength           INTEGER,
-    durability    INTEGER,
+    modification_budget    INTEGER,
     reserved_0x108 INTEGER,
     reserved_0x10a INTEGER,
     req_strength  INTEGER,

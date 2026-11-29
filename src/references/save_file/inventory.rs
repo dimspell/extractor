@@ -341,7 +341,7 @@ pub struct InventoryEditItem {
     pub offense: i16,    // 258
     pub defense: i16,    // 260
     pub magical_power: i16, // 262
-    pub modification_resistance: i16, // 264
+    pub modification_cost: i16, // 264
     /// Reserved byte; observed as zero and not used by the game.
     pub reserved_byte: u8, // 265
     pub modifies_item: u8, // 266
@@ -368,7 +368,7 @@ pub struct InventoryHealItem {
     pub restore_full_health: u8, // 245
     pub restore_full_mana: u8,   // 246
     pub poison_heal: u8,         // 247
-    pub petrif_heal: u8,         // 248
+    pub cures_paralysis: u8,         // 248
     pub polimorph_heal: u8,      // 249
     /// First byte of the item definition's reserved trailer; normally zero.
     pub reserved_definition_byte: u8,
@@ -400,7 +400,7 @@ pub struct InventoryWeaponItem {
     pub attack: i16,           // 258
     pub defense: i16,          // 260
     pub magical_strength: i16, // 262
-    pub durability: i16,       // 264
+    pub modification_budget: i16,       // 264
     pub padding2: i16,         // 266
     pub padding3: i16,         // 268
     pub req_strength: i16,     // 270

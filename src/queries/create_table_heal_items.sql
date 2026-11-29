@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS heal_items
     restores_full_health BOOLEAN,
     restores_full_mana BOOLEAN,
     cures_poison    BOOLEAN,
-    cures_petrification BOOLEAN,
+    cures_paralysis BOOLEAN,
     cures_polymorph BOOLEAN,
     reserved_trailer BLOB
 );

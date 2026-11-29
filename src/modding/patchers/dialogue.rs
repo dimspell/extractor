@@ -61,7 +61,7 @@ impl RecordPatcher for DialogueScriptPatcher {
                 )));
             }
             "required_event_id" => rec.required_event_id = parse_optional_i32(field, new)?,
-            "fallback_dialog_id" | "next_dialog_to_check" => {
+            "fallback_dialog_id" => {
                 rec.fallback_dialog_id = parse_optional_i32(field, new)?
             }
             "dialog_id" => rec.dialog_id = parse_optional_i32(field, new)?,
@@ -200,15 +200,6 @@ mod tests {
             .apply_field(&dlg_blob(), 0, "fallback_dialog_id", &Value::I64(55))
             .expect("the new key must be accepted by the patcher");
         assert_eq!(parse_dlgs(&out)[0].fallback_dialog_id, Some(55));
-    }
-
-    #[test]
-    fn dlg_legacy_next_dialog_key_still_works() {
-        let p = DialogueScriptPatcher;
-        let out = p
-            .apply_field(&dlg_blob(), 0, "next_dialog_to_check", &Value::I64(65))
-            .expect("the stored key must still be accepted");
-        assert_eq!(parse_dlgs(&out)[0].fallback_dialog_id, Some(65));
     }
 
     #[test]

@@ -252,7 +252,7 @@ pub struct MonsterRecord {
     /// Maximum mana points.
     pub mp_maximum: u16,
     /// Movement speed.
-    pub walk_speed: u8,
+    pub attack_cooldown_ticks: u8,
     /// Hit rate.
     pub hit_rate: u8,
     /// Dodge rate.
@@ -621,7 +621,7 @@ pub struct ExtraObjectRecord {
     pub is_quest_element: u32,
     pub post_activation_tile_flag: u32,
     pub post_activation_footprint_mode: u32,
-    pub preserve_final_sprite_frame: u32,
+    pub reset_to_base_sprite_frame: u32,
     pub alternate_render_mode: u32,
     /// Wave.ini open-SFX index (record `+0xAC`). See `ExtraRef`.
     pub open_sfx_id: u8,
@@ -742,7 +742,7 @@ pub struct DrawItemEditItem {
     pub offense: i16,                 // 258
     pub defense: i16,                 // 260
     pub magical_power: i16,           // 262
-    pub modification_resistance: i16, // 264
+    pub modification_cost: i16, // 264
     /// Reserved byte; observed as zero and not used by the game.
     pub reserved_byte: u8, // 265
     pub modifies_item: u8,            // 266
@@ -769,7 +769,7 @@ pub struct DrawItemHealItem {
     pub restore_full_health: u8, // 245
     pub restore_full_mana: u8,   // 246
     pub poison_heal: u8,         // 247
-    pub petrif_heal: u8,         // 248
+    pub cures_paralysis: u8,         // 248
     pub polimorph_heal: u8,      // 249
     /// Reserved trailer bytes; preserve them verbatim.
     pub reserved_trailer: [u8; 3], // 252
@@ -801,7 +801,7 @@ pub struct DrawItemWeaponItem {
     pub attack: i16,           // 258
     pub defense: i16,          // 260
     pub magical_strength: i16, // 262
-    pub durability: i16,       // 264
+    pub modification_budget: i16,       // 264
     pub padding2: i16,         // 266
     pub padding3: i16,         // 268
     pub req_strength: i16,     // 270

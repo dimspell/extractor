@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS extra_refs
     is_quest_element         INTEGER,
     post_activation_tile_flag                INTEGER,
     post_activation_footprint_mode                INTEGER,
-    preserve_final_sprite_frame                INTEGER,
+    reset_to_base_sprite_frame                INTEGER,
     alternate_render_mode                INTEGER,
     open_sfx_id               INTEGER,
     open_sfx_reserved                INTEGER,

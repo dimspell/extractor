@@ -122,8 +122,6 @@ pub struct HealItem {
     #[extractor(enum_from_u8(type = "HealItemFlag"))]
     pub cures_poison: HealItemFlag,
     #[extractor(enum_from_u8(type = "HealItemFlag"))]
-    #[serde(alias = "cures_petrification")]
-    #[patcher(field_alias = "cures_petrification")]
     pub cures_paralysis: HealItemFlag,
     #[extractor(enum_from_u8(type = "HealItemFlag"))]
     pub cures_polymorph: HealItemFlag,
@@ -188,21 +186,6 @@ mod tests {
         rec.extend(vec![0u8; 7]); // mana_points + 5 effect flags
         rec.extend_from_slice(&[0xA5; 3]); // reserved trailer
         rec
-    }
-
-    #[test]
-    fn test_legacy_patcher_key_sets_paralysis_cure() {
-        use crate::modding::patcher::RecordPatcher;
-        use crate::modding::value::Value;
-
-        let mut data = 1i32.to_le_bytes().to_vec();
-        data.extend(item_bytes("MistvaleTonic", 40, 20));
-        let out = HealItemPatcher
-            .apply_field(&data, 0, "cures_petrification", &Value::I64(1))
-            .expect("the stored patcher key must still be accepted");
-        let mut cursor = Cursor::new(&out[..]);
-        let items = HealItem::parse(&mut cursor, out.len() as u64).unwrap();
-        assert_eq!(items[0].cures_paralysis, HealItemFlag::Active);
     }
 
     #[test]

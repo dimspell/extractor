@@ -73,8 +73,7 @@ pub struct DialogueParagraph {
     pub text: String,
     /// Developer trailing strings (`\;`) restored and preserved internally.
     pub comment: String,
-    /// Next page id in the PGP dialogue chain.
-    #[serde(alias = "param1")]
+    /// Next page ID in the PGP dialogue chain.
     pub next_page_id: i32,
     /// ID of the sound from the wave.ini file. Played at start of dialogue.
     pub wave_ini_entry_id: i32,

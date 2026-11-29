@@ -8,7 +8,7 @@ INSERT OR REPLACE INTO heal_items(id,
                        restores_full_health,
                        restores_full_mana,
                        cures_poison,
-                       cures_petrification,
+                       cures_paralysis,
                        cures_polymorph,
                        reserved_trailer)
 VALUES (?1,

@@ -1017,50 +1017,6 @@ mod renamed_field_labels {
     use crate::components::editable::{EditableRecordGenerated, FieldKind};
 
     #[test]
-    fn test_dialogue_next_page_id_label_accepts_old_key() {
-        let descriptor = DialogueParagraph::__editable_fields()
-            .iter()
-            .find(|field| field.name == "next_page_id")
-            .expect("the next page id must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Next Page ID:");
-
-        let mut value = serde_json::to_value(DialogueParagraph::default()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("next_page_id").is_some());
-        object.insert("param1".to_string(), serde_json::json!(17));
-        let restored: DialogueParagraph = serde_json::from_value(value).unwrap();
-        assert_eq!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("next_page_id")
-                .and_then(|v| v.as_i64()),
-            Some(17)
-        );
-    }
-
-    #[test]
-    fn test_dialogue_fallback_label_accepts_old_key() {
-        let descriptor = DialogueScript::__editable_fields()
-            .iter()
-            .find(|field| field.name == "fallback_dialog_id")
-            .expect("the fallback node must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Fallback Node (gate fails):");
-
-        let mut value = serde_json::to_value(DialogueScript::default()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("fallback_dialog_id").is_some());
-        object.insert("next_dialog_to_check".to_string(), serde_json::json!(42));
-        let restored: DialogueScript = serde_json::from_value(value).unwrap();
-        assert_eq!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("fallback_dialog_id")
-                .and_then(|v| v.as_i64()),
-            Some(42)
-        );
-    }
-
-    #[test]
     fn test_magic_type_options_mark_elemental_schools_without_proficiency() {
         let descriptor = MagicSpell::__editable_fields()
             .iter()
@@ -1079,8 +1035,8 @@ mod renamed_field_labels {
     }
 
     use dispel_core::{
-        DialogueParagraph, DialogueScript, EditItem, EditItemEffect, ExtraRef, Extractor, HealItem,
-        MagicSpell, Monster, MonsterIni, WeaponItem,
+        DialogueScript, EditItem, EditItemEffect, ExtraRef, Extractor, HealItem, MagicSpell,
+        Monster, MonsterIni, WeaponItem,
     };
 
     #[test]
@@ -1099,31 +1055,6 @@ mod renamed_field_labels {
                 .expect("field must be exposed in the inspector");
             assert_eq!(descriptor.label, label, "label for {name}");
         }
-    }
-
-    #[test]
-    fn test_heal_item_paralysis_label_accepts_old_key() {
-        let descriptor = HealItem::__editable_fields()
-            .iter()
-            .find(|field| field.name == "cures_paralysis")
-            .expect("the paralysis cure must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Cures Paralysis:");
-
-        let mut value = serde_json::to_value(HealItem::default()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("cures_paralysis").is_some());
-        object.insert(
-            "cures_petrification".to_string(),
-            serde_json::json!("Active"),
-        );
-        let restored: HealItem = serde_json::from_value(value).unwrap();
-        assert!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("cures_paralysis")
-                .is_some(),
-            "the stored key must still be accepted"
-        );
     }
 
     #[test]
@@ -1189,39 +1120,6 @@ mod renamed_field_labels {
     }
 
     #[test]
-    fn test_monster_attack_cooldown_label_accepts_old_key() {
-        let descriptor = Monster::__editable_fields()
-            .iter()
-            .find(|field| field.name == "attack_cooldown_ticks")
-            .expect("the cooldown must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Attack Cooldown Ticks:");
-
-        let mut bytes = Vec::new();
-        Monster::to_writer(
-            &[Monster {
-                name: "MistvaleWolf".into(),
-                ..Default::default()
-            }],
-            &mut bytes,
-        )
-        .unwrap();
-        let mut cursor = std::io::Cursor::new(&bytes);
-        let records = Monster::parse(&mut cursor, bytes.len() as u64).unwrap();
-        let mut value = serde_json::to_value(&records[0]).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("attack_cooldown_ticks").is_some());
-        object.insert("walk_speed".to_string(), serde_json::json!(9));
-        let restored: Monster = serde_json::from_value(value).unwrap();
-        assert_eq!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("attack_cooldown_ticks")
-                .and_then(|v| v.as_i64()),
-            Some(9)
-        );
-    }
-
-    #[test]
     fn test_magic_range_label_describes_target_power_cap() {
         let descriptor = MagicSpell::__editable_fields()
             .iter()
@@ -1257,39 +1155,6 @@ mod renamed_field_labels {
                 .get("target_animation_cycles")
                 .and_then(|v| v.as_u64()),
             Some(7)
-        );
-    }
-
-    #[test]
-    fn test_weapon_modification_budget_label_accepts_old_key() {
-        let descriptor = WeaponItem::__editable_fields()
-            .iter()
-            .find(|field| field.name == "modification_budget")
-            .expect("the workshop budget must be exposed in the inspector");
-        assert_eq!(descriptor.label, "Modification Budget:");
-
-        let mut bytes = Vec::new();
-        WeaponItem::to_writer(
-            &[WeaponItem {
-                name: "Mistvale Blade".into(),
-                ..Default::default()
-            }],
-            &mut bytes,
-        )
-        .unwrap();
-        let mut cursor = std::io::Cursor::new(&bytes);
-        let records = WeaponItem::parse(&mut cursor, bytes.len() as u64).unwrap();
-        let mut value = serde_json::to_value(&records[0]).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("modification_budget").is_some());
-        object.insert("durability".to_string(), serde_json::json!(5));
-        let restored: WeaponItem = serde_json::from_value(value).unwrap();
-        assert_eq!(
-            serde_json::to_value(&restored)
-                .unwrap()
-                .get("modification_budget")
-                .and_then(|v| v.as_i64()),
-            Some(5)
         );
     }
 }

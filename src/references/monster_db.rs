@@ -126,8 +126,6 @@ pub struct Monster {
     pub mana_points_min: i32,
     /// Attack cooldown measured in ticks.
     #[extractor(primitive(type = "i32"))]
-    #[serde(alias = "walk_speed")]
-    #[patcher(field_alias = "walk_speed")]
     pub attack_cooldown_ticks: i32,
     /// Upper bound of accuracy.
     #[extractor(primitive(type = "i32"))]
@@ -310,24 +308,6 @@ mod tests {
             buf.extend_from_slice(&v.to_le_bytes());
         }
         buf
-    }
-
-    #[test]
-    fn test_legacy_patcher_key_sets_attack_cooldown() {
-        use crate::modding::patcher::RecordPatcher;
-        use crate::modding::value::Value;
-
-        let stats = [0i32; 34];
-        let mut data = monster_bytes("MistvaleWolf", &stats);
-        let mut framed = Vec::new();
-        framed.extend_from_slice(&1i32.to_le_bytes());
-        framed.append(&mut data);
-        let out = MonsterPatcher
-            .apply_field(&framed, 0, "walk_speed", &Value::I64(9))
-            .expect("the stored patcher key must still be accepted");
-        let mut cursor = Cursor::new(&out[..]);
-        let records = Monster::parse(&mut cursor, out.len() as u64).unwrap();
-        assert_eq!(records[0].attack_cooldown_ticks, 9);
     }
 
     #[test]

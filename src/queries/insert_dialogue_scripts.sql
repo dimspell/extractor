@@ -2,7 +2,7 @@ INSERT OR REPLACE INTO dialogue_scripts(
     dialog_file_id,
     id,
     required_event_id,
-    next_dialog_to_check,
+    fallback_dialog_id,
     dialog_type,
     dialog_owner,
     dialog_id,
