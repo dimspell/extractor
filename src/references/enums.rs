@@ -546,7 +546,6 @@ pub enum EditItemEffect {
     /// Fire effect
     Fire = 1,
     /// Health leech effect
-    #[serde(alias = "ManaDrain")]
     HealthLeech = 2,
 }
 
@@ -571,9 +570,7 @@ impl EditItemEffect {
         match name {
             "None" => Some(EditItemEffect::None),
             "Fire" => Some(EditItemEffect::Fire),
-            "HealthLeech" | "Health Leech" | "ManaDrain" | "Mana Drain" => {
-                Some(EditItemEffect::HealthLeech)
-            }
+            "HealthLeech" => Some(EditItemEffect::HealthLeech),
             _ => None,
         }
     }
@@ -1232,9 +1229,7 @@ impl HealItemFlag {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "None" => Some(HealItemFlag::None),
-            "Active" | "Enabled" | "FullRestoration" | "Full Restoration" => {
-                Some(HealItemFlag::Active)
-            }
+            "Active" => Some(HealItemFlag::Active),
             _ => None,
         }
     }
@@ -1380,9 +1375,9 @@ impl SpellTargetType {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "Single" => Some(SpellTargetType::Single),
-            "SelfTarget" | "Self" => Some(SpellTargetType::SelfTarget),
-            "AreaOfEffect" | "Area Of Effect" => Some(SpellTargetType::AreaOfEffect),
-            "MultiTarget" | "Multi Target" => Some(SpellTargetType::MultiTarget),
+            "SelfTarget" => Some(SpellTargetType::SelfTarget),
+            "AreaOfEffect" => Some(SpellTargetType::AreaOfEffect),
+            "MultiTarget" => Some(SpellTargetType::MultiTarget),
             _ => None,
         }
     }
@@ -1408,10 +1403,8 @@ impl From<SpellTargetType> for u32 {
 pub enum TargetSelectionFlag {
     /// The spell does not pick a target.
     #[default]
-    #[serde(alias = "Disabled")]
     NotRequired = 0,
     /// The spell picks a target.
-    #[serde(alias = "Enabled")]
     Required = 1,
 }
 
@@ -1433,8 +1426,8 @@ impl TargetSelectionFlag {
     /// Convert from display name
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
-            "NotRequired" | "Disabled" => Some(TargetSelectionFlag::NotRequired),
-            "Required" | "Enabled" => Some(TargetSelectionFlag::Required),
+            "NotRequired" => Some(TargetSelectionFlag::NotRequired),
+            "Required" => Some(TargetSelectionFlag::Required),
             _ => None,
         }
     }
@@ -1986,6 +1979,60 @@ mod tests {
             TargetSelectionFlag::from(true),
             TargetSelectionFlag::Required
         );
+    }
+
+    #[test]
+    fn test_removed_name_aliases_are_no_longer_accepted() {
+        assert_eq!(
+            EditItemEffect::from_name("HealthLeech"),
+            Some(EditItemEffect::HealthLeech)
+        );
+        for old in ["Health Leech", "ManaDrain", "Mana Drain"] {
+            assert_eq!(EditItemEffect::from_name(old), None, "old name {old}");
+        }
+
+        assert_eq!(
+            HealItemFlag::from_name("Active"),
+            Some(HealItemFlag::Active)
+        );
+        for old in ["Enabled", "FullRestoration", "Full Restoration"] {
+            assert_eq!(HealItemFlag::from_name(old), None, "old name {old}");
+        }
+
+        assert_eq!(
+            SpellTargetType::from_name("SelfTarget"),
+            Some(SpellTargetType::SelfTarget)
+        );
+        assert_eq!(
+            SpellTargetType::from_name("AreaOfEffect"),
+            Some(SpellTargetType::AreaOfEffect)
+        );
+        assert_eq!(
+            SpellTargetType::from_name("MultiTarget"),
+            Some(SpellTargetType::MultiTarget)
+        );
+        for old in ["Self", "Area Of Effect", "Multi Target"] {
+            assert_eq!(SpellTargetType::from_name(old), None, "old name {old}");
+        }
+
+        assert_eq!(
+            TargetSelectionFlag::from_name("NotRequired"),
+            Some(TargetSelectionFlag::NotRequired)
+        );
+        assert_eq!(
+            TargetSelectionFlag::from_name("Required"),
+            Some(TargetSelectionFlag::Required)
+        );
+        for old in ["Disabled", "Enabled"] {
+            assert_eq!(TargetSelectionFlag::from_name(old), None, "old name {old}");
+        }
+    }
+
+    #[test]
+    fn test_removed_serde_enum_aliases_are_no_longer_accepted() {
+        assert!(serde_json::from_str::<EditItemEffect>("\"ManaDrain\"").is_err());
+        assert!(serde_json::from_str::<TargetSelectionFlag>("\"Disabled\"").is_err());
+        assert!(serde_json::from_str::<TargetSelectionFlag>("\"Enabled\"").is_err());
     }
 
     #[test]

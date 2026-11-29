@@ -30,7 +30,6 @@ pub struct SaveIfo {
     /// Reserved word; observed zero in all known files.
     pub reserved: u32,
     /// Per-journal record strides used when traversing `game.tmp`.
-    #[serde(alias = "payload_counts")]
     pub journal_strides: [u32; 4],
 }
 
@@ -178,23 +177,5 @@ impl Extractor for SaveIfo {
             ));
         }
         records[0].write_to(writer)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_old_payload_counts_key_resolves() {
-        let mut value = serde_json::to_value(SaveIfo::default()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        assert!(object.remove("journal_strides").is_some());
-        object.insert(
-            "payload_counts".to_string(),
-            serde_json::json!([11, 22, 33, 44]),
-        );
-        let ifo: SaveIfo = serde_json::from_value(value).unwrap();
-        assert_eq!(ifo.journal_strides, [11, 22, 33, 44]);
     }
 }

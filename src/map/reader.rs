@@ -610,10 +610,17 @@ mod tests {
         assert_eq!(second.blit_mode, RoofBlitMode::SkipBlack);
         assert_eq!(second.shadow_on, 0);
 
-        let legacy: OverlayMode =
-            serde_json::from_str(r#"{"transparency_mode":2,"draw_enable":1}"#).unwrap();
-        assert_eq!(legacy.blit_mode, RoofBlitMode::SkipBlack);
-        assert_eq!(legacy.shadow_on, 1);
+        let legacy =
+            serde_json::from_str::<OverlayMode>(r#"{"transparency_mode":2,"draw_enable":1}"#);
+        assert!(
+            legacy.is_err(),
+            "legacy overlay keys must no longer be accepted"
+        );
+
+        let current: OverlayMode =
+            serde_json::from_str(r#"{"blit_mode":2,"shadow_on":1}"#).unwrap();
+        assert_eq!(current.blit_mode, RoofBlitMode::SkipBlack);
+        assert_eq!(current.shadow_on, 1);
     }
 
     #[test]

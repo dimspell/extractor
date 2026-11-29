@@ -189,9 +189,7 @@ impl<'de> Deserialize<'de> for RoofBlitMode {
 /// One overlay-table entry: a roof blit mode and the shadow-on flag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct OverlayMode {
-    #[serde(alias = "transparency_mode")]
     pub blit_mode: RoofBlitMode,
-    #[serde(alias = "draw_enable")]
     pub shadow_on: u8,
 }
 

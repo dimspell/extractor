@@ -10,10 +10,9 @@ use crate::components::generic_editor::UndoRedo;
 use crate::components::loading_state::LoadingState;
 use dispel_core::{SaveIfo, SlotSummary};
 
-/// Read a stride index from either the current or the stored field path.
+/// Read a stride index from the current field path.
 fn stride_index(path: &str) -> Option<usize> {
     path.strip_prefix("tail.journal_strides.")
-        .or_else(|| path.strip_prefix("tail.payload_counts."))
         .and_then(|s| s.parse::<usize>().ok())
 }
 
@@ -286,7 +285,7 @@ mod tests {
     #[test]
     fn test_redo_reapplies_tail_field() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.payload_counts.0".into(), "350".into());
+        editor.update_field("tail.journal_strides.0".into(), "350".into());
         editor.undo();
         editor.redo();
         assert_eq!(editor.data.as_ref().unwrap().ifo.journal_strides[0], 350);

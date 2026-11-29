@@ -22,7 +22,6 @@ pub struct SavTail {
     pub game_tmp_key: u32,
     pub map_id: u32,
     pub reserved: u32,
-    #[serde(alias = "payload_counts")]
     pub journal_strides: [u32; 4],
 }
 

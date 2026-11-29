@@ -57,11 +57,10 @@ impl RecordPatcher for SaveIfoPatcher {
     }
 }
 
-/// Read a stride index from either the current or the stored field path.
+/// Read a stride index from the current field path.
 fn stride_index(field: &str) -> Option<usize> {
     field
         .strip_prefix("tail.journal_strides.")
-        .or_else(|| field.strip_prefix("tail.payload_counts."))
         .and_then(|s| s.parse::<usize>().ok())
 }
 
@@ -124,9 +123,21 @@ mod tests {
         let ifo = SaveIfo::parse(&patched).unwrap();
         assert!((ifo.game_version - 1.5).abs() < f32::EPSILON);
 
-        let patched = apply(&original, "tail.payload_counts.2", Value::I64(42));
+        let patched = apply(&original, "tail.journal_strides.2", Value::I64(42));
         let ifo = SaveIfo::parse(&patched).unwrap();
         assert_eq!(ifo.journal_strides, [329, 349, 42, 200]);
+    }
+
+    #[test]
+    fn rejects_legacy_payload_counts_path() {
+        let bytes = sample_bytes();
+        // Index 2 is valid under the current name; the legacy prefix must be
+        // rejected rather than silently accepted.
+        assert!(
+            SaveIfoPatcher
+                .apply_field(&bytes, 0, "tail.payload_counts.2", &Value::I64(42))
+                .is_err()
+        );
     }
 
     #[test]
@@ -144,7 +155,7 @@ mod tests {
         );
         assert!(
             SaveIfoPatcher
-                .apply_field(&bytes, 0, "tail.payload_counts.9", &Value::I64(1))
+                .apply_field(&bytes, 0, "tail.journal_strides.9", &Value::I64(1))
                 .is_err()
         );
         assert!(

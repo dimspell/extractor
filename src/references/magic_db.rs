@@ -80,8 +80,6 @@ pub struct MagicSpell {
 
     /// Whether casting the spell requires a target.
     #[extractor(enum_from_u32(type = "TargetSelectionFlag"))]
-    #[serde(alias = "enabled")]
-    #[patcher(field_alias = "enabled")]
     pub requires_target: TargetSelectionFlag,
 
     /// Selects blended rendering (`1`) rather than direct blitting (`0`) for
@@ -172,8 +170,6 @@ pub struct MagicSpell {
 
     /// Number of times the stationary target animation cycles.
     #[extractor(primitive(type = "u32"))]
-    #[serde(alias = "targeting_mode")]
-    #[patcher(field_alias = "targeting_mode")]
     pub target_animation_cycles: u32,
 }
 
@@ -236,7 +232,7 @@ mod tests {
 
     fn spell_bytes(base_damage: u32, mana_cost: u32, target_animation_cycles: u32) -> Vec<u8> {
         let fields: [u32; 22] = [
-            1, // enabled
+            1, // requires_target
             1, // effect_visual_blends_with_background
             base_damage,
             100, // base_success_rate
@@ -260,37 +256,6 @@ mod tests {
             target_animation_cycles,
         ];
         fields.iter().flat_map(|&v| v.to_le_bytes()).collect()
-    }
-
-    #[test]
-    fn test_legacy_patcher_key_sets_requires_target() {
-        use crate::modding::patcher::RecordPatcher;
-        use crate::modding::value::Value;
-
-        let data = spell_bytes(20, 50, 1);
-        let out = MagicSpellPatcher
-            .apply_field(&data, 0, "enabled", &Value::I64(1))
-            .expect("the stored patcher key must still be accepted");
-        let mut cursor = Cursor::new(&out[..]);
-        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
-        assert_eq!(
-            spells[0].requires_target,
-            crate::references::enums::TargetSelectionFlag::Required
-        );
-    }
-
-    #[test]
-    fn test_legacy_patcher_key_sets_animation_cycles() {
-        use crate::modding::patcher::RecordPatcher;
-        use crate::modding::value::Value;
-
-        let data = spell_bytes(20, 50, 1);
-        let out = MagicSpellPatcher
-            .apply_field(&data, 0, "targeting_mode", &Value::I64(7))
-            .expect("the stored patcher key must still be accepted");
-        let mut cursor = Cursor::new(&out[..]);
-        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
-        assert_eq!(spells[0].target_animation_cycles, 7);
     }
 
     #[test]

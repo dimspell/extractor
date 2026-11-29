@@ -149,7 +149,7 @@ impl RecordPatcher for DialogueParagraphPatcher {
                 Value::String(s) => rec.comment = s.clone(),
                 _ => return Err(wrong_type(Self::RECORD_NAME, field, "string", new)),
             },
-            "next_page_id" | "param1" => rec.next_page_id = parse_i32(field, new)?,
+            "next_page_id" => rec.next_page_id = parse_i32(field, new)?,
             "wave_ini_entry_id" => rec.wave_ini_entry_id = parse_i32(field, new)?,
             other => return Err(unknown_field(Self::RECORD_NAME, other)),
         }
@@ -272,12 +272,12 @@ mod tests {
     }
 
     #[test]
-    fn pgp_param1_key_still_sets_next_page_id() {
+    fn pgp_param1_key_is_no_longer_accepted() {
         let p = DialogueParagraphPatcher;
-        let out = p
+        let err = p
             .apply_field(&pgp_blob(), 1, "param1", &Value::I64(17))
-            .expect("the stored patcher key must still be accepted");
-        assert_eq!(parse_paras(&out)[1].next_page_id, 17);
+            .expect_err("the stored patcher key must now be rejected");
+        assert!(format!("{err}").contains("param1"), "{err}");
     }
 
     #[test]
