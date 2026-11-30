@@ -48,9 +48,7 @@ editable_record_fields!(ExtraRef, {
     { post_activation_footprint_mode = DispEnum(BooleanFlag, ["True", "False"]) / "Post-activation footprint mode:" },
     { reset_to_base_sprite_frame = Integer / "Non-zero resets to the base frame:" },
     { alternate_render_mode = DispEnum(BooleanFlag, ["True", "False"]) / "Alternate render mode:" },
-    { open_sfx_id = Integer / "Open SFX (Wave.ini, 0 = none):" },
-    { open_sfx_reserved = Integer / "Open SFX reserved:" },
-    { open_sfx_padding = Integer / "Open SFX padding:" },
+    { wave_index = Integer / "Wave index (Wave.ini, 0 = none):" },
     { active_overlay_enabled = DispEnum(BooleanFlag, ["True", "False"]) / "Active overlay enabled:" },
     { map_object_active = DispEnum(BooleanFlag, ["True", "False"]) / "Map object active:" },
 });

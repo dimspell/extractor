@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(extra.field_offset("is_trapped"), Some(0x70));
         assert_eq!(extra.field_offset("trap_spell_id"), Some(0x74));
         assert_eq!(extra.field_offset("use_counter"), Some(0x80));
-        assert_eq!(extra.field_offset("open_sfx_id"), Some(0xac));
+        assert_eq!(extra.field_offset("wave_index"), Some(0xac));
     }
 
     /// The hand-maintained party-level layout must match the monolithic parser

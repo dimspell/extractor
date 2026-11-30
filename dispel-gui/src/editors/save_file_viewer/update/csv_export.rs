@@ -350,9 +350,7 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "post_activation_footprint_mode",
             "reset_to_base_sprite_frame",
             "alternate_render_mode",
-            "open_sfx_id",
-            "open_sfx_reserved",
-            "open_sfx_padding",
+            "wave_index",
             "active_overlay_enabled",
             "map_object_active",
             "interaction_pending",
@@ -436,7 +434,10 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "name",
             "description",
             "base_price",
-            "reserved_bytes",
+            "rune_mark_x",
+            "rune_mark_y",
+            "rune_mark_map_id",
+            "unassigned_word",
             "misc_item_id",
             "map_coordinate_x",
             "map_coordinate_y",
@@ -622,6 +623,20 @@ mod tests {
             assert_eq!(columns.len(), expected.len(), "{key:?}");
             assert_eq!(csv_headers(key), expected, "{key:?}");
         }
+    }
+
+    #[test]
+    fn csv_headers_use_conversion_keys() {
+        let extra_keys = stable_csv_keys(TableKey::Map(0, MapsTableKind::ExtraObjects));
+        assert!(extra_keys.contains(&"wave_index"));
+        assert!(!extra_keys.contains(&"open_sfx_id"));
+
+        let misc_keys = stable_csv_keys(TableKey::Map(0, MapsTableKind::Misc));
+        assert!(misc_keys.contains(&"rune_mark_x"));
+        assert!(misc_keys.contains(&"rune_mark_y"));
+        assert!(misc_keys.contains(&"rune_mark_map_id"));
+        assert!(misc_keys.contains(&"unassigned_word"));
+        assert!(!misc_keys.contains(&"reserved_bytes"));
     }
 
     #[test]

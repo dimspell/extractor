@@ -161,7 +161,7 @@ ExtraInGame/Extdun01.ref
     ├── loot_item → items lookup (type:ID)
     ├── additional_loot_1 / additional_loot_2 → item IDs
     ├── trap_spell_id → spell index
-    └── open_sfx_id → Wave.ini index
+    └── wave_index → Wave.ini index
 
 Ref/DRAWITEM.ref
     ├── map_id → AllMap.ini.id
@@ -241,7 +241,7 @@ Note: 0 ends the list. A store holds at most 15 products.
 | Extdun01.ref | required_item / required_item2 | items lookup | type:ID | Required item |
 | Extdun01.ref | loot_item | items lookup | type:ID | Loot |
 | Extdun01.ref | trap_spell_id | spell index | - | Trap spell |
-| Extdun01.ref | open_sfx_id | Wave.ini | index | Open sound |
+| Extdun01.ref | wave_index | Wave.ini | index | Open sound |
 | DRAWITEM.ref | map_id | AllMap.ini | id | Map location |
 | DRAWITEM.ref | item | items lookup | type:ID | Dropped item |
 | Map.map | ground GTL index | per-map .gtl file | tile index | Ground tiles |

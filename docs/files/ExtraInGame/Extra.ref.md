@@ -55,8 +55,8 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 - loot_delivery_mode: i32 (0 = deterministic, 1 = roll-gated)
 - is_trapped: i32 (trap arming flag)
 - trap_spell_id: i32 (Magic.db index used when a trap triggers)
-- interaction_config_reserved_1: i32 (record +0x78; preserve verbatim)
-- interaction_config_reserved_2: i32 (record +0x7C; preserve verbatim)
+- interaction_config_reserved_1: i32 (unknown; preserve verbatim)
+- interaction_config_reserved_2: i32 (unknown; preserve verbatim)
 - use_counter: i32 (record +0x80; remaining uses, default 999)
 - interaction_event_id: i32 (links to Event.ini)
 - interaction_message_id: i32 (links to Message.scr)
@@ -65,14 +65,12 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 - footprint_orientation: u8 (normal/reversed footprint traversal)
 - interaction_range: u8 (maximum activation distance)
 - interaction_range_padding: 2 bytes (padding, normally [205, 205])
-- is_quest_element: i32 (requests a quest-state refresh after a successful requirement check)
+- is_quest_element: i32 (gates an event link or quest refresh)
 - post_activation_tile_flag: i32 (enables a post-activation map-grid tile flag)
 - post_activation_footprint_mode: i32 (selects the post-activation map-grid footprint update mode)
 - reset_to_base_sprite_frame: i32 (non-zero resets to the base frame after interaction)
 - alternate_render_mode: i32 (selects the alternative object renderer)
-- open_sfx_id: u8 (record +0xAC; Wave.ini index played by `extra_play_open_sfx` on activation; 0 = none)
-- open_sfx_reserved: u8 (reserved; preserve verbatim)
-- open_sfx_padding: i16 (padding, normally 0)
+- wave_index: u32 (links to Wave.ini; 0 = none)
 - active_overlay_enabled: i32 (enables the active-object overlay render path)
 - map_object_active: i32 (marks the object active in the map-object grid and update loop)
 
@@ -90,7 +88,7 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 - `gold_amount` holds the gold value. The tool reads three `(item, count)` loot pairs: `loot_item` with `loot_item_count`, then the two `additional_loot_*` pairs.
 - `footprint_width`, `footprint_height` and `footprint_orientation` describe the map cells the object occupies. `interaction_range` limits activation distance.
 
-The seven words from `additional_loot_2_count` through `use_counter` hold the trap flag, trap spell index and related configuration. Both trap fields are zero in every sample placement. They are separate from `open_sfx_id`.
+The seven words from `additional_loot_2_count` through `use_counter` hold the trap flag, trap spell index and related configuration. Both trap fields are zero in every sample placement. They are separate from `wave_index`.
 
 #### Core Identification
 
@@ -114,9 +112,9 @@ The seven words from `additional_loot_2_count` through `use_counter` hold the tr
 | Field                | Type | Description                                                               |
 |----------------------|------|---------------------------------------------------------------------------|
 | object_type          | u8   | Object category enum                                                      |
-| open_sfx_id          | u8   | Wave.ini index played on successful activation (`extra_play_open_sfx`).  |
+| wave_index           | u32  | Wave.ini index played on activation.    |
 | interaction_range    | u8   | Maximum tile distance at which the engine allows activation.              |
-| is_quest_element     | i32  | Quest-related interaction flag; set after a successful requirement check. |
+| is_quest_element     | i32  | Gates an event link or quest refresh. The key flag role is unconfirmed.   |
 
 #### Runtime and Rendering Controls
 
@@ -128,7 +126,6 @@ The seven words from `additional_loot_2_count` through `use_counter` hold the tr
 | alternate_render_mode          | BooleanFlag | Selects the alternate renderer.                                       |
 | active_overlay_enabled         | BooleanFlag | Enables the active-object overlay render path.                        |
 | map_object_active              | BooleanFlag | Makes the object participate in the map-object grid and update loop.  |
-| open_sfx_reserved              | u8          | Reserved byte adjacent to `open_sfx_id`; preserve verbatim.         |
 
 #### Container State
 
@@ -175,11 +172,9 @@ The seven words from `additional_loot_2_count` through `use_counter` hold the tr
 | 6     | Interactive | General interactive element |
 | 7     | Magic       | Magical object              |
 
-#### Trap fields and open sound
+#### Trap fields
 
-`is_trapped` and `trap_spell_id` hold the trap arming flag and `Magic.db` spell index. The 1,039 sample placements carry zero in both fields.
-
-`open_sfx_id` holds a `Wave.ini` sound index for a door, lever, chest, key or subtype-8 object. Zero means no sound. The field is a `u8`.
+`is_trapped` and `trap_spell_id` hold the trap arming flag and `Magic.db` spell index.
 
 #### Item Type ID (required_item_type_id, loot_item_type_id)
 

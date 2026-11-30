@@ -7,7 +7,10 @@ editable_record_fields!(MiscItem, {
     { name = String / "Name:" },
     { description = TextArea / "Description:" },
     { base_price = Integer / "Base Price:" },
-    { reserved_bytes = HexString / "Reserved bytes:" },
+    { rune_mark_x = Integer / "Rune mark X:" },
+    { rune_mark_y = Integer / "Rune mark Y:" },
+    { rune_mark_map_id = Integer / "Rune mark map id:" },
+    { unassigned_word = Integer / "Unassigned word:" },
     { runtime_record_index_slot = Integer / "Runtime record index slot:" },
 });
 

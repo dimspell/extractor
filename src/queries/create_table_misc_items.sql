@@ -4,6 +4,9 @@ CREATE TABLE IF NOT EXISTS misc_items
     name         TEXT,
     description  TEXT,
     base_price   INTEGER,
-    reserved_bytes BLOB,
+    rune_mark_x  INTEGER,
+    rune_mark_y  INTEGER,
+    rune_mark_map_id INTEGER,
+    unassigned_word INTEGER,
     runtime_record_index_slot INTEGER
 );

@@ -125,15 +125,12 @@ pub struct ExtraRef {
     #[extractor(primitive(type = "i32"))]
     pub is_trapped: i32,
     /// `Magic.db` spell index used when a trap triggers.
-    ///
-    /// Zero in all shipped placements. This is distinct from the open-sound
-    /// index in [`Self::open_sfx_id`].
     #[extractor(primitive(type = "i32"))]
     pub trap_spell_id: i32,
-    /// Unassigned configuration word at record `+0x78`. Preserve verbatim.
+    /// Unknown. Preserve verbatim.
     #[extractor(primitive(type = "i32"))]
     pub interaction_config_reserved_1: i32,
-    /// Unassigned configuration word at record `+0x7C`. Preserve verbatim.
+    /// Unknown. Preserve verbatim.
     #[extractor(primitive(type = "i32"))]
     pub interaction_config_reserved_2: i32,
     /// Remaining interaction uses for levers and buttons.
@@ -162,7 +159,7 @@ pub struct ExtraRef {
     /// Padding after [`Self::interaction_range`] (normally `[0xCD; 2]`).
     #[extractor(vec_u8(size = 2))]
     pub interaction_range_padding: Vec<u8>,
-    /// Requests a quest-state refresh after a successful requirement check.
+    /// Gates an event link or quest refresh.
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
     pub is_quest_element: BooleanFlag,
     /// Enables the post-activation tile flag used by the map-object grid.
@@ -178,20 +175,9 @@ pub struct ExtraRef {
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
     pub alternate_render_mode: BooleanFlag,
     /// Wave.ini sound index played when an object is activated successfully.
-    /// `0` means no sound.
-    ///
-    /// This is a sound index, not a trap or spell id. It was previously
-    /// exported as `activation_effect_id` and parsed through an enum that
-    /// rewrote every index other than `0` and `10` to `255` on save. The trap
-    /// fields are [`Self::is_trapped`] and [`Self::trap_spell_id`].
-    #[extractor(primitive(type = "u8"))]
-    pub open_sfx_id: u8,
-    /// Reserved byte after [`Self::open_sfx_id`]. Preserve it verbatim.
-    #[extractor(primitive(type = "u8"))]
-    pub open_sfx_reserved: u8,
-    /// Padding following [`Self::open_sfx_reserved`] (normally 0).
-    #[extractor(primitive(type = "i16"))]
-    pub open_sfx_padding: i16,
+    /// `0` means no sound. The four on-disk bytes hold one little-endian word.
+    #[extractor(primitive(type = "u32"))]
+    pub wave_index: u32,
     /// Enables the active-object overlay render path.
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
     pub active_overlay_enabled: BooleanFlag,
@@ -288,9 +274,7 @@ pub fn save_extra_refs(conn: &mut Connection, file_id: i32, extra_refs: &[ExtraR
                 i32::from(extra_ref.post_activation_footprint_mode), // 49
                 extra_ref.reset_to_base_sprite_frame, // 50
                 i32::from(extra_ref.alternate_render_mode), // 51
-                extra_ref.open_sfx_id,   // 52
-                extra_ref.open_sfx_reserved, // 53
-                extra_ref.open_sfx_padding, // 54
+                i64::from(extra_ref.wave_index), // 52
                 i32::from(extra_ref.active_overlay_enabled), // 55
                 i32::from(extra_ref.map_object_active)  // 56
             ])?;
@@ -327,12 +311,34 @@ mod tests {
     /// The open-SFX byte is a Wave.ini index (0..N), not an effect enum.
     /// A byte of 251 used to be rewritten to 255 by the old enum parser.
     #[test]
+    fn test_wave_bytes_expose_one_index() {
+        let mut rec = ref_bytes("Invented Chest", 10, 20, 50);
+        rec[0xac..0xb0].copy_from_slice(&0x6164u32.to_le_bytes());
+        let mut data = 1i32.to_le_bytes().to_vec();
+        data.extend(rec);
+
+        let mut cursor = Cursor::new(&data[..]);
+        let records = ExtraRef::parse(&mut cursor, data.len() as u64).unwrap();
+        let json = serde_json::to_value(&records[0]).unwrap();
+        let object = json.as_object().unwrap();
+
+        assert_eq!(object["wave_index"], 0x6164u32);
+        assert!(!object.contains_key("open_sfx_id"));
+        assert!(!object.contains_key("open_sfx_reserved"));
+        assert!(!object.contains_key("open_sfx_padding"));
+
+        let mut output = Vec::new();
+        ExtraRef::to_writer(&records, &mut output).unwrap();
+        assert_eq!(output, data);
+    }
+
+    #[test]
     fn test_open_sfx_byte_round_trip_preserved() {
         let mut rec = ref_bytes("Chest1", 10, 20, 50);
         rec[0x70..0x74].copy_from_slice(&1i32.to_le_bytes()); // is_trapped
         rec[0x74..0x78].copy_from_slice(&27i32.to_le_bytes()); // trap_spell_id
         rec[0x80..0x84].copy_from_slice(&999i32.to_le_bytes()); // use_counter
-        rec[0xac] = 251; // open_sfx_id
+        rec[0xac..0xb0].copy_from_slice(&251u32.to_le_bytes()); // wave_index
 
         let mut data = 1i32.to_le_bytes().to_vec();
         data.extend(rec);
@@ -342,7 +348,7 @@ mod tests {
         assert_eq!(records[0].is_trapped, 1);
         assert_eq!(records[0].trap_spell_id, 27);
         assert_eq!(records[0].use_counter, 999);
-        assert_eq!(records[0].open_sfx_id, 251);
+        assert_eq!(records[0].wave_index, 251);
 
         let mut out = Vec::new();
         ExtraRef::to_writer(&records, &mut out).unwrap();

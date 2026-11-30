@@ -621,10 +621,7 @@ pub struct ExtraObjectRecord {
     pub reset_to_base_sprite_frame: u32,
     pub alternate_render_mode: u32,
     /// Wave.ini open-SFX index (record `+0xAC`). See `ExtraRef`.
-    pub open_sfx_id: u8,
-    /// Reserved byte after [`Self::open_sfx_id`]. Preserve it verbatim.
-    pub open_sfx_reserved: u8,
-    pub open_sfx_padding: i16,
+    pub wave_index: u32,
     /// Active-object overlay: 0=disabled, non-zero=enabled.
     pub active_overlay_enabled: u32,
     /// Map-grid/update participation: 0=inactive, non-zero=active.
@@ -691,10 +688,12 @@ pub struct DrawItemMiscItem {
     pub name: String, // 30
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32, // 236
-    #[binary_record(size = 16)]
-    pub reserved_bytes: Vec<u8>, // 252
-    pub misc_item_id: u32, // 256
+    pub base_price: u32,       // 236
+    pub rune_mark_x: u32,      // 240
+    pub rune_mark_y: u32,      // 244
+    pub rune_mark_map_id: u32, // 248
+    pub unassigned_word: u32,  // 252
+    pub misc_item_id: u32,     // 256
     pub map_coordinate_x: u32, // 260 coord-X
     pub map_coordinate_y: u32, // 264 coord-Y
     /// One-based encoded object ID used by the map's ground-item grid.
