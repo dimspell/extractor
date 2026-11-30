@@ -549,7 +549,9 @@ mod bmp_viewer_tests {
         use crate::editors::sprite_editor::SpriteViewerState;
         use crate::editors::sprite_editor::frame_strip_for_test;
         use crate::message::{EditorMessage, Message};
-        use dispel_core::sprite::{SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence};
+        use dispel_core::sprite::{
+            FrameHeader, SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence,
+        };
         use iced::mouse;
         use iced_test::selector::Candidate;
         use std::sync::Mutex;
@@ -574,7 +576,7 @@ mod bmp_viewer_tests {
             .insert(0, SpriteViewerState::default());
         let frames = (0..10)
             .map(|i| SpriteFrameData {
-                unknown: [0u8; 24],
+                header: FrameHeader::default(),
                 origin_x: i * 7,
                 origin_y: 0,
                 width: 1,

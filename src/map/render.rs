@@ -1959,6 +1959,7 @@ fn test_select_sprite_frame_empty_and_clamped() {
     let frames: Vec<ImageInfo> = [11, 22, 33]
         .into_iter()
         .map(|height| ImageInfo {
+            header: crate::sprite::FrameHeader::default(),
             origin_x: 0,
             origin_y: 0,
             width: 1,

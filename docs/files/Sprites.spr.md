@@ -55,12 +55,21 @@ Each frame has a 44-byte header followed by its pixel data.
 
 | Offset | Size | Description |
 |---|---:|---|
-| `0` | 24 bytes | Reserved data |
+| `0` | 4 bytes | Rectangle left edge (`i32`) |
+| `4` | 4 bytes | Rectangle top edge (`i32`) |
+| `8` | 4 bytes | Rectangle right edge (`i32`) |
+| `12` | 4 bytes | Rectangle bottom edge (`i32`) |
+| `16` | 4 bytes | Frame offset X (`i32`) |
+| `20` | 4 bytes | Frame offset Y (`i32`) |
 | `24` | 4 bytes | Origin X (`i32`) |
 | `28` | 4 bytes | Origin Y (`i32`) |
 | `32` | 4 bytes | Width in pixels (`i32`) |
 | `36` | 4 bytes | Height in pixels (`i32`) |
 | `40` | 4 bytes | Pixel count (`u32`) |
+
+The right edge is the left edge plus the frame width. The bottom edge is the
+top edge plus the frame height. The tool reads these edges and the offset
+dwords as named fields. A frame write keeps all 44 header bytes.
 
 The pixel data begins immediately after the frame header.
 

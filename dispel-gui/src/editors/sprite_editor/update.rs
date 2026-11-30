@@ -5,7 +5,7 @@ use crate::editors::sprite_editor::{
     ExportDialogState, ExportFormat, ExportStatus, SpriteViewerMessage,
 };
 use dispel_core::sprite::{
-    SpriteFrameData, SpritePixelFormat, rgba_to_rgb16_bytes, write_sprite_to_path,
+    FrameHeader, SpriteFrameData, SpritePixelFormat, rgba_to_rgb16_bytes, write_sprite_to_path,
 };
 use iced::Task;
 
@@ -168,7 +168,7 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 && let Some(seq) = sf.sequences.get_mut(seq_idx)
             {
                 let blank = SpriteFrameData {
-                    unknown: [0u8; 24],
+                    header: FrameHeader::default(),
                     origin_x: 0,
                     origin_y: 0,
                     width: 1,
@@ -395,7 +395,7 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 raw_pixels[base + 1] = encoded[1];
             }
             let new_frame = SpriteFrameData {
-                unknown: [0u8; 24],
+                header: FrameHeader::default(),
                 origin_x: 0,
                 origin_y: 0,
                 width: w as i32,
