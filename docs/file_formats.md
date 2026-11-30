@@ -28,7 +28,7 @@ The tool reads SNF files as PCM data with a 22-byte header.
 | 12 | i32 | Byte Rate |
 | 16 | i16 | Block Align |
 | 18 | i16 | Bits Per Sample |
-| 20 | i16 | Unknown value that the tool skips |
+| 20 | i16 | WAVEFORMATEX size |
 
 ### Conversion
 
