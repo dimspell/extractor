@@ -312,7 +312,7 @@ pub fn save_map_metadata(conn: &mut Connection, map_id: &str, model: &MapModel) 
 }
 
 /// Persists the overlay-id lookup table: one row per u16 entry, with the
-/// low byte decoded as the roof blit mode and the high byte as shadow-on.
+/// low byte decoded as the roof blit mode and the high byte as draw-enable.
 pub fn save_map_overlay_modes(
     conn: &mut Connection,
     map_id: &str,

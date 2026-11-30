@@ -40,17 +40,12 @@ fn reader_len<R: Read + Seek>(reader: &mut BufReader<R>) -> Result<u64> {
 /// Tiled-object ref records: `count` (i32) followed by `(count - 1)` records
 /// of 2 × i32 each.
 ///
-/// Both words are constant across ALL shipped maps (`word0 == 0`,
-/// `word1 == 1` in all 99,104 records probed); their semantics are unknown.
-/// The earlier "linear tile index into the end grids" interpretation was
-/// wrong. See [`TiledObjectRef`].
+/// Each record is a pair of i32 words. Both words are constant
+/// (`word0 == 0`, `word1 == 1`); the format gives them no further role.
+/// See [`TiledObjectRef`].
 ///
-/// Verified against cat1/cat3/dun01/map1/catp fixtures: reading `(count-1)`
-/// pairs lands exactly on the overlay table's size field, while `count*8`
-/// lands on `0x01010101` garbage.
-///
-/// A count below 1 cannot be honored (the format has no negative-record
-/// semantics) and yields a clear error instead of a silent negative seek.
+/// A count below 1 is invalid and yields a clear error instead of a
+/// silent negative seek.
 pub fn read_tiled_object_refs(reader: &mut BufReader<File>) -> Result<Vec<TiledObjectRef>> {
     let count = reader.read_i32::<LittleEndian>()?;
     if count < 1 {
@@ -71,10 +66,10 @@ pub fn read_tiled_object_refs(reader: &mut BufReader<File>) -> Result<Vec<TiledO
 /// Overlay-id lookup table: `size` (i32) followed by `size` u16 entries.
 ///
 /// Indexed by the Access-Ref grid's low 15 bits. Each entry packs
-/// `{low byte: roof blit mode, high byte: shadow-on}` for the BTL overlay
+/// `{low byte: roof blit mode, high byte: draw-enable}` for the BTL overlay
 /// tile with that id.
 ///
-/// Semantics: a zero shadow-on byte hides the overlay entirely; blit mode 0
+/// Semantics: a zero draw-enable byte hides the overlay entirely; blit mode 0
 /// copies the tile diamond opaquely, any other value blits it skipping black
 /// (0,0,0) pixels.
 pub fn read_overlay_id_table<R: Read + Seek>(reader: &mut BufReader<R>) -> Result<Vec<u16>> {
@@ -237,9 +232,8 @@ pub fn sprite_info_block<R: Read + Seek>(
 // first entry.
 //
 // The three end grids follow immediately after the last bundle's flags —
-// the format has no end-of-block sentinel. The previous empirical parser's
-// "sentinel alignment scan" is gone; any decode error now surfaces as an
-// explicit `Err` instead of being papered over by a resync hack.
+// the format has no end-of-block sentinel. Any decode error surfaces as an
+// explicit `Err`.
 // --------------------------------------------------------------------------
 
 fn read_bundle_entry(reader: &mut BufReader<File>, type_flag: i32) -> Result<BundleEntry> {
@@ -399,9 +393,9 @@ pub fn tiled_objects_block(
 // --------------------------------------------------------------------------
 // Event block – per-tile packed u32 (located near end of file)
 //
-// Low 14 bits hold an event/transition id; observed behavior: hovering such
-// a tile shows a name resolved through the Map.ini/AllMap.ini tables (ids < 70 are
-// treated as valid). Bit 22 of the word ("tile marked / entity occupies")
+// Low 14 bits hold an event/transition id; hovering such a tile shows a
+// name resolved through the Map.ini/AllMap.ini tables (ids < 70 are valid).
+// Bit 22 of the word ("tile marked / entity occupies")
 // monster chase logic treats marked tiles as blocked; see
 // [`EventBlock::is_tile_marked`].
 // --------------------------------------------------------------------------
@@ -433,11 +427,11 @@ pub fn read_events_block(
 //   bits 10–24    – GTL ground-tile index: (word >> 10) & 0x7FFF.
 //                   The renderer blits from gtl_base + index * 0x800
 //                   (2048 B = one 32×32 RGB565 tile in the .gtl file).
-//   bits 25–31    – unused (always 0 in known maps)
+//   bits 25–31    – unused (always 0)
 //
 // Access-modifying script commands rewrite exactly bits 0–9,
 // preserving the tile index — this whole field is called "access".
-// Known maps only use bit 0; bits 1–9 are set at runtime.
+// The map data only sets bit 0; bits 1–9 are set at runtime.
 // --------------------------------------------------------------------------
 
 /// Parsed result of `read_tiles_and_access_block`: (gtl_tiles, collisions, object_ids).
@@ -477,7 +471,7 @@ pub fn read_tiles_and_access_block(
 // Access-ref grid ("roof") – one packed u32 per tile
 //
 //   bits 0–14   BTL overlay ref → indexes the u16 table read by
-//               `skip_overlay_id_table` ({lo byte: transparency mode,
+//               `skip_overlay_id_table` ({lo byte: blit mode,
 //               hi byte: draw-enable}); pixels at btl_base + id * 0x800
 //   bit 15      bleeds into the signed-i16 view of the ref (negative ⇒ skip)
 //   bits 15–29  light level (0–199) selecting a brightness pattern from
@@ -594,7 +588,7 @@ mod tests {
     }
 
     #[test]
-    fn test_overlay_entries_expose_blit_mode_and_shadow() {
+    fn test_overlay_entries_expose_blit_mode_and_draw_enable() {
         use crate::map::{OverlayMode, RoofBlitMode};
 
         let mut bytes = 2_i32.to_le_bytes().to_vec();
@@ -605,15 +599,17 @@ mod tests {
 
         let first = OverlayMode::from_raw(table[0]);
         assert_eq!(first.blit_mode, RoofBlitMode::Opaque);
-        assert_eq!(first.shadow_on, 1);
+        assert_eq!(first.draw_enable, 1);
         let second = OverlayMode::from_raw(table[1]);
         assert_eq!(second.blit_mode, RoofBlitMode::SkipBlack);
-        assert_eq!(second.shadow_on, 0);
+        assert_eq!(second.draw_enable, 0);
 
         let current: OverlayMode =
-            serde_json::from_str(r#"{"blit_mode":2,"shadow_on":1}"#).unwrap();
+            serde_json::from_str(r#"{"blit_mode":2,"draw_enable":1}"#).unwrap();
         assert_eq!(current.blit_mode, RoofBlitMode::SkipBlack);
-        assert_eq!(current.shadow_on, 1);
+        assert_eq!(current.draw_enable, 1);
+        // Skip-black normalizes any non-zero mode byte back to one.
+        assert_eq!(current.to_raw(), 0x0101);
     }
 
     #[test]

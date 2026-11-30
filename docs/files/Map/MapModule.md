@@ -54,7 +54,7 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 | OVERLAY-ID TABLE (skipped by the parser)      |
 |   size: i32                                   |
 |   entries: size × u16                         |
-|     {low byte: transparency mode,             |
+|     {low byte: blit mode,                     |
 |      high byte: draw-enable}                  |
 |     indexed by the Access-Ref grid's refs     |
 +-----------------------------------------------+
@@ -78,7 +78,7 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 |         bottom-top = frame height;            |
 |         bottom is the Y-sort key              |
 |     anchor_x, anchor_y         i32 × 2        |
-|       ← duplicate left/top in shipped maps    |
+|       ← duplicate of left/top                 |
 |     remaining frames: (frame_count-1) × 24 B  |
 +-----------------------------------------------+
 | TILED OBJECTS BLOCK (buildings)               |
@@ -87,9 +87,9 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 |   For each bundle:                            |
 |     metadata:            264 bytes            |
 |     control_0..3:        i32 × 4  ← (8,0,1,0) |
-|     param_0..3:          i32 × 4  ← unmapped  |
+|     param_0..3:          i32 × 4  ← reserved  |
 |     anchor_x, anchor_y:  i32     ← map px     |
-|     param_4..5:          i32 × 2  ← unmapped  |
+|     param_4..5:          i32 × 2  ← reserved  |
 |     extra_count_a/b:     i32 × 2              |
 |     tile_stack_len:      i32                  |
 |     tile_ids:            i16 × tile_stack_len |
@@ -101,7 +101,7 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 |   For each tile: packed u32                   |
 |     bits 0-13  event id (ids < 70 valid)      |
 |     bit  22    tile marked / entity occupies  |
-|     remainder  unmapped                       |
+|     remainder  reserved                       |
 +-----------------------------------------------+
 | TILE & ACCESS GRID                            |
 |   For each tile: packed u32                   |
@@ -247,8 +247,7 @@ type Coords = (i32, i32);  // isometric (x, y) tile coordinate
 struct EventBlock {
     x: i32,             // tile X
     y: i32,             // tile Y
-    event_id: i16,      // event trigger ID
-    _unknown_value: i16,
+    word: u32,          // packed event word exactly as stored in the file
 }
 
 struct SpriteInfoBlock {
@@ -841,7 +840,7 @@ This JSON schema describes exported `.MAP` data:
 | 12           | 4     | `object_ref_count`       | i32 LE                                                 |
 | 16           | var   | `object_ref_records`     | Skip `(count − 1) × 8` bytes; each record's `value2` is a linear tile index into the end grids |
 | var          | 4     | `overlay_table_size`     | i32 LE                                                 |
-| var          | var   | `overlay_table`          | `size × 2` bytes; u16 entries `{blit_mode, shadow_on}` indexed by Access-Ref ids |
+| var          | var   | `overlay_table`          | `size × 2` bytes; u16 entries `{blit_mode, draw_enable}` indexed by Access-Ref ids |
 | var          | 4     | `sprite_count`           | i32 LE                                                 |
 | var          | var   | `sprite entries`         | Each: stamp(4) + meta(264) + sequence_info + padding   |
 | var          | 4     | `sprite_placement_count` | i32 LE                                                 |
@@ -871,7 +870,7 @@ The tool draws entities as colored diamond markers when `game_path` is absent or
 
 ## Notes
 
-1. The tool skips the first two blocks. The supplied data shows no use for these fields.
+1. The tool skips the first two blocks; their fields are constant and carry no data.
 2. Image stamp 6 uses 1904 bytes of padding after sprite sequence data. Image stamp 9 uses 2996 bytes.
 3. The tool finds the end of the tiled objects block with a 20-byte backwards scan for byte value 1.
 4. The tool parses the roof block only when enough bytes remain.

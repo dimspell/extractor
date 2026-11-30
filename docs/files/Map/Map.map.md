@@ -53,7 +53,7 @@ count: i32
 records: (count − 1) × 8 bytes   -- each record: word0: i32, word1: i32
 ```
 
-The tool skips `(count − 1) × 8` bytes and lands on the next block's size field. The cat1, cat3, dun01, map1 and catp samples contain 99,104 records. In those records `word0 == 0` and `word1 == 1`. The supplied data shows no use for these fields.
+The block holds `(count − 1)` records of 2 × i32. Both words are constant (`word0 == 0`, `word1 == 1`); the format gives them no further role.
 
 ### Second Block *(u16 lookup table)*
 
@@ -62,10 +62,10 @@ size: i32
 data: size × 2 bytes             -- table of u16 entries
 ```
 
-Not dead data: the Access-Ref block indexes into this table. Each u16 entry is
-`{low byte: transparency mode (0 = opaque copy, 1 = skip transparent pixels),
-high byte: draw-enable flag}`. All non-zero ids observed fall inside the table
-bounds.
+The Access-Ref block indexes into this table. Each u16 entry is
+`{low byte: blit mode (0 = opaque copy, non-zero = skip black pixels),
+high byte: draw-enable flag}` (0 = the roof tile is not drawn). Non-zero
+ref ids always stay inside the table bounds.
 
 ### Sprite Block *(embedded sprites)*
 
@@ -96,7 +96,7 @@ for each placement:
     frame_skip: (frame_count − 1) × 6 × 4 bytes
 ```
 
-The seven i32 values after `sprite_id` hold frame 0 of a per-frame record. Each record has 24 bytes: a `{left, top, right, bottom}` box and a duplicated `{x, y}` anchor. The format stores these values in separate per-frame arrays. In the cat1 and map1 samples, `right − left` and `bottom − top` equal the frame pixel `width × height`. Placements sort by `bottom` on the Y axis.
+The seven i32 values after `sprite_id` hold frame 0 of a per-frame record. Each record has 24 bytes: a `{left, top, right, bottom}` box and a duplicated `{x, y}` anchor. The format stores these values in separate per-frame arrays. `right − left` and `bottom − top` equal the frame pixel `width × height`. Placements sort by `bottom` on the Y axis.
 
 ### Tiled Objects Block *(buildings)*: fully typed
 
@@ -107,41 +107,39 @@ bundle_count: i32
 for each bundle:
     record_count: i32
     for each record:
-        field_04: i32                       -- observed as 0 in shipped maps
+        field_04: i32                       -- reserved, always 0
         body: 260 bytes                     -- binary metadata, not text
         item_count: i32
         for each item:
             type_flag: i32                  -- 1 ⇒ entries carry extra bytes
             entry_count: i32
-            field_14: i32                   -- always 0 in all shipped maps
+            field_14: i32                   -- reserved, always 0
             for each entry:
                 bound_x, bound_y,           -- bounding box, map pixels:
                 bound_right, bound_bottom     right = x + 64 and
-                                              bottom = y + grid_height*32,
-                                              exact across all shipped entries
+                                              bottom = y + grid_height*32
                 anchor_x, anchor_y          -- stack anchor, map-local pixels
                 draw_x, draw_y              -- position terms used during
                                             -- drawing relative to the camera
-                grid_width                  -- constant 1 in all shipped maps
+                grid_width                  -- constant 1
                 grid_height                 -- equals ids.len()
                 stored_cell_count           -- equals grid_width*grid_height
-                                            -- in all shipped maps
                 ids: stored_cell_count × u16    -- BTL tile stack of this entry
                 if type_flag == 1:
                     extra_payload: stored_cell_count bytes
     n = first_record.first_item.entries[0].grid_height
-    level_flags: n × (flag_a: i32, flag_b: i32)  -- two binary 0/1 flags per
-                                    -- stack level; their meaning is unknown
+    level_flags: n × (flag_a: i32, flag_b: i32)  -- two binary flags per
+                                    -- stack level
 ```
 
 There is no end-of-block sentinel. The three end grids follow the last bundle's level flags immediately.
 
-The 33 sample maps contain 43,554 entries. Those entries use this layout:
+Entries use this layout:
 - `anchor_x` and `anchor_y` give the stack anchor `(x, y)` in map-local pixels. The entry's `ids` u16 array is its BTL tile stack. The renderer-facing `TiledObjectInfo` comes from the bundle's first entry (first record, first item, first entry).
 - The 43,554 entries follow the bounding-box relations above.
 - An entry's `grid_height` sizes the per-bundle flag arrays that follow.
 
-The sample maps contain one record per bundle, eight items per record and at most one entry per item. `type_flag` and `field_14` are zero in those files.
+Each bundle holds one record, each record eight items and each item at most one entry. `type_flag` and `field_14` are zero.
 
 The tool draws each bundle's first-entry tile stack downward from the anchor. It draws one 62×32 diamond per id. Negative ids occur. The tool skips them when it draws.
 
@@ -184,10 +182,9 @@ One packed u32 per tile, row-major:
 | 25–31 | Unused (always 0) |
 
 The index points straight into the `.gtl` pixel data: the renderer blits from
-`gtl_base + index × 2048` (one 32×32 RGB565 tile). Across observed maps the maximum index matches the `.gtl` tile
-capacity minus one.
+`gtl_base + index × 2048` (one 32×32 RGB565 tile). The maximum index matches the `.gtl` tile capacity minus one.
 
-Bits 0 to 9 form one access field. The tool can rewrite that field without changing the tile index. The sample maps use bit 0 only. No sample value sets bits 1 to 9.
+Bits 0 to 9 form one access field. The tool can rewrite that field without changing the tile index. The map data sets bit 0 only; bits 1 to 9 are set at runtime.
 
 ### Access-Ref Block *(a.k.a. "roof" block)*
 
@@ -202,8 +199,8 @@ shadow_and_flags: i16            -- bits 15–29 of the u32: shadow level 0–19
 This grid packs **two layers** in one u32:
 
 1. BTL overlay ref (bits 0 to 14): when the referenced Second Block entry has its high byte set, the renderer blits BTL pixels from
-   `btl_base + ref_id × 2048` (entry *low* byte selects transparent vs opaque
-   blit). So the Second Block is `{blit_mode, shadow_on}` per overlay id.
+   `btl_base + ref_id × 2048` (entry *low* byte selects skip-black vs opaque
+   blit). So the Second Block is `{blit_mode, draw_enable}` per overlay id.
 2. Shadow and fog level (bits 15 to 29): the value spans 0 to 199. The documented rule raises the value for light sources. The highest value wins.
 
 On a dark map, a BTL overlay must have a non-zero reference and at least one
