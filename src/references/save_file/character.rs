@@ -260,20 +260,20 @@ impl CharacterData {
 ///
 /// Layout (all integers little-endian):
 ///   `[5 × inventory_item_serial u16]
-///    [current_action_id u32][waypoint_index u32][waypoint_count u32]
+///    [animation_mode u32][waypoint_index u32][waypoint_count u32]
 ///    [waypoint_data: waypoint_count × 8 bytes]
-///    [move_requested u8][move_destination_x u32][move_destination_y u32]
-///    [movement_blocked u8][teleport_mode u8][teleport_destination_pending u8]
-///    [teleport_execution_pending u8][model_animation_index u16]
-///    [teleport_target_x u32][teleport_target_y u32][teleport_target_value u32]
-///    [stop_after_path_end u8][movement_sub_state u8][character_class u8]
-///    [position_changed u8][global_object_id_counter u32]
-///    [interaction_state u8][interaction_state_paired u8]
-///    [warrior_offense_bonus u8][knight_defense_bonus u8][archer_dodge_rate_bonus u8]
-///    [archer_hit_rate_bonus u8][mage_magic_power_bonus u8]
-///    [action_index u32][pathfinding_scratch_a u32][pathfinding_scratch_b u32]
-///    [reserved_500 u32][action_current_step u32][action_total_steps u32]
-///    [position_x u32][position_y u32]`
+///    [move_requested u8][click_target_x u32][click_target_y u32]
+///    [store_ui_input_gate u8][spell_targeting_latch u8][warp_armed u8]
+///    [warp_execute u8][status_form_sprite_id u16]
+///    [teleport_target_x u32][teleport_target_y u32][destination_map_id u32]
+///    [scripted_move_halt_at_arrival u8][scripted_move_mode u8][title_tier u8]
+///    [self_target_latch u8][inventory_instance_id_next u32]
+///    [ceremony_lock u8][freeze_latch u8]
+///    [title_attack_bonus u8][title_defense_bonus u8][title_accuracy_bonus u8]
+///    [title_dodge_bonus u8][title_magic_bonus u8]
+///    [entity_action_state u32][pathfinding_scratch_a u32][pathfinding_scratch_b u32]
+///    [reserved_500 u32][animation_step_index u32][animation_step_limit u32]
+///    [screen_anchor_x u32][screen_anchor_y u32]`
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CharacterState {
     /// Next-slot serial for the Event item category. Each new item in the
@@ -296,7 +296,7 @@ pub struct CharacterState {
 
     /// Current scripted action (0–7), or −1 when idle. Drives scripted
     /// movement and action sequences.
-    pub current_action_id: u32,
+    pub animation_mode: u32,
 
     /// Index of the current waypoint in the path being followed.
     pub waypoint_index: u32,
@@ -313,25 +313,25 @@ pub struct CharacterState {
     pub move_requested: u8,
 
     /// Destination tile X of the requested move.
-    pub move_destination_x: u32,
+    pub click_target_x: u32,
 
     /// Destination tile Y of the requested move.
-    pub move_destination_y: u32,
+    pub click_target_y: u32,
 
     /// Set while movement is blocked (event or cutscene in progress).
-    pub movement_blocked: u8,
+    pub store_ui_input_gate: u8,
 
     /// Teleport mode selector.
-    pub teleport_mode: u8,
+    pub spell_targeting_latch: u8,
 
     /// Set when a teleport destination has been queued.
-    pub teleport_destination_pending: u8,
+    pub warp_armed: u8,
 
     /// Set when the queued teleport is about to execute.
-    pub teleport_execution_pending: u8,
+    pub warp_execute: u8,
 
     /// Index into the model animation table used to render the character.
-    pub model_animation_index: u16,
+    pub status_form_sprite_id: u16,
 
     /// Teleport target tile X.
     pub teleport_target_x: u32,
@@ -340,48 +340,48 @@ pub struct CharacterState {
     pub teleport_target_y: u32,
 
     /// Teleport target value.
-    pub teleport_target_value: u32,
+    pub destination_map_id: u32,
 
     /// Set to stop the character once the waypoint path is exhausted.
-    pub stop_after_path_end: u8,
+    pub scripted_move_halt_at_arrival: u8,
 
     /// Movement sub-state: 0=idle, 1=started, 2=walking, 3=arrived.
-    pub movement_sub_state: u8,
+    pub scripted_move_mode: u8,
 
-    /// Character class: 1=Paladin, 2=Hero. Derived from the morale
+    /// Character class: 1=Paladin, 2=Hero. Derived from the karma
     /// (good/evil path), the class, and the level.
-    pub character_class: u8,
+    pub title_tier: u8,
 
     /// Latch set when the position changed; used to sync the position to
     /// the character's map coordinates.
-    pub position_changed: u8,
+    pub self_target_latch: u8,
 
     /// Monotonic counter of spawned world objects.
-    pub global_object_id_counter: u32,
+    pub inventory_instance_id_next: u32,
 
     /// Current interaction state.
-    pub interaction_state: u8,
+    pub ceremony_lock: u8,
 
     /// Paired interaction state.
-    pub interaction_state_paired: u8,
+    pub freeze_latch: u8,
 
     /// Offense stat bonus applied to the Warrior class.
-    pub warrior_offense_bonus: u8,
+    pub title_attack_bonus: u8,
 
     /// Defense stat bonus applied to the Knight class.
-    pub knight_defense_bonus: u8,
+    pub title_defense_bonus: u8,
 
     /// Dodge-rate stat bonus applied to the Archer class.
-    pub archer_dodge_rate_bonus: u8,
+    pub title_accuracy_bonus: u8,
 
     /// Hit-rate stat bonus applied to the Archer class.
-    pub archer_hit_rate_bonus: u8,
+    pub title_dodge_bonus: u8,
 
     /// Magic-power stat bonus applied to the Mage class.
-    pub mage_magic_power_bonus: u8,
+    pub title_magic_bonus: u8,
 
     /// Index of the current action.
-    pub action_index: u32,
+    pub entity_action_state: u32,
 
     /// Transient pathfinding scratch value.
     pub pathfinding_scratch_a: u32,
@@ -414,7 +414,7 @@ impl CharacterState {
         let weapon_items_serial = reader.read_u16::<LittleEndian>()?;
         let heal_items_serial = reader.read_u16::<LittleEndian>()?;
 
-        let current_action_id = reader.read_u32::<LittleEndian>()?;
+        let animation_mode = reader.read_u32::<LittleEndian>()?;
         let waypoint_index = reader.read_u32::<LittleEndian>()?;
         let waypoint_count = reader.read_u32::<LittleEndian>()?;
 
@@ -422,36 +422,36 @@ impl CharacterState {
         reader.read_exact(&mut waypoint_data)?;
 
         let move_requested = reader.read_u8()?;
-        let move_destination_x = reader.read_u32::<LittleEndian>()?;
-        let move_destination_y = reader.read_u32::<LittleEndian>()?;
-        let movement_blocked = reader.read_u8()?;
-        let teleport_mode = reader.read_u8()?;
-        let teleport_destination_pending = reader.read_u8()?;
-        let teleport_execution_pending = reader.read_u8()?;
-        let model_animation_index = reader.read_u16::<LittleEndian>()?;
+        let click_target_x = reader.read_u32::<LittleEndian>()?;
+        let click_target_y = reader.read_u32::<LittleEndian>()?;
+        let store_ui_input_gate = reader.read_u8()?;
+        let spell_targeting_latch = reader.read_u8()?;
+        let warp_armed = reader.read_u8()?;
+        let warp_execute = reader.read_u8()?;
+        let status_form_sprite_id = reader.read_u16::<LittleEndian>()?;
         let teleport_target_x = reader.read_u32::<LittleEndian>()?;
         let teleport_target_y = reader.read_u32::<LittleEndian>()?;
-        let teleport_target_value = reader.read_u32::<LittleEndian>()?;
-        let stop_after_path_end = reader.read_u8()?;
-        let movement_sub_state = reader.read_u8()?;
-        let character_class = reader.read_u8()?;
-        let position_changed = reader.read_u8()?;
-        let global_object_id_counter = reader.read_u32::<LittleEndian>()?;
-        let interaction_state = reader.read_u8()?;
-        let interaction_state_paired = reader.read_u8()?;
-        let warrior_offense_bonus = reader.read_u8()?;
-        let knight_defense_bonus = reader.read_u8()?;
-        let archer_dodge_rate_bonus = reader.read_u8()?;
-        let archer_hit_rate_bonus = reader.read_u8()?;
-        let mage_magic_power_bonus = reader.read_u8()?;
-        let action_index = reader.read_u32::<LittleEndian>()?;
+        let destination_map_id = reader.read_u32::<LittleEndian>()?;
+        let scripted_move_halt_at_arrival = reader.read_u8()?;
+        let scripted_move_mode = reader.read_u8()?;
+        let title_tier = reader.read_u8()?;
+        let self_target_latch = reader.read_u8()?;
+        let inventory_instance_id_next = reader.read_u32::<LittleEndian>()?;
+        let ceremony_lock = reader.read_u8()?;
+        let freeze_latch = reader.read_u8()?;
+        let title_attack_bonus = reader.read_u8()?;
+        let title_defense_bonus = reader.read_u8()?;
+        let title_accuracy_bonus = reader.read_u8()?;
+        let title_dodge_bonus = reader.read_u8()?;
+        let title_magic_bonus = reader.read_u8()?;
+        let entity_action_state = reader.read_u32::<LittleEndian>()?;
         let pathfinding_scratch_a = reader.read_u32::<LittleEndian>()?;
         let pathfinding_scratch_b = reader.read_u32::<LittleEndian>()?;
         let reserved_500 = reader.read_u32::<LittleEndian>()?;
-        let action_current_step = reader.read_u32::<LittleEndian>()?;
-        let action_total_steps = reader.read_u32::<LittleEndian>()?;
-        let position_x = reader.read_u32::<LittleEndian>()?;
-        let position_y = reader.read_u32::<LittleEndian>()?;
+        let animation_step_index = reader.read_u32::<LittleEndian>()?;
+        let animation_step_limit = reader.read_u32::<LittleEndian>()?;
+        let screen_anchor_x = reader.read_u32::<LittleEndian>()?;
+        let screen_anchor_y = reader.read_u32::<LittleEndian>()?;
 
         Ok(Self {
             event_items_serial,
@@ -459,41 +459,41 @@ impl CharacterState {
             edit_items_serial,
             weapon_items_serial,
             heal_items_serial,
-            current_action_id,
+            animation_mode,
             waypoint_index,
             waypoint_count,
             waypoint_data,
             move_requested,
-            move_destination_x,
-            move_destination_y,
-            movement_blocked,
-            teleport_mode,
-            teleport_destination_pending,
-            teleport_execution_pending,
-            model_animation_index,
+            click_target_x,
+            click_target_y,
+            store_ui_input_gate,
+            spell_targeting_latch,
+            warp_armed,
+            warp_execute,
+            status_form_sprite_id,
             teleport_target_x,
             teleport_target_y,
-            teleport_target_value,
-            stop_after_path_end,
-            movement_sub_state,
-            character_class,
-            position_changed,
-            global_object_id_counter,
-            interaction_state,
-            interaction_state_paired,
-            warrior_offense_bonus,
-            knight_defense_bonus,
-            archer_dodge_rate_bonus,
-            archer_hit_rate_bonus,
-            mage_magic_power_bonus,
-            action_index,
+            destination_map_id,
+            scripted_move_halt_at_arrival,
+            scripted_move_mode,
+            title_tier,
+            self_target_latch,
+            inventory_instance_id_next,
+            ceremony_lock,
+            freeze_latch,
+            title_attack_bonus,
+            title_defense_bonus,
+            title_accuracy_bonus,
+            title_dodge_bonus,
+            title_magic_bonus,
+            entity_action_state,
             pathfinding_scratch_a,
             pathfinding_scratch_b,
             reserved_500,
-            action_current_step,
-            action_total_steps,
-            position_x,
-            position_y,
+            animation_step_index,
+            animation_step_limit,
+            screen_anchor_x,
+            screen_anchor_y,
         })
     }
 
@@ -504,42 +504,42 @@ impl CharacterState {
         writer.write_u16::<LittleEndian>(self.weapon_items_serial)?;
         writer.write_u16::<LittleEndian>(self.heal_items_serial)?;
 
-        writer.write_u32::<LittleEndian>(self.current_action_id)?;
+        writer.write_u32::<LittleEndian>(self.animation_mode)?;
         writer.write_u32::<LittleEndian>(self.waypoint_index)?;
         writer.write_u32::<LittleEndian>(self.waypoint_count)?;
         writer.write_all(&self.waypoint_data)?;
 
         writer.write_u8(self.move_requested)?;
-        writer.write_u32::<LittleEndian>(self.move_destination_x)?;
-        writer.write_u32::<LittleEndian>(self.move_destination_y)?;
-        writer.write_u8(self.movement_blocked)?;
-        writer.write_u8(self.teleport_mode)?;
-        writer.write_u8(self.teleport_destination_pending)?;
-        writer.write_u8(self.teleport_execution_pending)?;
-        writer.write_u16::<LittleEndian>(self.model_animation_index)?;
+        writer.write_u32::<LittleEndian>(self.click_target_x)?;
+        writer.write_u32::<LittleEndian>(self.click_target_y)?;
+        writer.write_u8(self.store_ui_input_gate)?;
+        writer.write_u8(self.spell_targeting_latch)?;
+        writer.write_u8(self.warp_armed)?;
+        writer.write_u8(self.warp_execute)?;
+        writer.write_u16::<LittleEndian>(self.status_form_sprite_id)?;
         writer.write_u32::<LittleEndian>(self.teleport_target_x)?;
         writer.write_u32::<LittleEndian>(self.teleport_target_y)?;
-        writer.write_u32::<LittleEndian>(self.teleport_target_value)?;
-        writer.write_u8(self.stop_after_path_end)?;
-        writer.write_u8(self.movement_sub_state)?;
-        writer.write_u8(self.character_class)?;
-        writer.write_u8(self.position_changed)?;
-        writer.write_u32::<LittleEndian>(self.global_object_id_counter)?;
-        writer.write_u8(self.interaction_state)?;
-        writer.write_u8(self.interaction_state_paired)?;
-        writer.write_u8(self.warrior_offense_bonus)?;
-        writer.write_u8(self.knight_defense_bonus)?;
-        writer.write_u8(self.archer_dodge_rate_bonus)?;
-        writer.write_u8(self.archer_hit_rate_bonus)?;
-        writer.write_u8(self.mage_magic_power_bonus)?;
-        writer.write_u32::<LittleEndian>(self.action_index)?;
+        writer.write_u32::<LittleEndian>(self.destination_map_id)?;
+        writer.write_u8(self.scripted_move_halt_at_arrival)?;
+        writer.write_u8(self.scripted_move_mode)?;
+        writer.write_u8(self.title_tier)?;
+        writer.write_u8(self.self_target_latch)?;
+        writer.write_u32::<LittleEndian>(self.inventory_instance_id_next)?;
+        writer.write_u8(self.ceremony_lock)?;
+        writer.write_u8(self.freeze_latch)?;
+        writer.write_u8(self.title_attack_bonus)?;
+        writer.write_u8(self.title_defense_bonus)?;
+        writer.write_u8(self.title_accuracy_bonus)?;
+        writer.write_u8(self.title_dodge_bonus)?;
+        writer.write_u8(self.title_magic_bonus)?;
+        writer.write_u32::<LittleEndian>(self.entity_action_state)?;
         writer.write_u32::<LittleEndian>(self.pathfinding_scratch_a)?;
         writer.write_u32::<LittleEndian>(self.pathfinding_scratch_b)?;
         writer.write_u32::<LittleEndian>(self.reserved_500)?;
-        writer.write_u32::<LittleEndian>(self.action_current_step)?;
-        writer.write_u32::<LittleEndian>(self.action_total_steps)?;
-        writer.write_u32::<LittleEndian>(self.position_x)?;
-        writer.write_u32::<LittleEndian>(self.position_y)?;
+        writer.write_u32::<LittleEndian>(self.animation_step_index)?;
+        writer.write_u32::<LittleEndian>(self.animation_step_limit)?;
+        writer.write_u32::<LittleEndian>(self.screen_anchor_x)?;
+        writer.write_u32::<LittleEndian>(self.screen_anchor_y)?;
 
         Ok(())
     }
