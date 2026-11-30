@@ -27,8 +27,9 @@ Known files store zero at offset 236. The tool reads this word as `weapon_item_i
 |    256 |    2 | i16    | `attack`           | Attack bonus                                   |
 |    258 |    2 | i16    | `defense`          | Defence bonus                                  |
 |    260 |    2 | i16    | `magical_strength` | Magic-power bonus                              |
-|    262 |    2 | i16    | `modification_budget` | Remaining workshop modification budget       |
-|    264 |    2 | i16    | `reserved_0x108`   | Reserved; zero by default              |
+|    262 |    2 | i16    | `modification_budget` | Remaining workshop modification budget. An edit item charge is subtracted from it |
+|    264 |    1 | u8     | `proc_effect`      | Proc: 0 none, 1 burn rider, 2 health leech |
+|    265 |    1 | u8     | `proc_effect_reserved` | Reserved byte; zero by default        |
 |    266 |    2 | i16    | `reserved_0x10a`   | Reserved; zero by default              |
 |    268 |    2 | i16    | `req_strength`     | Minimum strength                               |
 |    270 |    2 | i16    | `reserved_0x10e`   | Reserved; zero by default              |
@@ -39,4 +40,6 @@ Known files store zero at offset 236. The tool reads this word as `weapon_item_i
 |    280 |    2 | i16    | `reserved_0x118`   | Reserved; zero by default              |
 |    282 |    2 | i16    | `reserved_0x11a`   | Reserved; zero by default              |
 
-The tool writes the seven reserved words into save-game inventory records. All known records contain zero at those offsets. Keep their values when you edit them. Their purpose is unknown.
+The tool writes the proc and the other reserved words into save-game inventory records. The proc byte comes from the edit item effect. A burn rider applies a burn status to the target. A health leech heals the wearer by one tenth of the target's current health, rounded up.
+
+The remaining reserved words are zero in known records. Keep their values when you edit them. Their purpose is unknown.

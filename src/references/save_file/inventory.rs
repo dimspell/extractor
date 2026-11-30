@@ -401,7 +401,8 @@ pub struct InventoryWeaponItem {
     pub defense: i16,             // 260
     pub magical_strength: i16,    // 262
     pub modification_budget: i16, // 264
-    pub padding2: i16,            // 266
+    /// Proc carried by the weapon; see [`crate::references::enums::WeaponProc`].
+    pub weapon_proc: i16, // 266
     pub padding3: i16,            // 268
     pub req_strength: i16,        // 270
     pub padding4: i16,            // 272

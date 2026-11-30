@@ -1,5 +1,5 @@
 use crate::components::editable::EditableRecord;
-use dispel_core::WeaponItem;
+use dispel_core::{WeaponItem, WeaponProc};
 
 use crate::editable_record_fields;
 
@@ -20,7 +20,8 @@ editable_record_fields!(WeaponItem, {
     { defense = Integer / "Defense:" },
     { magical_strength = Integer / "Magic Strength:" },
     { modification_budget = Integer / "Modification Budget:" },
-    { reserved_0x108 = Integer / "Reserved (0x108):" },
+    { proc_effect = Enum(WeaponProc, ["None", "Burn", "HealthLeech"]) / "Proc Effect:" },
+    { proc_effect_reserved = Integer / "Proc Reserved:" },
     { reserved_0x10a = Integer / "Reserved (0x10A):" },
     { req_strength = Integer / "Required STR:" },
     { reserved_0x10e = Integer / "Reserved (0x10E):" },

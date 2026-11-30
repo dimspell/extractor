@@ -65,14 +65,18 @@ use dispel_macros::RecordPatcher;
 /// - **Economy**: `base_price` (i32, economic valuation)
 /// - **Stats**: `health_points`, `mana_points`, `strength`, `agility`, `wisdom`, `constitution`
 /// - **Combat**: `to_dodge`, `to_hit`, `offense`, `defense`, `magical_power`
-/// - **Modification**: `modification_cost` (budget cost of modifying an item)
-/// - **Behavior**: `modifies_item` (EditItemModification flag), `additional_effect` (EditItemEffect)
+/// - **Modification**: `modification_cost` (cost charged against the weapon's
+///   remaining modification budget)
+/// - **Behavior**: `modifies_item` (EditItemModification flag), `additional_effect`
+///   (EditItemEffect; value 2 heals the wearer)
 /// - **Runtime metadata**: `runtime_item_id` is assigned by the game after loading.
 ///
 /// # Special Values
 ///
 /// - `modifies_item`: Enum controlling if item mutates behavior
-/// - `additional_effect`: Extra effect: none, fire, or health leech
+/// - `modification_cost`: budget spent when this edit modifies a weapon
+/// - `additional_effect`: Extra effect: none, fire, or health leech. Value 2
+///   heals the wearer by one tenth of the target's current health, rounded up.
 /// - `runtime_item_id`: Stored as zero in known files; overwritten with the zero-based
 ///   record index at load time and used to identify this item definition.
 /// - `reserved_byte`: Always zero by default; no reader accesses it.
@@ -151,7 +155,7 @@ pub struct EditItem {
     /// Magical power bonus.
     #[extractor(primitive(type = "i16"))]
     pub magical_power: i16,
-    /// Budget cost charged when modifying an item.
+    /// Budget charged against the weapon's remaining modification budget.
     #[extractor(primitive(type = "i16"))]
     pub modification_cost: i16,
     /// Reserved byte. Always zero by default; purpose unknown.
@@ -160,7 +164,7 @@ pub struct EditItem {
     /// Flag specifying if behavior mutates.
     #[extractor(enum_from_u8(type = "EditItemModification"))]
     pub modifies_item: EditItemModification,
-    /// Extra effect (none, fire, or health leech).
+    /// Extra effect. Value 2 heals the wearer from the target's current health.
     #[extractor(enum_from_i16(type = "EditItemEffect"))]
     pub additional_effect: EditItemEffect,
 }
@@ -236,6 +240,28 @@ mod tests {
         assert_eq!(items[0].base_price, 200);
         assert_eq!(items[0].runtime_item_id, 7);
         assert_eq!(items[0].defense, 15);
+    }
+
+    #[test]
+    fn test_modification_cost_and_effect_map_to_named_fields() {
+        let mut rec = item_bytes("Shield", 200, 7, 15);
+        rec[0x106..0x108].copy_from_slice(&9_i16.to_le_bytes());
+        rec[0x10a..0x10c].copy_from_slice(&2_i16.to_le_bytes());
+        let mut data = 1_i32.to_le_bytes().to_vec();
+        data.extend(rec);
+
+        let mut cursor = Cursor::new(&data[..]);
+        let items = EditItem::parse(&mut cursor, data.len() as u64).unwrap();
+        assert_eq!(items[0].modification_cost, 9, "cost at 0x106");
+        assert_eq!(
+            items[0].additional_effect,
+            EditItemEffect::HealthLeech,
+            "effect value 2 heals the wearer"
+        );
+
+        let mut out = Vec::new();
+        EditItem::to_writer(&items, &mut out).unwrap();
+        assert_eq!(out, data, "cost and effect must keep their wire values");
     }
 
     #[test]

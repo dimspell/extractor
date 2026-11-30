@@ -590,6 +590,58 @@ impl From<EditItemEffect> for i16 {
     }
 }
 
+/// Proc carried by a weapon.
+///
+/// The value comes from an edit item effect and is read on each attack. Burn
+/// applies a burn rider to the target. Health leech heals the wearer by one
+/// tenth of the target's current health, rounded up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum WeaponProc {
+    /// No additional effect.
+    #[default]
+    None = 0,
+    /// Applies a burn rider to the target.
+    Burn = 1,
+    /// Heals the wearer from the target's current health.
+    HealthLeech = 2,
+}
+
+impl WeaponProc {
+    /// Strict conversion from the on-disk byte.
+    pub fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::None),
+            1 => Some(Self::Burn),
+            2 => Some(Self::HealthLeech),
+            _ => None,
+        }
+    }
+
+    /// On-disk byte for this proc.
+    pub fn value(self) -> u8 {
+        self as u8
+    }
+
+    /// Conversion from a display name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "None" => Some(Self::None),
+            "Burn" => Some(Self::Burn),
+            "HealthLeech" => Some(Self::HealthLeech),
+            _ => None,
+        }
+    }
+}
+
+impl From<WeaponProc> for u8 {
+    fn from(proc: WeaponProc) -> Self {
+        proc.value()
+    }
+}
+
+impl_wire_value!(WeaponProc, u8, from_u8);
+
 /// Extra object types for interactive map objects
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]

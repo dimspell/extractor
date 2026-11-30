@@ -21,10 +21,10 @@
 |    256 |    2 | `offense`                 | Offense modifier.                                               |
 |    258 |    2 | `defense`                 | Defense modifier.                                               |
 |    260 |    2 | `magical_power`           | Magical-power modifier.                                         |
-|    262 |    2 | `modification_cost`       | Budget cost charged when modifying an item.                     |
+|    262 |    2 | `modification_cost`       | Budget charged against the weapon's remaining modification budget |
 | 264 | 1 | `reserved_byte` | Always zero by default; purpose unknown. |
 |    265 |    1 | `modifies_item`           | Whether this material can modify an item.                       |
-|    266 |    2 | `additional_effect`       | Extra effect: none, fire, or health leech.                      |
+|    266 |    2 | `additional_effect`       | Extra effect. 1 = Fire attack, 2 = health leech |
 
 ## Runtime item ID
 
