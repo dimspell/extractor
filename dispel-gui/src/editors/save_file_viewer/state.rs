@@ -100,7 +100,7 @@ impl MapsTableKind {
         use MapsTableKind::*;
         let defs: &[(&str, f32)] = match self {
             Monsters => &[
-                ("monster_state", 60.0),
+                ("ai_action_state", 60.0),
                 ("record_index", 60.0),
                 ("sprite_frame_id", 60.0),
                 ("name", 160.0),

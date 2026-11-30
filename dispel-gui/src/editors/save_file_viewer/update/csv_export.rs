@@ -131,7 +131,7 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "is_completed",
         ],
         TableKey::Map(_, MapsTableKind::Monsters) => &[
-            "monster_state",
+            "ai_action_state",
             "record_index",
             "sprite_frame_id",
             "name",

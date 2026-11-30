@@ -233,7 +233,7 @@ pub(super) fn write_maps<W: Write>(maps: &[MapSectionData], writer: &mut W) -> s
 #[derive(Debug, Clone, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct MonsterRecord {
     /// Runtime state. Zero is alive, one appears to be patrolling, and eight is dead.
-    pub monster_state: u32,
+    pub ai_action_state: u32,
     /// Index of this monster in the map record list.
     pub record_index: u32,
     /// ID of the current sprite frame.

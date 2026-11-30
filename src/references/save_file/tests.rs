@@ -330,6 +330,37 @@ fn test_monster_record_decodes_runtime_subsystems_at_exact_offsets() {
 }
 
 #[test]
+fn test_monster_renamed_fields_keep_bytes() {
+    let mut record = MonsterRecord::parse(&[0u8; super::game_tmp::MONSTER_RECORD_SIZE]).unwrap();
+    record.ai_action_state = 7;
+    record.polymorph_transition_gate = 1;
+    record.path_target_x = 11;
+    record.path_target_y = 12;
+    record.polymorph_form_present = 1;
+    record.path_waypoint_x = 13;
+    record.path_waypoint_y = 14;
+    record.flee_throttle = 9;
+
+    let mut encoded = Vec::new();
+    record.write(&mut encoded).unwrap();
+    assert_eq!(encoded.len(), super::game_tmp::MONSTER_RECORD_SIZE);
+
+    let parsed = MonsterRecord::parse(&encoded).unwrap();
+    assert_eq!(parsed.ai_action_state, 7);
+    assert_eq!(parsed.polymorph_transition_gate, 1);
+    assert_eq!(parsed.path_target_y, 12);
+    assert_eq!(parsed.polymorph_form_present, 1);
+    assert_eq!(parsed.path_waypoint_x, 13);
+    assert_eq!(parsed.path_waypoint_y, 14);
+    assert_eq!(parsed.flee_throttle, 9);
+    assert_eq!(parsed.polymorph_form_record.len(), 72);
+
+    let mut again = Vec::new();
+    parsed.write(&mut again).unwrap();
+    assert_eq!(again, encoded);
+}
+
+#[test]
 fn test_ground_item_records_decode_trailing_object_id_and_padding() {
     macro_rules! assert_trailing_id {
         ($record:ty, $size:expr) => {{

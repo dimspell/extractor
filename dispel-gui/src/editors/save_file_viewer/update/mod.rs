@@ -1360,7 +1360,7 @@ pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
                                     .iter()
                                     .map(|m| {
                                         vec![
-                                            m.monster_state.to_string(),
+                                            m.ai_action_state.to_string(),
                                             m.record_index.to_string(),
                                             m.sprite_frame_id.to_string(),
                                             m.name.clone(),
