@@ -94,7 +94,7 @@ The section holds save-world header values and a list of visited map IDs:
 | Field                          | Type       | Description                                                                                      |
 |--------------------------------|------------|--------------------------------------------------------------------------------------------------|
 | `map_section_terminator`       | `u32`      | Terminator after the final map section (known saves store zero)                                  |
-| `game_version`                 | `f32`      | Save-format version (observed as 1.45)                                                           |
+| `game_version`                 | `f32`      | Game version value stored in the save header                                                      |
 | `all_map_ini_id`               | `u32`      | `AllMap.ini.id` for the loaded map's files, geometry, name, dialogue, and lighting               |
 | `ref_map_ini_id`               | `u32`      | `Ref/Map.ini.id` for the entrance configuration, including spawn coordinates and placement files |
 | `reserved_header_word`         | `u32`      | Reserved header word (observed as zero)                                                          |
@@ -318,7 +318,7 @@ The tool writes milestone records at walk animation milestones. These occur when
 | `id`        | `u32` | Descending countdown kind: `400`, or `10`/`100`/`200`/`300` while the walk freshness countdown is active |
 | `direction` | `u32` | Walk direction (animation-step direction, 0-7)                                                                          |
 | `state`     | `u32` | Character state byte (`1` while walking)                                                                                |
-| `walk_type` | `u32` | Walk-type flag: `0` in save-format version 1.45 (which duplicates `direction` here); `1` by default                     |
+| `walk_type` | `u32` | Walk-type flag: observed as `0`, duplicating `direction` here; `1` by default                                          |
 | `x`         | `u32` | X coordinate                                                                                                            |
 | `y`         | `u32` | Y coordinate                                                                                                            |
 
@@ -329,7 +329,7 @@ The tool writes milestone records at walk animation milestones. These occur when
 | `id`              | `u32` | Countdown kind: `2000` for a completed walk cycle                                       |
 | `direction`       | `u32` | Normalized walk direction (0-3; walk directions 4-7 map to 0-3)                         |
 | `diagonal`        | `u32` | Diagonal flag (`1` for diagonal walk directions)                                        |
-| `character_index` | `u32` | Character index (`0` for party members in save-format version 1.45; `0`-`2` by default) |
+| `character_index` | `u32` | Character index (`0` for party members; `0`-`2` by default)                             |
 | `x`               | `u32` | X coordinate                                                                            |
 | `y`               | `u32` | Y coordinate                                                                            |
 
