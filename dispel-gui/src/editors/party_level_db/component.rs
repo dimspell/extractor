@@ -11,11 +11,13 @@ impl EditableRecord for PartyLevelNpc {
             FieldDescriptor {
                 name: "npc_index",
                 label: "NPC Index:",
+                csv_key: "npc_index",
                 kind: FieldKind::Integer,
             },
             FieldDescriptor {
                 name: "records_count",
                 label: "Records:",
+                csv_key: "records_count",
                 kind: FieldKind::Integer,
             },
         ]

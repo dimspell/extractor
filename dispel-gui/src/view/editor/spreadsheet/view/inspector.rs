@@ -221,6 +221,26 @@ mod tests {
         Message::System(crate::message::SystemMessage::DismissError)
     }
 
+    #[test]
+    fn test_csv_header_uses_stable_field_keys() {
+        let state = SpreadsheetState::default();
+        let csv = state
+            .to_csv_bytes(&[dispel_core::WeaponItem::default()])
+            .unwrap();
+        let text = String::from_utf8(csv).unwrap();
+        let header = text.lines().next().unwrap();
+        let expected: Vec<&str> = dispel_core::WeaponItem::field_descriptors()
+            .iter()
+            .map(|descriptor| descriptor.csv_key)
+            .collect();
+
+        assert_eq!(header, expected.join(","));
+        assert!(
+            !header.contains(':'),
+            "CSV headers must not use display labels"
+        );
+    }
+
     fn field_changed_spreadsheet_msg(msg: SpreadsheetMessage) -> Message {
         match msg {
             SpreadsheetMessage::InspectorFieldChanged(idx, name, value) => {
@@ -250,6 +270,7 @@ mod tests {
         let descriptor = FieldDescriptor {
             name: "item_type",
             label: "Invented Item:",
+            csv_key: "item_type",
             kind: FieldKind::CompositeItem {
                 lookup_key: "invented_items",
             },
@@ -307,6 +328,7 @@ mod tests {
         let descriptor = FieldDescriptor {
             name: "item_type",
             label: "Invented Item:",
+            csv_key: "item_type",
             kind: FieldKind::CompositeItem {
                 lookup_key: "invented_items",
             },
@@ -472,6 +494,7 @@ mod tests {
         let descriptor = FieldDescriptor {
             name: "monster_db_id",
             label: "Monster ID:",
+            csv_key: "monster_db_id",
             kind: FieldKind::Lookup("monster_names"),
         };
         let lookups = HashMap::from([(
@@ -547,6 +570,7 @@ mod tests {
         let descriptor = FieldDescriptor {
             name: "monster_db_id",
             label: "Monster ID:",
+            csv_key: "monster_db_id",
             kind: FieldKind::Lookup("monster_names"),
         };
         let lookups = HashMap::new();

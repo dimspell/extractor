@@ -8,6 +8,8 @@ pub struct FieldDescriptor {
     pub name: &'static str,
     /// Human-readable label for the GUI.
     pub label: &'static str,
+    /// Stable column key used in CSV headers.
+    pub csv_key: &'static str,
     /// The kind of field (determines how it's edited).
     pub kind: FieldKind,
 }
@@ -566,6 +568,7 @@ macro_rules! editable_record_fields {
                     $crate::components::editable::FieldDescriptor {
                         name: stringify!($name),
                         label: $label,
+                        csv_key: stringify!($name),
                         kind: $crate::__er_kind!($kind, [ $($($kind_args)*)? ]),
                     },
                 )*]

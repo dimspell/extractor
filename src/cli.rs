@@ -69,6 +69,10 @@ pub struct PatchArgs {
     /// Skip backup creation (with --in-place)
     #[arg(long)]
     pub no_backup: bool,
+
+    /// Reject JSON keys that are absent from the file type schema
+    #[arg(long)]
+    pub strict: bool,
 }
 
 /// `validate`: validate JSON against the registered file-type schema.
@@ -85,6 +89,10 @@ pub struct ValidateArgs {
     /// Verbose output
     #[arg(long)]
     pub verbose: bool,
+
+    /// Reject JSON keys that are absent from the file type schema
+    #[arg(long)]
+    pub strict: bool,
 }
 
 /// `list`: show supported file types.
@@ -568,6 +576,41 @@ mod tests {
         cmd.execute()
     }
 
+    #[test]
+    fn test_patch_and_validate_accept_strict_flag() {
+        let patch = Cli::try_parse_from([
+            "dispel-extractor",
+            "patch",
+            "-i",
+            "invented.json",
+            "-t",
+            "invented.db",
+            "--output",
+            "invented-out.db",
+            "--strict",
+        ])
+        .unwrap();
+        match patch.command {
+            Some(Commands::Patch(args)) => assert!(args.strict),
+            _ => panic!("expected patch command"),
+        }
+
+        let validate = Cli::try_parse_from([
+            "dispel-extractor",
+            "validate",
+            "-i",
+            "invented.json",
+            "--type",
+            "weapons",
+            "--strict",
+        ])
+        .unwrap();
+        match validate.command {
+            Some(Commands::Validate(args)) => assert!(args.strict),
+            _ => panic!("expected validate command"),
+        }
+    }
+
     const MAKEFILE: &str = include_str!("../Makefile");
 
     /// Snapshot of the advertised command surface. Adding, removing or renaming
@@ -756,6 +799,7 @@ mod tests {
             input: "/definitely/not/a/real/file.json".to_owned(),
             r#type: "weapons".to_owned(),
             verbose: false,
+            strict: false,
         })
         .expect_err("validate on a missing file must fail");
         assert!(err.to_string().contains("File not found"), "{err}");

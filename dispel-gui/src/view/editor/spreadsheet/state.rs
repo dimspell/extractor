@@ -609,7 +609,7 @@ impl SpreadsheetState {
     pub fn to_csv_bytes<R: EditableRecord>(&self, catalog: &[R]) -> Result<Vec<u8>, String> {
         let mut wtr = csv::Writer::from_writer(Vec::new());
         let descriptors = R::field_descriptors();
-        let header: Vec<&'static str> = descriptors.iter().map(|d| d.label).collect();
+        let header: Vec<&'static str> = descriptors.iter().map(|d| d.csv_key).collect();
         wtr.write_record(&header).map_err(|e| e.to_string())?;
 
         for &orig_idx in &self.filtered_indices {
