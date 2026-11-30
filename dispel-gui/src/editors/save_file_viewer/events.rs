@@ -12,8 +12,98 @@ use crate::message::MessageExt;
 use gui_widgets::components::modal;
 use gui_widgets::{RowFlags, TableWidget};
 
-/// Events section: virtualized table of event script records.
+use crate::editors::save_file_viewer::helpers::{label_row, read_only_table, section_header};
+use crate::editors::save_file_viewer::state::EventsSubView;
+use crate::style;
+
+/// Render the decoded session state under Events.
+fn session_view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
+    use iced::widget::{Column, scrollable};
+
+    let Some(save) = state.save_file.as_ref() else {
+        return container(text("No session state loaded"))
+            .width(Fill)
+            .padding(16)
+            .into();
+    };
+    let events = &save.post_events;
+    let mut body = Column::<Message>::new()
+        .push(section_header("Events Session State"))
+        .push(label_row(
+            "Shake",
+            format!(
+                "active {} · frames {}",
+                events.shake_active, events.shake_frames_remaining
+            ),
+        ))
+        .push(section_header("Walk Milestones"))
+        .push(read_only_table(
+            &state.walk_milestone_cache,
+            &state.walk_milestone_indices,
+            crate::editors::save_file_viewer::state::walk_milestone_columns(),
+            state.paragraph_cache.clone(),
+        ))
+        .push(section_header("Walk Completions"))
+        .push(read_only_table(
+            &state.walk_completion_cache,
+            &state.walk_completion_indices,
+            crate::editors::save_file_viewer::state::walk_completion_columns(),
+            state.paragraph_cache.clone(),
+        ))
+        .push(section_header("Companion Status"))
+        .spacing(4)
+        .padding(12);
+
+    for (index, value) in events
+        .recruitable_companion_world_presence
+        .iter()
+        .enumerate()
+    {
+        body = body.push(label_row(
+            format!("Companion {}", index + 1),
+            value.to_string(),
+        ));
+    }
+    scrollable(body).height(Fill).into()
+}
+
+/// Events section: sub-tabs plus either the session view or the script table.
 pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
+    let sub_buttons = iced::widget::Row::new()
+        .push({
+            let mut btn = iced::widget::button(text("Scripts").size(12));
+            if state.events_sub_view == EventsSubView::Scripts {
+                btn = btn.style(style::active_tab_button);
+            } else {
+                btn = btn.style(style::tab_button);
+            }
+            btn.on_press(Message::save_file_viewer(
+                SaveFileViewerMessage::SelectEventsSubView(EventsSubView::Scripts),
+            ))
+            .padding([4, 8])
+        })
+        .push({
+            let mut btn = iced::widget::button(text("Session").size(12));
+            if state.events_sub_view == EventsSubView::Session {
+                btn = btn.style(style::active_tab_button);
+            } else {
+                btn = btn.style(style::tab_button);
+            }
+            btn.on_press(Message::save_file_viewer(
+                SaveFileViewerMessage::SelectEventsSubView(EventsSubView::Session),
+            ))
+            .padding([4, 8])
+        })
+        .spacing(4)
+        .padding(8);
+
+    if state.events_sub_view == EventsSubView::Session {
+        return iced::widget::Column::new()
+            .push(sub_buttons)
+            .push(session_view(state))
+            .into();
+    }
+
     let n = state.events_filtered_indices.len();
     if n == 0 {
         return container(text("No events"))
@@ -136,6 +226,7 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
 
     let content = iced::widget::column![filter_bar, table_element].spacing(8);
 
+    let with_tabs = iced::widget::Column::new().push(sub_buttons).push(content);
     if let Some(col) = filter.active_column_filter {
         let modal_content = filter::build_column_filter_modal(
             col,
@@ -145,12 +236,12 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
             filter_msg_fn,
         );
         modal::modal(
-            content,
+            with_tabs,
             modal_content,
             move || filter_msg_fn(ColumnFilterAction::CloseColumnFilterModal),
             0.5,
         )
     } else {
-        content.into()
+        with_tabs.into()
     }
 }

@@ -59,6 +59,29 @@ pub fn apply_resize_cursor(state: &mut SaveFileViewerState, x: f32) {
                 *w = new_width;
             }
         }
+        TableKey::Waypoints => {
+            if let Some(w) = state.waypoint_table_state.column_widths.get_mut(drag.col) {
+                *w = new_width;
+            }
+        }
+        TableKey::WalkMilestones => {
+            if let Some(w) = state
+                .walk_milestone_table_state
+                .column_widths
+                .get_mut(drag.col)
+            {
+                *w = new_width;
+            }
+        }
+        TableKey::WalkCompletions => {
+            if let Some(w) = state
+                .walk_completion_table_state
+                .column_widths
+                .get_mut(drag.col)
+            {
+                *w = new_width;
+            }
+        }
     }
 }
 

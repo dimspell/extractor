@@ -187,6 +187,21 @@ fn table_filter_access(
             );
             Some((filter, rows, indices))
         }
+        TableKey::Waypoints => Some((
+            &mut state.waypoint_table_state.filter,
+            &state.waypoint_cache,
+            &mut state.waypoint_indices,
+        )),
+        TableKey::WalkMilestones => Some((
+            &mut state.walk_milestone_table_state.filter,
+            &state.walk_milestone_cache,
+            &mut state.walk_milestone_indices,
+        )),
+        TableKey::WalkCompletions => Some((
+            &mut state.walk_completion_table_state.filter,
+            &state.walk_completion_cache,
+            &mut state.walk_completion_indices,
+        )),
     }
 }
 
@@ -289,6 +304,9 @@ fn filtered_indices_for(state: &SaveFileViewerState, key: TableKey) -> Option<&[
         TableKey::Character(kind) => state.character_filtered_indices.get(&kind).map(|v| &v[..]),
         TableKey::Events => Some(&state.events_filtered_indices),
         TableKey::Journal(section) => state.journal_filtered_indices.get(&section).map(|v| &v[..]),
+        TableKey::Waypoints => Some(&state.waypoint_indices),
+        TableKey::WalkMilestones => Some(&state.walk_milestone_indices),
+        TableKey::WalkCompletions => Some(&state.walk_completion_indices),
     }
 }
 
@@ -348,6 +366,39 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
                 ts.filter.navigate_prev_highlight();
             }
         }
+        TableKey::Waypoints => {
+            if next {
+                state.waypoint_table_state.filter.navigate_next_highlight();
+            } else {
+                state.waypoint_table_state.filter.navigate_prev_highlight();
+            }
+        }
+        TableKey::WalkMilestones => {
+            if next {
+                state
+                    .walk_milestone_table_state
+                    .filter
+                    .navigate_next_highlight();
+            } else {
+                state
+                    .walk_milestone_table_state
+                    .filter
+                    .navigate_prev_highlight();
+            }
+        }
+        TableKey::WalkCompletions => {
+            if next {
+                state
+                    .walk_completion_table_state
+                    .filter
+                    .navigate_next_highlight();
+            } else {
+                state
+                    .walk_completion_table_state
+                    .filter
+                    .navigate_prev_highlight();
+            }
+        }
     }
 
     // Resolve the focused original index, then the focused table state so we
@@ -372,6 +423,18 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
             .journal_table_states
             .get(&section)
             .and_then(|ts| ts.filter.current_highlight_orig_idx()),
+        TableKey::Waypoints => state
+            .waypoint_table_state
+            .filter
+            .current_highlight_orig_idx(),
+        TableKey::WalkMilestones => state
+            .walk_milestone_table_state
+            .filter
+            .current_highlight_orig_idx(),
+        TableKey::WalkCompletions => state
+            .walk_completion_table_state
+            .filter
+            .current_highlight_orig_idx(),
     };
 
     let Some(orig) = orig else {

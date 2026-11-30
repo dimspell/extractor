@@ -444,6 +444,9 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "ground_item_object_id",
             "ground_item_object_id_padding",
         ],
+        TableKey::Waypoints => &["#", "x", "y", "raw"],
+        TableKey::WalkMilestones => &["decal bucket", "direction", "state", "class", "x", "y"],
+        TableKey::WalkCompletions => &["value", "direction", "diagonal", "sprite", "x", "y"],
         TableKey::Map(_, MapsTableKind::Event) => &[
             "name",
             "description",
@@ -478,6 +481,9 @@ pub fn csv_default_filename(key: TableKey) -> String {
             format!("character-{label}.csv")
         }
         TableKey::Events => "events.csv".to_string(),
+        TableKey::Waypoints => "waypoints.csv".to_string(),
+        TableKey::WalkMilestones => "walk-milestones.csv".to_string(),
+        TableKey::WalkCompletions => "walk-completions.csv".to_string(),
         TableKey::Journal(section) => {
             let label = match section {
                 JournalSection::Main => "main",
@@ -548,6 +554,30 @@ pub fn resolve_csv_export_data(
                 .collect();
             Some((headers, rows))
         }
+        TableKey::Waypoints => Some((
+            csv_headers(TableKey::Waypoints),
+            state
+                .waypoint_indices
+                .iter()
+                .filter_map(|&i| state.waypoint_cache.get(i).cloned())
+                .collect(),
+        )),
+        TableKey::WalkMilestones => Some((
+            csv_headers(TableKey::WalkMilestones),
+            state
+                .walk_milestone_indices
+                .iter()
+                .filter_map(|&i| state.walk_milestone_cache.get(i).cloned())
+                .collect(),
+        )),
+        TableKey::WalkCompletions => Some((
+            csv_headers(TableKey::WalkCompletions),
+            state
+                .walk_completion_indices
+                .iter()
+                .filter_map(|&i| state.walk_completion_cache.get(i).cloned())
+                .collect(),
+        )),
         TableKey::Map(map_idx, kind) => {
             let headers = csv_headers(TableKey::Map(map_idx, kind));
             let cache = state.maps_display_caches.get(map_idx)?;
@@ -575,14 +605,19 @@ pub fn resolve_csv_export_data(
 #[cfg(test)]
 mod tests {
     use super::{
-        CharacterTableKind, InventoryCategory, JournalSection, MapsTableKind, TableKey,
-        csv_default_filename, csv_headers, stable_csv_keys,
+        CharacterTableKind, InventoryCategory, JournalSection, MapsTableKind, SaveFileViewerState,
+        TableKey, csv_default_filename, csv_headers, resolve_csv_export_data, stable_csv_keys,
     };
     use crate::editors::save_file_viewer::state::events_default_columns;
 
     #[test]
     fn csv_headers_match_default_column_keys() {
-        let mut keys = vec![TableKey::Events];
+        let mut keys = vec![
+            TableKey::Events,
+            TableKey::Waypoints,
+            TableKey::WalkMilestones,
+            TableKey::WalkCompletions,
+        ];
         keys.extend(JournalSection::all().iter().copied().map(TableKey::Journal));
         keys.extend(
             CharacterTableKind::all()
@@ -615,6 +650,13 @@ mod tests {
                 TableKey::Events => events_default_columns(),
                 TableKey::Journal(section) => section.default_columns(),
                 TableKey::Map(_, kind) => kind.default_columns(),
+                TableKey::Waypoints => crate::editors::save_file_viewer::state::waypoint_columns(),
+                TableKey::WalkMilestones => {
+                    crate::editors::save_file_viewer::state::walk_milestone_columns()
+                }
+                TableKey::WalkCompletions => {
+                    crate::editors::save_file_viewer::state::walk_completion_columns()
+                }
             };
             let expected: Vec<String> = stable_csv_keys(key)
                 .iter()
@@ -637,6 +679,34 @@ mod tests {
         assert!(misc_keys.contains(&"rune_mark_map_id"));
         assert!(misc_keys.contains(&"unassigned_word"));
         assert!(!misc_keys.contains(&"reserved_bytes"));
+    }
+
+    #[test]
+    fn csv_new_tables_use_fixed_headers_and_cached_rows() {
+        assert_eq!(csv_headers(TableKey::Waypoints), ["#", "x", "y", "raw"]);
+        assert_eq!(
+            csv_headers(TableKey::WalkMilestones),
+            ["decal bucket", "direction", "state", "class", "x", "y"]
+        );
+        assert_eq!(
+            csv_headers(TableKey::WalkCompletions),
+            ["value", "direction", "diagonal", "sprite", "x", "y"]
+        );
+
+        let state = SaveFileViewerState {
+            waypoint_cache: vec![vec![
+                "0".to_string(),
+                "4660".to_string(),
+                "22136".to_string(),
+                "34 12 78 56".to_string(),
+            ]],
+            waypoint_indices: vec![0],
+            ..Default::default()
+        };
+        let (headers, rows) = resolve_csv_export_data(&state, TableKey::Waypoints).unwrap();
+        assert_eq!(headers[1], "x");
+        assert_eq!(rows[0][1], "4660");
+        assert_eq!(rows[0][3], "34 12 78 56");
     }
 
     #[test]

@@ -15,6 +15,100 @@ use crate::style;
 use gui_widgets::components::modal;
 use gui_widgets::{RowFlags, TableWidget};
 
+use crate::editors::save_file_viewer::helpers::{label_row, read_only_table, section_header};
+
+/// Read-only runtime scalars and waypoint table from the character state block.
+pub fn runtime_view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
+    use iced::widget::{Column, scrollable};
+
+    let Some(save) = state.save_file.as_ref() else {
+        return container(text("Character runtime data is unavailable"))
+            .width(Fill)
+            .height(Fill)
+            .padding(16)
+            .into();
+    };
+    let runtime = &save.character_state;
+    let mut body = Column::<Message>::new()
+        .push(section_header("Runtime and Navigation"))
+        .push(label_row(
+            "Item serials",
+            format!(
+                "event {} · misc {} · edit {} · weapon {} · heal {}",
+                runtime.event_items_serial,
+                runtime.misc_items_serial,
+                runtime.edit_items_serial,
+                runtime.weapon_items_serial,
+                runtime.heal_items_serial
+            ),
+        ))
+        .push(label_row(
+            "Path cursor / count",
+            format!("{} / {}", runtime.waypoint_index, runtime.waypoint_count),
+        ))
+        .push(label_row(
+            "Click target",
+            format!("{} , {}", runtime.click_target_x, runtime.click_target_y),
+        ))
+        .push(label_row(
+            "Movement / store gate",
+            format!(
+                "{} / {}",
+                runtime.move_requested, runtime.store_ui_input_gate
+            ),
+        ))
+        .push(label_row(
+            "Spell target latch",
+            runtime.spell_targeting_latch.to_string(),
+        ))
+        .push(label_row(
+            "Warp armed / execute",
+            format!("{} / {}", runtime.warp_armed, runtime.warp_execute),
+        ))
+        .push(label_row(
+            "Title bonuses",
+            format!(
+                "atk {} · def {} · acc {} · dodge {} · magic {}",
+                runtime.title_attack_bonus,
+                runtime.title_defense_bonus,
+                runtime.title_accuracy_bonus,
+                runtime.title_dodge_bonus,
+                runtime.title_magic_bonus
+            ),
+        ))
+        .push(label_row(
+            "Screen anchor",
+            format!("{} , {}", runtime.screen_anchor_x, runtime.screen_anchor_y),
+        ))
+        .push(label_row(
+            "Status form id",
+            runtime.status_form_sprite_id.to_string(),
+        ))
+        .push(label_row(
+            "Instance id next",
+            runtime.inventory_instance_id_next.to_string(),
+        ))
+        .push(label_row(
+            "Waypoint nodes",
+            (runtime.waypoint_data.len() / 8).to_string(),
+        ))
+        .push(section_header("Waypoints"))
+        .spacing(4)
+        .padding(12);
+
+    if state.waypoint_cache.is_empty() {
+        body = body.push(text("(no waypoints)"));
+    } else {
+        body = body.push(read_only_table(
+            &state.waypoint_cache,
+            &state.waypoint_indices,
+            crate::editors::save_file_viewer::state::waypoint_columns(),
+            state.paragraph_cache.clone(),
+        ));
+    }
+    scrollable(body).height(Fill).into()
+}
+
 /// Character section: kind buttons + TableWidget per character table.
 pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
     let active = state.character_kind;

@@ -18,6 +18,7 @@ pub enum SaveFileSection {
     Inventory,
     PartyMembers,
     Character,
+    Runtime,
     Events,
     Journal,
     Raw,
@@ -34,6 +35,7 @@ impl SaveFileSection {
             SaveFileSection::Inventory => "Inventory",
             SaveFileSection::PartyMembers => "Party Members",
             SaveFileSection::Character => "Character",
+            SaveFileSection::Runtime => "Runtime",
             SaveFileSection::Events => "Events",
             SaveFileSection::Journal => "Journal",
             SaveFileSection::Raw => "Raw",
@@ -51,6 +53,7 @@ impl SaveFileSection {
             Inventory,
             PartyMembers,
             Character,
+            Runtime,
             Events,
             Journal,
             Raw,
@@ -62,6 +65,13 @@ impl SaveFileSection {
 pub struct RawHexViewer {
     pub label: String,
     pub state: HexEditorState,
+}
+
+/// Sub-view shown inside the Events section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventsSubView {
+    Scripts,
+    Session,
 }
 
 /// Identifies one of the entity tables rendered for a map.
@@ -550,11 +560,52 @@ pub struct MapsDisplayCaches {
     pub draw_items_event_indices: Vec<usize>,
 }
 
+/// Columns for the read-only waypoint table.
+pub fn waypoint_columns() -> Vec<TableColumn> {
+    ["#", "x", "y", "raw"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 60.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
+/// Columns for the decoded walk milestone table.
+pub fn walk_milestone_columns() -> Vec<TableColumn> {
+    ["decal bucket", "direction", "state", "class", "x", "y"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 80.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
+/// Columns for the decoded walk completion table.
+pub fn walk_completion_columns() -> Vec<TableColumn> {
+    ["value", "direction", "diagonal", "sprite", "x", "y"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 80.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
 /// State for a single save file viewer tab.
 pub struct SaveFileViewerState {
     pub save_file: Option<dispel_core::references::save_file::SaveFile>,
     pub raw_hex_viewers: Vec<RawHexViewer>,
     pub active_section: SaveFileSection,
+    /// Which sub-view the Events section shows.
+    pub events_sub_view: EventsSubView,
     /// Map ID → display name lookup from AllMap.ini (empty if unavailable).
     pub map_name_lookup: HashMap<u32, String>,
     pub loading: bool,
@@ -598,6 +649,16 @@ pub struct SaveFileViewerState {
     pub character_table_states: HashMap<CharacterTableKind, TableInteractionState>,
     // Events table interaction state (single table).
     pub events_table_state: TableInteractionState,
+    // Read-only runtime and post-event tables.
+    pub waypoint_cache: Vec<Vec<String>>,
+    pub waypoint_indices: Vec<usize>,
+    pub waypoint_table_state: TableInteractionState,
+    pub walk_milestone_cache: Vec<Vec<String>>,
+    pub walk_milestone_indices: Vec<usize>,
+    pub walk_milestone_table_state: TableInteractionState,
+    pub walk_completion_cache: Vec<Vec<String>>,
+    pub walk_completion_indices: Vec<usize>,
+    pub walk_completion_table_state: TableInteractionState,
     // Journal table interaction state, keyed by section.
     pub journal_table_states: HashMap<JournalSection, TableInteractionState>,
     // Maps display caches (built on load, one per map at positional index)
@@ -624,6 +685,7 @@ impl Default for SaveFileViewerState {
             save_file: None,
             raw_hex_viewers: Vec::new(),
             active_section: SaveFileSection::Overview,
+            events_sub_view: EventsSubView::Scripts,
             map_name_lookup: HashMap::new(),
             loading: false,
             error: None,
@@ -646,6 +708,15 @@ impl Default for SaveFileViewerState {
             character_filtered_indices: HashMap::new(),
             character_table_states: HashMap::new(),
             events_table_state: TableInteractionState::default(),
+            waypoint_cache: Vec::new(),
+            waypoint_indices: Vec::new(),
+            waypoint_table_state: TableInteractionState::default(),
+            walk_milestone_cache: Vec::new(),
+            walk_milestone_indices: Vec::new(),
+            walk_milestone_table_state: TableInteractionState::default(),
+            walk_completion_cache: Vec::new(),
+            walk_completion_indices: Vec::new(),
+            walk_completion_table_state: TableInteractionState::default(),
             journal_table_states: HashMap::new(),
             maps_display_caches: Vec::new(),
             maps_table_states: Vec::new(),

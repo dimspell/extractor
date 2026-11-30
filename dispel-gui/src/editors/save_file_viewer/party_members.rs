@@ -36,14 +36,67 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
                 "Party Members Count",
                 sf.party_members_count.to_string(),
             ))
-            .push(Column::new().spacing(4).push(match party_members.first() {
-                Some(member) => party_member_block(member),
-                None => text("No party member in slot 1").into(),
-            }))
-            .push(Column::new().spacing(4).push(match party_members.get(1) {
-                Some(member) => party_member_block(member),
-                None => text("No party member in slot 2").into(),
-            }))
+            .push(section_header("Combat Snapshots"))
+            .push(party_members.iter().enumerate().fold(
+                Column::new().spacing(4),
+                |column, (index, member)| {
+                    column.push(label_row(
+                        format!("Slot {}", index + 1),
+                        member.name.clone(),
+                    ))
+                },
+            ))
+            .push(party_members.iter().enumerate().fold(
+                Column::new().spacing(4),
+                |column, (index, member)| {
+                    column
+                        .push(text(format!("Member {} — {}", index + 1, member.name)))
+                        .push(party_member_block(member))
+                        .push(match &member.combat_snapshot {
+                            Some(snapshot) => Column::new()
+                                .push(label_row(
+                                    "Form HP",
+                                    format!(
+                                        "{} / {}",
+                                        snapshot.current_health_points,
+                                        snapshot.maximum_health_points
+                                    ),
+                                ))
+                                .push(label_row(
+                                    "Form stats",
+                                    format!(
+                                        "agi {} · atk {} · str {} · con {} · wis {}",
+                                        snapshot.agility,
+                                        snapshot.attack,
+                                        snapshot.strength,
+                                        snapshot.constitution,
+                                        snapshot.wisdom
+                                    ),
+                                ))
+                                .push(label_row(
+                                    "Form behaviour",
+                                    format!(
+                                        "class {} · scan {}",
+                                        snapshot.class_behaviour, snapshot.ai_target_search_range
+                                    ),
+                                ))
+                                .push(label_row(
+                                    "Form spells",
+                                    format!(
+                                        "{}, {}, {}",
+                                        snapshot.magic_spell_id_1,
+                                        snapshot.magic_spell_id_2,
+                                        snapshot.magic_spell_id_3
+                                    ),
+                                ))
+                                .push(label_row(
+                                    "Form terminator",
+                                    snapshot.terminator.to_string(),
+                                )),
+                            None => Column::new().push(label_row("Polymorph form", "absent")),
+                        })
+                },
+            ))
             .spacing(8)
             .padding(16),
     )

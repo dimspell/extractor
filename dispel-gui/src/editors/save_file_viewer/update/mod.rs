@@ -90,6 +90,24 @@ fn column_width_by_key(state: &SaveFileViewerState, key: TableKey, col: usize) -
             .get(&section)
             .and_then(|ts| ts.column_widths.get(col).copied())
             .unwrap_or(80.0),
+        TableKey::Waypoints => state
+            .waypoint_table_state
+            .column_widths
+            .get(col)
+            .copied()
+            .unwrap_or(60.0),
+        TableKey::WalkMilestones => state
+            .walk_milestone_table_state
+            .column_widths
+            .get(col)
+            .copied()
+            .unwrap_or(80.0),
+        TableKey::WalkCompletions => state
+            .walk_completion_table_state
+            .column_widths
+            .get(col)
+            .copied()
+            .unwrap_or(80.0),
     }
 }
 
@@ -135,6 +153,21 @@ fn auto_size_column_by_key(state: &mut SaveFileViewerState, key: TableKey, col: 
             }
             None => default_column_width_by_key(key, col),
         },
+        TableKey::Waypoints => {
+            auto_size_column(&state.waypoint_cache, &state.waypoint_indices, col, &header)
+        }
+        TableKey::WalkMilestones => auto_size_column(
+            &state.walk_milestone_cache,
+            &state.walk_milestone_indices,
+            col,
+            &header,
+        ),
+        TableKey::WalkCompletions => auto_size_column(
+            &state.walk_completion_cache,
+            &state.walk_completion_indices,
+            col,
+            &header,
+        ),
     };
 
     apply_column_width(state, key, col, width);
@@ -148,6 +181,13 @@ fn default_column_width_by_key(key: TableKey, col: usize) -> f32 {
         TableKey::Inventory(cat) => cat.default_columns(),
         TableKey::Character(kind) => kind.default_columns(),
         TableKey::Journal(section) => section.default_columns(),
+        TableKey::Waypoints => crate::editors::save_file_viewer::state::waypoint_columns(),
+        TableKey::WalkMilestones => {
+            crate::editors::save_file_viewer::state::walk_milestone_columns()
+        }
+        TableKey::WalkCompletions => {
+            crate::editors::save_file_viewer::state::walk_completion_columns()
+        }
     };
     columns
         .into_iter()
@@ -188,6 +228,25 @@ fn column_label_by_key(key: TableKey, col: usize) -> String {
             .nth(col)
             .map(|c| c.label)
             .unwrap_or_default(),
+        TableKey::Waypoints => crate::editors::save_file_viewer::state::waypoint_columns()
+            .into_iter()
+            .nth(col)
+            .map(|c| c.label)
+            .unwrap_or_default(),
+        TableKey::WalkMilestones => {
+            crate::editors::save_file_viewer::state::walk_milestone_columns()
+                .into_iter()
+                .nth(col)
+                .map(|c| c.label)
+                .unwrap_or_default()
+        }
+        TableKey::WalkCompletions => {
+            crate::editors::save_file_viewer::state::walk_completion_columns()
+                .into_iter()
+                .nth(col)
+                .map(|c| c.label)
+                .unwrap_or_default()
+        }
     }
 }
 
@@ -230,7 +289,77 @@ fn apply_column_width(state: &mut SaveFileViewerState, key: TableKey, col: usize
                 *w = width;
             }
         }
+        TableKey::Waypoints => {
+            if let Some(w) = state.waypoint_table_state.column_widths.get_mut(col) {
+                *w = width;
+            }
+        }
+        TableKey::WalkMilestones => {
+            if let Some(w) = state.walk_milestone_table_state.column_widths.get_mut(col) {
+                *w = width;
+            }
+        }
+        TableKey::WalkCompletions => {
+            if let Some(w) = state.walk_completion_table_state.column_widths.get_mut(col) {
+                *w = width;
+            }
+        }
     }
+}
+
+/// Build display rows for the read-only waypoint table.
+fn waypoint_rows(data: &[u8]) -> Vec<Vec<String>> {
+    data.as_chunks::<8>()
+        .0
+        .iter()
+        .enumerate()
+        .map(|(index, chunk)| {
+            vec![
+                index.to_string(),
+                u32::from_le_bytes(chunk[0..4].try_into().unwrap()).to_string(),
+                u32::from_le_bytes(chunk[4..8].try_into().unwrap()).to_string(),
+                crate::editors::save_file_viewer::update::table::hex_bytes(chunk),
+            ]
+        })
+        .collect()
+}
+
+/// Build display rows for decoded walk milestones.
+fn walk_milestone_rows(
+    records: &[dispel_core::references::save_file::WalkMilestoneRecord],
+) -> Vec<Vec<String>> {
+    records
+        .iter()
+        .map(|record| {
+            vec![
+                record.id.to_string(),
+                record.direction.to_string(),
+                record.entity_state_byte.to_string(),
+                record.decal_class.to_string(),
+                record.x.to_string(),
+                record.y.to_string(),
+            ]
+        })
+        .collect()
+}
+
+/// Build display rows for decoded walk completions.
+fn walk_completion_rows(
+    records: &[dispel_core::references::save_file::WalkCompletionRecord],
+) -> Vec<Vec<String>> {
+    records
+        .iter()
+        .map(|record| {
+            vec![
+                record.id.to_string(),
+                record.direction.to_string(),
+                record.diagonal.to_string(),
+                record.effect_sprite_index.to_string(),
+                record.x.to_string(),
+                record.y.to_string(),
+            ]
+        })
+        .collect()
 }
 
 pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
@@ -250,6 +379,10 @@ pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
     };
 
     match msg {
+        SaveFileViewerMessage::SelectEventsSubView(sub_view) => {
+            state.events_sub_view = sub_view;
+            Task::none()
+        }
         SaveFileViewerMessage::SelectSection(section) => {
             if state.active_section == SaveFileSection::SavedViewport
                 && section != SaveFileSection::SavedViewport
@@ -1039,6 +1172,44 @@ pub fn handle(msg: SaveFileViewerMessage, app: &mut App) -> Task<Message> {
                     }
                     state.events_display_cache = display_cache;
                     state.events_filtered_indices = (0..n).collect();
+
+                    // Read-only runtime and post-event tables.
+                    state.waypoint_cache =
+                        waypoint_rows(&loaded.save_file.character_state.waypoint_data);
+                    state.waypoint_indices = (0..state.waypoint_cache.len()).collect();
+                    state.waypoint_table_state = TableInteractionState {
+                        column_widths: crate::editors::save_file_viewer::state::waypoint_columns()
+                            .iter()
+                            .map(|c| c.width_px)
+                            .collect(),
+                        ..Default::default()
+                    };
+
+                    state.walk_milestone_cache =
+                        walk_milestone_rows(&loaded.save_file.post_events.walk_milestones);
+                    state.walk_milestone_indices = (0..state.walk_milestone_cache.len()).collect();
+                    state.walk_milestone_table_state = TableInteractionState {
+                        column_widths:
+                            crate::editors::save_file_viewer::state::walk_milestone_columns()
+                                .iter()
+                                .map(|c| c.width_px)
+                                .collect(),
+                        ..Default::default()
+                    };
+
+                    state.walk_completion_cache =
+                        walk_completion_rows(&loaded.save_file.post_events.walk_completions);
+                    state.walk_completion_indices =
+                        (0..state.walk_completion_cache.len()).collect();
+                    state.walk_completion_table_state = TableInteractionState {
+                        column_widths:
+                            crate::editors::save_file_viewer::state::walk_completion_columns()
+                                .iter()
+                                .map(|c| c.width_px)
+                                .collect(),
+                        ..Default::default()
+                    };
+
                     state.raw_hex_viewers = loaded
                         .hex_editors
                         .into_iter()
@@ -1846,6 +2017,37 @@ mod tests {
         app.state.workspace.active_tab = Some(tab_id);
         app.state.editors.save_file_viewers.insert(tab_id, state);
         app
+    }
+
+    #[test]
+    fn test_runtime_and_session_row_builders_keep_sentinels() {
+        let mut waypoint = vec![0u8; 16];
+        waypoint[0..4].copy_from_slice(&0x1234u32.to_le_bytes());
+        waypoint[4..8].copy_from_slice(&0x5678u32.to_le_bytes());
+        let rows = waypoint_rows(&waypoint);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][1], "4660");
+        assert_eq!(rows[0][2], "22136");
+        assert!(rows[0][3].starts_with("34 12 00 00 78 56"));
+
+        let milestone = dispel_core::references::save_file::WalkMilestoneRecord {
+            id: 777,
+            x: 11,
+            y: 12,
+            ..Default::default()
+        };
+        let rows = walk_milestone_rows(&[milestone]);
+        assert_eq!(rows[0][0], "777");
+        assert_eq!(rows[0][4], "11");
+
+        let completion = dispel_core::references::save_file::WalkCompletionRecord {
+            id: 888,
+            y: 13,
+            ..Default::default()
+        };
+        let rows = walk_completion_rows(&[completion]);
+        assert_eq!(rows[0][0], "888");
+        assert_eq!(rows[0][5], "13");
     }
 
     fn table(width: f32) -> TableInteractionState {
