@@ -1034,7 +1034,7 @@ mod renamed_field_labels {
         }
     }
 
-    use dispel_core::{EditItem, EditItemEffect, Extractor, MagicSpell, MonsterIni};
+    use dispel_core::MagicSpell;
 }
 
 // ============================================================================
