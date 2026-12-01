@@ -863,10 +863,8 @@ mod tests {
 
     #[test]
     fn test_resolve_map_id_missing_file() {
-        let tmp = std::env::temp_dir().join("dispel_test_no_allmap");
-        let _ = std::fs::create_dir_all(&tmp);
-        // No AllMap.ini in this dir → should return None
-        assert_eq!(resolve_map_id("map1", &tmp), None);
+        let tmp = tempfile::tempdir().expect("temp dir");
+        assert_eq!(resolve_map_id("map1", tmp.path()), None);
     }
 
     #[test]
@@ -969,7 +967,7 @@ mod tests {
 
     /// App with a map editor tab whose map data is loaded (8×8 tiles).
     fn app_with_loaded_map(object_ids: HashMap<(i32, i32), i32>) -> App {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         let model = MapModel {
             border_count: 2,
             tiled_map_width: 8,

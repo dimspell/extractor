@@ -18,7 +18,8 @@ use std::{fs::File, path::Path};
 //   - leading i32 sequence count, followed by counted, variable-length groups
 //   - each sequence has a 268-byte header and zero or more frame groups
 //   - each group: 12-byte header → frame metadata blocks → pixel data
-//   - 16-bit RGB555 or RGB565, 0x0000=transparent, little-endian
+//   - 16-bit RGB565 for shipped assets, 0x0000=transparent, little-endian
+//   - RGB555 classification is a legacy compatibility option only
 //   - Frames have origin_x/origin_y for alignment in a bounding rect
 //
 // Reading flow:
@@ -44,6 +45,56 @@ use std::{fs::File, path::Path};
 // Types
 // ===========================================================================
 
+/// Named fields from the 24 bytes that precede a frame's width words.
+///
+/// The structure stores a screen-space rectangle as left, top, right and bottom
+/// edges, then two frame offset dwords. The right edge is the left edge plus
+/// the frame width; the bottom edge is the top edge plus the frame height.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FrameHeader {
+    /// Left edge of the frame rectangle.
+    pub left: i32,
+    /// Top edge of the frame rectangle.
+    pub top: i32,
+    /// Right edge of the frame rectangle.
+    pub right: i32,
+    /// Bottom edge of the frame rectangle.
+    pub bottom: i32,
+    /// X offset applied to the frame.
+    pub offset_x: i32,
+    /// Y offset applied to the frame.
+    pub offset_y: i32,
+}
+
+impl FrameHeader {
+    fn read<R: Read>(reader: &mut BufReader<R>) -> Result<Self> {
+        Ok(Self {
+            left: reader.read_i32::<LittleEndian>()?,
+            top: reader.read_i32::<LittleEndian>()?,
+            right: reader.read_i32::<LittleEndian>()?,
+            bottom: reader.read_i32::<LittleEndian>()?,
+            offset_x: reader.read_i32::<LittleEndian>()?,
+            offset_y: reader.read_i32::<LittleEndian>()?,
+        })
+    }
+
+    fn to_bytes(self) -> [u8; 24] {
+        let words = [
+            self.left,
+            self.top,
+            self.right,
+            self.bottom,
+            self.offset_x,
+            self.offset_y,
+        ];
+        let mut bytes = [0_u8; 24];
+        for (index, word) in words.iter().enumerate() {
+            bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        bytes
+    }
+}
+
 /// Metadata for a single frame within a sprite sequence.
 ///
 /// The `origin_x` and `origin_y` fields define the anchor point relative to
@@ -51,6 +102,8 @@ use std::{fs::File, path::Path};
 /// sizes and origins, so a bounding rectangle must be computed to align them.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct ImageInfo {
+    /// Named rectangle and offset dwords from the frame header.
+    pub header: FrameHeader,
     /// X offset from the frame's top-left to its anchor point.
     pub origin_x: i32,
     /// Y offset from the frame's top-left to its anchor point.
@@ -63,8 +116,8 @@ pub struct ImageInfo {
     pub size_bytes: i64,
     /// Number of bytes occupied by one pixel in the source stream.
     ///
-    /// Normal groups use two-byte RGB555 or RGB565 pixels. The original loader
-    /// also recognizes one-byte groups; they are parsed and skipped correctly,
+    /// Normal groups use two-byte RGB565 pixels; RGB555 classification is a
+    /// legacy compatibility option. One-byte groups are parsed and skipped correctly,
     /// but cannot be rendered without their palette.
     pub bytes_per_pixel: u8,
     /// Channel packing for a two-byte pixel.
@@ -161,7 +214,7 @@ fn get_image_info_with_pixel_stride<R: Read + Seek>(
     reader: &mut BufReader<R>,
     bytes_per_pixel: u8,
 ) -> Result<ImageInfo> {
-    reader.seek(SeekFrom::Current(6 * 4))?;
+    let header = FrameHeader::read(reader)?;
 
     let origin_x = reader.read_i32::<LittleEndian>()?;
     let origin_y = reader.read_i32::<LittleEndian>()?;
@@ -178,6 +231,7 @@ fn get_image_info_with_pixel_stride<R: Read + Seek>(
     let image_start_position = reader.stream_position()?;
 
     Ok(ImageInfo {
+        header,
         origin_x,
         origin_y,
         width,
@@ -310,9 +364,9 @@ fn read_sprite_sequence_infos<R: Read + Seek>(
     Ok(sequences)
 }
 
-/// The archive has no explicit RGB555/RGB565 tag. The original blitter selects
-/// its masks from the display configuration; assets themselves reveal RGB555
-/// by never using bit 15. `Menu/MBack.spr` is the verified shipped example.
+/// The archive has no explicit RGB555/RGB565 tag. Shipped assets use RGB565.
+/// The bit-15 check below is a legacy compatibility option kept for files that
+/// need the older classification; it does not change the shipped-asset format.
 fn assign_16bit_pixel_format<R: Read + Seek>(
     reader: &mut BufReader<R>,
     sequences: &mut [SequenceInfo],
@@ -772,8 +826,8 @@ pub struct SpriteSequence {
 /// Decoded frame data ready for editing and re-saving.
 #[derive(Debug, Clone)]
 pub struct SpriteFrameData {
-    /// 24 raw bytes (6 × i32) of unknown per-frame data, preserved verbatim.
-    pub unknown: [u8; 24],
+    /// Frame rectangle and offset dwords from the 44-byte header, kept verbatim.
+    pub header: FrameHeader,
     /// X offset from anchor point.
     pub origin_x: i32,
     /// Y offset from anchor point.
@@ -870,12 +924,6 @@ pub fn parse_sprite_bytes(bytes: &[u8]) -> Result<SpriteFile> {
                     "editor support for one-byte sprite groups requires a palette",
                 ));
             }
-            let metadata_start = usize::try_from(frame.image_start_position)
-                .ok()
-                .and_then(|offset| offset.checked_sub(44))
-                .ok_or_else(|| {
-                    std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid frame offset")
-                })?;
             let pixel_start = usize::try_from(frame.image_start_position).map_err(|_| {
                 std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid frame offset")
             })?;
@@ -893,10 +941,8 @@ pub fn parse_sprite_bytes(bytes: &[u8]) -> Result<SpriteFile> {
                 ));
             }
 
-            let mut unknown = [0_u8; 24];
-            unknown.copy_from_slice(&bytes[metadata_start..metadata_start + 24]);
             frames.push(SpriteFrameData {
-                unknown,
+                header: frame.header,
                 origin_x: frame.origin_x,
                 origin_y: frame.origin_y,
                 width: frame.width,
@@ -936,7 +982,7 @@ pub fn write_sprite_to_path(path: &Path, sprite: &SpriteFile) -> Result<()> {
         buf.extend_from_slice(&0_i32.to_le_bytes());
 
         for frame in &seq.frames {
-            buf.extend_from_slice(&frame.unknown);
+            buf.extend_from_slice(&frame.header.to_bytes());
             buf.extend_from_slice(&frame.origin_x.to_le_bytes());
             buf.extend_from_slice(&frame.origin_y.to_le_bytes());
             buf.extend_from_slice(&frame.width.to_le_bytes());
@@ -966,7 +1012,8 @@ pub fn rgba_to_rgb565_bytes(r: u8, g: u8, b: u8, a: u8) -> [u8; 2] {
 
 /// Encode a single RGBA pixel as two RGB555 bytes (little-endian).
 ///
-/// Pixels with alpha < 128 are encoded as `0x0000` (transparent).
+/// Shipped assets use RGB565; this helper supports the legacy classification
+/// path only. Pixels with alpha < 128 are encoded as `0x0000`.
 pub fn rgba_to_rgb555_bytes(r: u8, g: u8, b: u8, a: u8) -> [u8; 2] {
     if a < 128 {
         return [0, 0];
@@ -994,6 +1041,15 @@ pub fn rgba_to_rgb16_bytes(r: u8, g: u8, b: u8, a: u8, pixel_format: SpritePixel
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn test_docs_state_shipped_sprites_use_rgb565() {
+        let docs = include_str!("../docs/files/Sprites.spr.md");
+        assert!(
+            docs.contains("Shipped assets use RGB565"),
+            "the format doc must describe RGB565 as the shipped format"
+        );
+    }
 
     #[test]
     fn test_get_sequence_info_rejects_negative_frame_count() {
@@ -1074,6 +1130,16 @@ mod tests {
         }
     }
 
+    /// Invented rectangle and offset words for synthetic frame headers.
+    const TEST_HEADER: FrameHeader = FrameHeader {
+        left: 11,
+        top: 22,
+        right: 33,
+        bottom: 44,
+        offset_x: 55,
+        offset_y: -66,
+    };
+
     /// Build one outer sequence record containing the given frame groups,
     /// using the byte layout read by `read_sprite_sequence_infos`.
     fn build_archive(groups: &[Vec<TestFrame>]) -> Vec<u8> {
@@ -1088,7 +1154,7 @@ mod tests {
                 buf.extend_from_slice(&word.to_le_bytes());
             }
             for frame in group {
-                buf.extend_from_slice(&[0xA5_u8; 24]); // per-frame unknown bytes
+                buf.extend_from_slice(&TEST_HEADER.to_bytes());
                 for value in [frame.origin_x, frame.origin_y, frame.width, frame.height] {
                     buf.extend_from_slice(&value.to_le_bytes());
                 }
@@ -1109,8 +1175,8 @@ mod tests {
 
     #[test]
     fn test_editor_model_write_reparse_fidelity() {
-        // Rgb565 (bit 15 set) and Rgb555 (bit 15 clear) archives must both
-        // survive a write → reparse through the authoritative decoder.
+        // Shipped RGB565 archives and legacy-classified Rgb555 archives must
+        // both survive a write → reparse through the decoder.
         for (label, pixel, format) in [
             ("rgb565", 0xF800_u16, SpritePixelFormat::Rgb565),
             ("rgb555", 0x03E0_u16, SpritePixelFormat::Rgb555),
@@ -1148,7 +1214,7 @@ mod tests {
                 assert_eq!(a.frames.len(), b.frames.len(), "{label} seq {si} frames");
                 for (fi, (af, bf)) in a.frames.iter().zip(b.frames.iter()).enumerate() {
                     let where_ = format!("{label} seq {si} frame {fi}");
-                    assert_eq!(af.unknown, bf.unknown, "{where_} unknown");
+                    assert_eq!(af.header, bf.header, "{where_} header");
                     assert_eq!(af.origin_x, bf.origin_x, "{where_} origin_x");
                     assert_eq!(af.origin_y, bf.origin_y, "{where_} origin_y");
                     assert_eq!(af.width, bf.width, "{where_} width");
@@ -1158,6 +1224,68 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_frame_header_named_fields_and_pixel_decode() {
+        let bytes = build_archive(&[vec![TestFrame {
+            origin_x: 3,
+            origin_y: 4,
+            width: 2,
+            height: 1,
+            pixels: vec![0xF800, 0x0000],
+        }]]);
+
+        let mut reader = BufReader::new(Cursor::new(&bytes));
+        let infos = read_sprite_sequence_infos(&mut reader).expect("parse streaming header");
+        let streamed = &infos[0].frame_infos[0];
+        assert_eq!(streamed.header, TEST_HEADER, "streamed frame header");
+        assert_eq!(streamed.origin_x, 3, "streamed origin x");
+        assert_eq!(streamed.origin_y, 4, "streamed origin y");
+        assert_eq!(streamed.width, 2, "streamed width");
+        assert_eq!(streamed.height, 1, "streamed height");
+        assert_eq!(streamed.size_bytes, 4, "streamed pixel bytes");
+        let streamed_rgba = render_frame_to_rgba_with_options(
+            &mut reader,
+            streamed,
+            2,
+            1,
+            0,
+            0,
+            SpriteRenderOptions::default(),
+        )
+        .expect("render streamed frame")
+        .as_raw()
+        .to_vec();
+
+        let sprite = parse_sprite_bytes(&bytes).expect("parse editor header");
+        let frame = &sprite.sequences[0].frames[0];
+        assert_eq!(frame.header, TEST_HEADER, "editor frame header");
+        let rgba = frame.decode_to_rgba();
+        assert_eq!(rgba, streamed_rgba, "both models decode the same pixels");
+        let color = rgb16_produce_color(0xF800, SpritePixelFormat::Rgb565);
+        assert_eq!(
+            &rgba[..4],
+            &[color.r, color.g, color.b, 255],
+            "first pixel color"
+        );
+
+        let path = temp_sprite_path("frame-header-round-trip");
+        write_sprite_to_path(&path, &sprite).expect("write normalized archive");
+        let written = std::fs::read(&path).expect("read normalized archive");
+        std::fs::remove_file(&path).expect("remove temp sprite");
+        let reloaded = parse_sprite_bytes(&written).expect("reparse normalized archive");
+        let again = &reloaded.sequences[0].frames[0];
+        assert_eq!(
+            again.header, TEST_HEADER,
+            "header survives write and reparse"
+        );
+        assert_eq!(again.raw_pixels, frame.raw_pixels, "pixels survive write");
+        assert_eq!(
+            again.decode_to_rgba(),
+            rgba,
+            "decoded output survives write"
+        );
     }
 
     // ── Boundary: both models decode the same bytes identically ──────
@@ -1348,7 +1476,7 @@ mod tests {
             })
             .collect();
         let mut frame = SpriteFrameData {
-            unknown: [0; 24],
+            header: FrameHeader::default(),
             origin_x: 0,
             origin_y: 0,
             width: 4,

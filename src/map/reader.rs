@@ -16,7 +16,7 @@
 use byteorder::{LittleEndian, ReadBytesExt};
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufReader, Read, Result, Seek, SeekFrom};
+use std::io::{BufReader, Error, ErrorKind, Read, Result, Seek, SeekFrom};
 
 use crate::sprite;
 use crate::sprite::SequenceInfo;
@@ -26,6 +26,13 @@ use super::types::{
     TiledBundle, TiledObjectInfo, TiledObjectRef,
 };
 
+fn reader_len<R: Read + Seek>(reader: &mut BufReader<R>) -> Result<u64> {
+    let pos = reader.stream_position()?;
+    let end = reader.seek(SeekFrom::End(0))?;
+    reader.seek(SeekFrom::Start(pos))?;
+    Ok(end)
+}
+
 // --------------------------------------------------------------------------
 // Skipped blocks (parsed by the format but not persisted in MapData)
 // --------------------------------------------------------------------------
@@ -33,17 +40,12 @@ use super::types::{
 /// Tiled-object ref records: `count` (i32) followed by `(count - 1)` records
 /// of 2 × i32 each.
 ///
-/// Both words are constant across ALL shipped maps (`word0 == 0`,
-/// `word1 == 1` in all 99,104 records probed); their semantics are unknown.
-/// The earlier "linear tile index into the end grids" interpretation was
-/// wrong. See [`TiledObjectRef`].
+/// Each record is a pair of i32 words. Both words are constant
+/// (`word0 == 0`, `word1 == 1`); the format gives them no further role.
+/// See [`TiledObjectRef`].
 ///
-/// Verified against cat1/cat3/dun01/map1/catp fixtures: reading `(count-1)`
-/// pairs lands exactly on the overlay table's size field, while `count*8`
-/// lands on `0x01010101` garbage.
-///
-/// A count below 1 cannot be honored (the format has no negative-record
-/// semantics) and yields a clear error instead of a silent negative seek.
+/// A count below 1 is invalid and yields a clear error instead of a
+/// silent negative seek.
 pub fn read_tiled_object_refs(reader: &mut BufReader<File>) -> Result<Vec<TiledObjectRef>> {
     let count = reader.read_i32::<LittleEndian>()?;
     if count < 1 {
@@ -64,13 +66,13 @@ pub fn read_tiled_object_refs(reader: &mut BufReader<File>) -> Result<Vec<TiledO
 /// Overlay-id lookup table: `size` (i32) followed by `size` u16 entries.
 ///
 /// Indexed by the Access-Ref grid's low 15 bits. Each entry packs
-/// `{low byte: transparency mode, high byte: draw-enable}` for the BTL
-/// overlay tile with that id.
+/// `{low byte: roof blit mode, high byte: draw-enable}` for the BTL overlay
+/// tile with that id.
 ///
-/// Semantics: a high byte of 0 hides the overlay entirely; a low byte of 0
-/// blits the tile diamond opaquely, any other value blits it skipping black
+/// Semantics: a zero draw-enable byte hides the overlay entirely; blit mode 0
+/// copies the tile diamond opaquely, any other value blits it skipping black
 /// (0,0,0) pixels.
-pub fn read_overlay_id_table(reader: &mut BufReader<File>) -> Result<Vec<u16>> {
+pub fn read_overlay_id_table<R: Read + Seek>(reader: &mut BufReader<R>) -> Result<Vec<u16>> {
     let size = reader.read_i32::<LittleEndian>()?;
     let size = usize::try_from(size).map_err(|_| {
         std::io::Error::new(
@@ -82,7 +84,7 @@ pub fn read_overlay_id_table(reader: &mut BufReader<File>) -> Result<Vec<u16>> {
     // Every entry is two bytes. Refuse a count that cannot fit in the bytes
     // left in the file before reserving, so a corrupt size cannot trigger a
     // huge allocation.
-    let file_len = reader.get_ref().metadata()?.len();
+    let file_len = reader_len(reader)?;
     let pos = reader.stream_position()?;
     let remaining = file_len.saturating_sub(pos);
     let max_entries = usize::try_from(remaining / 2).unwrap_or(usize::MAX);
@@ -106,7 +108,9 @@ pub fn read_overlay_id_table(reader: &mut BufReader<File>) -> Result<Vec<u16>> {
 
 /// Returns `(sequences, image_stamps)` — one stamp per sequence, same order
 /// (stamps are always 6 or 9; anything else is a parse error).
-pub fn sprite_block(reader: &mut BufReader<File>) -> Result<(Vec<SequenceInfo>, Vec<i32>)> {
+pub fn sprite_block<R: Read + Seek>(
+    reader: &mut BufReader<R>,
+) -> Result<(Vec<SequenceInfo>, Vec<i32>)> {
     let sprite_count = reader.read_i32::<LittleEndian>()?;
     let sprite_count = usize::try_from(sprite_count).map_err(|_| {
         std::io::Error::new(
@@ -117,7 +121,7 @@ pub fn sprite_block(reader: &mut BufReader<File>) -> Result<(Vec<SequenceInfo>, 
 
     // Each sprite reads at least one four-byte image stamp. Cap the capacity
     // by the bytes actually left in the file before reserving.
-    let file_len = reader.get_ref().metadata()?.len();
+    let file_len = reader_len(reader)?;
     let pos = reader.stream_position()?;
     let remaining = file_len.saturating_sub(pos);
     let max_sprites = usize::try_from(remaining / 4).unwrap_or(usize::MAX);
@@ -161,8 +165,8 @@ pub fn sprite_block(reader: &mut BufReader<File>) -> Result<(Vec<SequenceInfo>, 
 // Sprite info block – pixel placements for each embedded sprite
 // --------------------------------------------------------------------------
 
-pub fn sprite_info_block(
-    reader: &mut BufReader<File>,
+pub fn sprite_info_block<R: Read + Seek>(
+    reader: &mut BufReader<R>,
     sprites: &[SequenceInfo],
 ) -> Result<Vec<SpriteInfoBlock>> {
     let count = reader.read_i32::<LittleEndian>()?;
@@ -182,9 +186,29 @@ pub fn sprite_info_block(
         // In known maps left==sprite_x and top==sprite_y; they are stored
         // in separate per-frame arrays so they may diverge in mods.
 
-        let sprite_id: usize = sprite_id.try_into().unwrap_or(0);
-        let skip = (sprites[sprite_id].frame_count - 1) * 6 * 4;
-        reader.seek(SeekFrom::Current(skip.into()))?;
+        let sprite_id = usize::try_from(sprite_id).map_err(|_| {
+            Error::new(
+                ErrorKind::InvalidData,
+                format!("negative sprite id {sprite_id} in sprite info block"),
+            )
+        })?;
+        let frame_count = sprites
+            .get(sprite_id)
+            .map(|s| s.frame_count)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorKind::InvalidData,
+                    format!("sprite id {sprite_id} is outside the sequence table"),
+                )
+            })?;
+        if frame_count <= 0 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                format!("sprite {sprite_id} has no frames"),
+            ));
+        }
+        let skip = i64::from(frame_count - 1) * 6 * 4;
+        reader.seek(SeekFrom::Current(skip))?;
 
         info.push(SpriteInfoBlock {
             sprite_id,
@@ -208,9 +232,8 @@ pub fn sprite_info_block(
 // first entry.
 //
 // The three end grids follow immediately after the last bundle's flags —
-// the format has no end-of-block sentinel. The previous empirical parser's
-// "sentinel alignment scan" is gone; any decode error now surfaces as an
-// explicit `Err` instead of being papered over by a resync hack.
+// the format has no end-of-block sentinel. Any decode error surfaces as an
+// explicit `Err`.
 // --------------------------------------------------------------------------
 
 fn read_bundle_entry(reader: &mut BufReader<File>, type_flag: i32) -> Result<BundleEntry> {
@@ -370,9 +393,9 @@ pub fn tiled_objects_block(
 // --------------------------------------------------------------------------
 // Event block – per-tile packed u32 (located near end of file)
 //
-// Low 14 bits hold an event/transition id; observed behavior: hovering such
-// a tile shows a name resolved through the Map.ini/AllMap.ini tables (ids < 70 are
-// treated as valid). Bit 22 of the word ("tile marked / entity occupies")
+// Low 14 bits hold an event/transition id; hovering such a tile shows a
+// name resolved through the Map.ini/AllMap.ini tables (ids < 70 are valid).
+// Bit 22 of the word ("tile marked / entity occupies")
 // monster chase logic treats marked tiles as blocked; see
 // [`EventBlock::is_tile_marked`].
 // --------------------------------------------------------------------------
@@ -404,11 +427,11 @@ pub fn read_events_block(
 //   bits 10–24    – GTL ground-tile index: (word >> 10) & 0x7FFF.
 //                   The renderer blits from gtl_base + index * 0x800
 //                   (2048 B = one 32×32 RGB565 tile in the .gtl file).
-//   bits 25–31    – unused (always 0 in known maps)
+//   bits 25–31    – unused (always 0)
 //
 // Access-modifying script commands rewrite exactly bits 0–9,
 // preserving the tile index — this whole field is called "access".
-// Known maps only use bit 0; bits 1–9 are set at runtime.
+// The map data only sets bit 0; bits 1–9 are set at runtime.
 // --------------------------------------------------------------------------
 
 /// Parsed result of `read_tiles_and_access_block`: (gtl_tiles, collisions, object_ids).
@@ -448,7 +471,7 @@ pub fn read_tiles_and_access_block(
 // Access-ref grid ("roof") – one packed u32 per tile
 //
 //   bits 0–14   BTL overlay ref → indexes the u16 table read by
-//               `skip_overlay_id_table` ({lo byte: transparency mode,
+//               `skip_overlay_id_table` ({lo byte: blit mode,
 //               hi byte: draw-enable}); pixels at btl_base + id * 0x800
 //   bit 15      bleeds into the signed-i16 view of the ref (negative ⇒ skip)
 //   bits 15–29  light level (0–199) selecting a brightness pattern from
@@ -487,16 +510,15 @@ pub fn read_roof_tiles(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
-    fn reader_from_bytes(name: &str, bytes: &[u8]) -> BufReader<File> {
-        let path = std::env::temp_dir().join(format!("dispel-{name}-{}.bin", std::process::id()));
-        std::fs::write(&path, bytes).expect("write crafted map block");
-        BufReader::new(File::open(&path).expect("open crafted map block"))
+    fn reader_from_bytes(bytes: &[u8]) -> BufReader<Cursor<Vec<u8>>> {
+        BufReader::new(Cursor::new(bytes.to_vec()))
     }
 
     #[test]
     fn test_overlay_table_rejects_negative_size() {
-        let mut reader = reader_from_bytes("overlay-negative", &(-5_i32).to_le_bytes());
+        let mut reader = reader_from_bytes(&(-5_i32).to_le_bytes());
         let err = super::read_overlay_id_table(&mut reader).expect_err("negative size must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
@@ -504,23 +526,90 @@ mod tests {
     #[test]
     fn test_overlay_table_rejects_size_larger_than_file() {
         // Size claims a million u16 entries but the file only holds the size.
-        let mut reader = reader_from_bytes("overlay-oversized", &1_000_000_i32.to_le_bytes());
+        let mut reader = reader_from_bytes(&1_000_000_i32.to_le_bytes());
         let err = super::read_overlay_id_table(&mut reader).expect_err("oversized size must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]
     fn test_sprite_block_rejects_negative_count() {
-        let mut reader = reader_from_bytes("sprite-count-negative", &(-1_i32).to_le_bytes());
+        let mut reader = reader_from_bytes(&(-1_i32).to_le_bytes());
         let err = super::sprite_block(&mut reader).expect_err("negative count must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]
     fn test_sprite_block_rejects_count_larger_than_file() {
-        let mut reader = reader_from_bytes("sprite-count-oversized", &1_000_000_i32.to_le_bytes());
+        let mut reader = reader_from_bytes(&1_000_000_i32.to_le_bytes());
         let err = super::sprite_block(&mut reader).expect_err("oversized count must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    fn one_sprite_info_bytes(sprite_id: i32) -> Vec<u8> {
+        let mut bytes = 1_i32.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&sprite_id.to_le_bytes());
+        for _ in 0..6 {
+            bytes.extend_from_slice(&0_i32.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn one_sequence(frame_count: i32) -> Vec<SequenceInfo> {
+        vec![SequenceInfo {
+            sequence_start_position: 0,
+            sequence_end_position: 0,
+            frame_count,
+            frame_infos: Vec::new(),
+        }]
+    }
+
+    #[test]
+    fn test_sprite_info_block_rejects_out_of_range_id() {
+        let mut reader = reader_from_bytes(&one_sprite_info_bytes(5));
+        let err = super::sprite_info_block(&mut reader, &one_sequence(1))
+            .expect_err("a sprite id past the sequence table must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn test_sprite_info_block_rejects_negative_id() {
+        let mut reader = reader_from_bytes(&one_sprite_info_bytes(-1));
+        let err = super::sprite_info_block(&mut reader, &one_sequence(1))
+            .expect_err("a negative sprite id must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn test_sprite_info_block_rejects_zero_frame_count() {
+        let mut reader = reader_from_bytes(&one_sprite_info_bytes(0));
+        let err = super::sprite_info_block(&mut reader, &one_sequence(0))
+            .expect_err("a sequence with no frames must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn test_overlay_entries_expose_blit_mode_and_draw_enable() {
+        use crate::map::{OverlayMode, RoofBlitMode};
+
+        let mut bytes = 2_i32.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&0x0100_u16.to_le_bytes());
+        bytes.extend_from_slice(&0x0002_u16.to_le_bytes());
+        let mut reader = reader_from_bytes(&bytes);
+        let table = super::read_overlay_id_table(&mut reader).unwrap();
+
+        let first = OverlayMode::from_raw(table[0]);
+        assert_eq!(first.blit_mode, RoofBlitMode::Opaque);
+        assert_eq!(first.draw_enable, 1);
+        let second = OverlayMode::from_raw(table[1]);
+        assert_eq!(second.blit_mode, RoofBlitMode::SkipBlack);
+        assert_eq!(second.draw_enable, 0);
+
+        let current: OverlayMode =
+            serde_json::from_str(r#"{"blit_mode":2,"draw_enable":1}"#).unwrap();
+        assert_eq!(current.blit_mode, RoofBlitMode::SkipBlack);
+        assert_eq!(current.draw_enable, 1);
+        // Skip-black normalizes any non-zero mode byte back to one.
+        assert_eq!(current.to_raw(), 0x0101);
     }
 
     #[test]
@@ -528,7 +617,7 @@ mod tests {
         let mut bytes = 2_i32.to_le_bytes().to_vec();
         bytes.extend_from_slice(&7_u16.to_le_bytes());
         bytes.extend_from_slice(&9_u16.to_le_bytes());
-        let mut reader = reader_from_bytes("overlay-valid", &bytes);
+        let mut reader = reader_from_bytes(&bytes);
         assert_eq!(
             super::read_overlay_id_table(&mut reader).unwrap(),
             vec![7, 9]

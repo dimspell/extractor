@@ -337,7 +337,7 @@ mod tests {
     /// Create an App with a map editor tab that has one DrawItem.
     fn app_with_draw_item() -> (App, usize) {
         let tab_id = 42;
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         let state = app.state.editors.map_editors.entry(tab_id).or_default();
 
         state.data.all_map_id = Some(0);
@@ -487,7 +487,7 @@ mod tests {
         use std::collections::HashMap;
 
         let tab_id = 99;
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         let state = app.state.editors.map_editors.entry(tab_id).or_default();
 
         let model = MapModel {

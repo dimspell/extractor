@@ -18,6 +18,7 @@ pub enum SaveFileSection {
     Inventory,
     PartyMembers,
     Character,
+    Runtime,
     Events,
     Journal,
     Raw,
@@ -34,6 +35,7 @@ impl SaveFileSection {
             SaveFileSection::Inventory => "Inventory",
             SaveFileSection::PartyMembers => "Party Members",
             SaveFileSection::Character => "Character",
+            SaveFileSection::Runtime => "Runtime",
             SaveFileSection::Events => "Events",
             SaveFileSection::Journal => "Journal",
             SaveFileSection::Raw => "Raw",
@@ -51,6 +53,7 @@ impl SaveFileSection {
             Inventory,
             PartyMembers,
             Character,
+            Runtime,
             Events,
             Journal,
             Raw,
@@ -62,6 +65,13 @@ impl SaveFileSection {
 pub struct RawHexViewer {
     pub label: String,
     pub state: HexEditorState,
+}
+
+/// Sub-view shown inside the Events section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventsSubView {
+    Scripts,
+    Session,
 }
 
 /// Identifies one of the entity tables rendered for a map.
@@ -100,7 +110,7 @@ impl MapsTableKind {
         use MapsTableKind::*;
         let defs: &[(&str, f32)] = match self {
             Monsters => &[
-                ("monster_state", 60.0),
+                ("ai_action_state", 60.0),
                 ("record_index", 60.0),
                 ("sprite_frame_id", 60.0),
                 ("name", 160.0),
@@ -109,7 +119,7 @@ impl MapsTableKind {
                 ("hp_maximum", 60.0),
                 ("mp_current", 60.0),
                 ("mp_maximum", 60.0),
-                ("walk_speed", 60.0),
+                ("attack_cooldown_ticks", 60.0),
                 ("hit_rate", 60.0),
                 ("dodge_rate", 60.0),
                 ("offense_rate", 60.0),
@@ -150,7 +160,7 @@ impl MapsTableKind {
                 ("render_direction_flag", 60.0),
                 ("cell_offset_x", 60.0),
                 ("cell_offset_y", 60.0),
-                ("spawn_group_id", 60.0),
+                ("own_entity_id", 60.0),
                 ("constructor_marker", 60.0),
                 ("movement_animation_frame", 60.0),
                 ("dead_or_removed_flag", 60.0),
@@ -162,7 +172,7 @@ impl MapsTableKind {
                 ("status_effect_animation_ticks_remaining", 60.0),
                 ("ground_effect_animation_active", 60.0),
                 ("ground_effect_animation_frame", 60.0),
-                ("ground_effect_handle", 60.0),
+                ("selected_spell_id", 60.0),
                 ("path_buffer_length", 60.0),
                 ("path_buffer_index", 60.0),
                 ("loot_item1", 60.0),
@@ -188,7 +198,7 @@ impl MapsTableKind {
                 ("blood_effect_direction", 60.0),
                 ("timed_overlay_active", 60.0),
                 ("timed_overlay_ticks_remaining", 60.0),
-                ("ai_tick_counter", 60.0),
+                ("flee_throttle", 60.0),
                 ("sight_backup", 60.0),
                 ("patrol_countdown_backup", 60.0),
                 ("hidden_or_delisted_flag", 60.0),
@@ -317,11 +327,9 @@ impl MapsTableKind {
                 ("is_quest_element", 60.0),
                 ("post_activation_tile_flag", 60.0),
                 ("post_activation_footprint_mode", 60.0),
-                ("preserve_final_sprite_frame", 60.0),
+                ("reset_to_base_sprite_frame", 60.0),
                 ("alternate_render_mode", 60.0),
-                ("open_sfx_id", 60.0),
-                ("open_sfx_reserved", 60.0),
-                ("open_sfx_padding", 60.0),
+                ("wave_index", 60.0),
                 ("active_overlay_enabled", 60.0),
                 ("map_object_active", 60.0),
                 ("interaction_pending", 60.0),
@@ -342,8 +350,8 @@ impl MapsTableKind {
                 ("attack", 60.0),
                 ("defense", 60.0),
                 ("magical_strength", 60.0),
-                ("durability", 60.0),
-                ("padding2", 60.0),
+                ("modification_budget", 60.0),
+                ("weapon_proc", 60.0),
                 ("padding3", 60.0),
                 ("req_strength", 60.0),
                 ("padding4", 60.0),
@@ -368,7 +376,7 @@ impl MapsTableKind {
                 ("restore_full_health", 60.0),
                 ("restore_full_mana", 60.0),
                 ("poison_heal", 60.0),
-                ("petrif_heal", 60.0),
+                ("cures_paralysis", 60.0),
                 ("polimorph_heal", 60.0),
                 ("reserved_trailer", 80.0),
                 ("map_coordinate_x", 60.0),
@@ -405,7 +413,10 @@ impl MapsTableKind {
                 ("name", 160.0),
                 ("description", 160.0),
                 ("base_price", 60.0),
-                ("reserved_bytes", 320.0),
+                ("rune_mark_x", 60.0),
+                ("rune_mark_y", 60.0),
+                ("rune_mark_map_id", 60.0),
+                ("unassigned_word", 60.0),
                 ("misc_item_id", 60.0),
                 ("map_coordinate_x", 60.0),
                 ("map_coordinate_y", 60.0),
@@ -549,11 +560,52 @@ pub struct MapsDisplayCaches {
     pub draw_items_event_indices: Vec<usize>,
 }
 
+/// Columns for the read-only waypoint table.
+pub fn waypoint_columns() -> Vec<TableColumn> {
+    ["#", "x", "y", "raw"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 60.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
+/// Columns for the decoded walk milestone table.
+pub fn walk_milestone_columns() -> Vec<TableColumn> {
+    ["decal bucket", "direction", "state", "class", "x", "y"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 80.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
+/// Columns for the decoded walk completion table.
+pub fn walk_completion_columns() -> Vec<TableColumn> {
+    ["value", "direction", "diagonal", "sprite", "x", "y"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 80.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
 /// State for a single save file viewer tab.
 pub struct SaveFileViewerState {
     pub save_file: Option<dispel_core::references::save_file::SaveFile>,
     pub raw_hex_viewers: Vec<RawHexViewer>,
     pub active_section: SaveFileSection,
+    /// Which sub-view the Events section shows.
+    pub events_sub_view: EventsSubView,
     /// Map ID → display name lookup from AllMap.ini (empty if unavailable).
     pub map_name_lookup: HashMap<u32, String>,
     pub loading: bool,
@@ -597,6 +649,16 @@ pub struct SaveFileViewerState {
     pub character_table_states: HashMap<CharacterTableKind, TableInteractionState>,
     // Events table interaction state (single table).
     pub events_table_state: TableInteractionState,
+    // Read-only runtime and post-event tables.
+    pub waypoint_cache: Vec<Vec<String>>,
+    pub waypoint_indices: Vec<usize>,
+    pub waypoint_table_state: TableInteractionState,
+    pub walk_milestone_cache: Vec<Vec<String>>,
+    pub walk_milestone_indices: Vec<usize>,
+    pub walk_milestone_table_state: TableInteractionState,
+    pub walk_completion_cache: Vec<Vec<String>>,
+    pub walk_completion_indices: Vec<usize>,
+    pub walk_completion_table_state: TableInteractionState,
     // Journal table interaction state, keyed by section.
     pub journal_table_states: HashMap<JournalSection, TableInteractionState>,
     // Maps display caches (built on load, one per map at positional index)
@@ -623,6 +685,7 @@ impl Default for SaveFileViewerState {
             save_file: None,
             raw_hex_viewers: Vec::new(),
             active_section: SaveFileSection::Overview,
+            events_sub_view: EventsSubView::Scripts,
             map_name_lookup: HashMap::new(),
             loading: false,
             error: None,
@@ -645,6 +708,15 @@ impl Default for SaveFileViewerState {
             character_filtered_indices: HashMap::new(),
             character_table_states: HashMap::new(),
             events_table_state: TableInteractionState::default(),
+            waypoint_cache: Vec::new(),
+            waypoint_indices: Vec::new(),
+            waypoint_table_state: TableInteractionState::default(),
+            walk_milestone_cache: Vec::new(),
+            walk_milestone_indices: Vec::new(),
+            walk_milestone_table_state: TableInteractionState::default(),
+            walk_completion_cache: Vec::new(),
+            walk_completion_indices: Vec::new(),
+            walk_completion_table_state: TableInteractionState::default(),
             journal_table_states: HashMap::new(),
             maps_display_caches: Vec::new(),
             maps_table_states: Vec::new(),
@@ -689,8 +761,8 @@ impl InventoryCategory {
                 ("attack", 60.0),
                 ("defense", 60.0),
                 ("magical_strength", 60.0),
-                ("durability", 60.0),
-                ("padding2", 60.0),
+                ("modification_budget", 60.0),
+                ("weapon_proc", 60.0),
                 ("padding3", 60.0),
                 ("req_strength", 60.0),
                 ("padding4", 60.0),
@@ -713,7 +785,7 @@ impl InventoryCategory {
                 ("restore_full_health", 60.0),
                 ("restore_full_mana", 60.0),
                 ("poison_heal", 60.0),
-                ("petrif_heal", 60.0),
+                ("cures_paralysis", 60.0),
                 ("polimorph_heal", 60.0),
                 ("reserved_definition_byte", 100.0),
                 ("item_category", 70.0),
@@ -1114,4 +1186,29 @@ pub fn get_hex_editors(save_file: &SaveFile) -> Vec<RawHexEditorData> {
     // }
 
     hex_editors
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dispel_core::references::save_file::MonsterRecord;
+
+    #[test]
+    fn test_monster_columns_name_runtime_state_accurately() {
+        let columns = MapsTableKind::Monsters.default_columns();
+        let headers: Vec<&str> = columns.iter().map(|column| column.label.as_str()).collect();
+        for header in ["own_entity_id", "selected_spell_id", "flee_throttle"] {
+            assert!(headers.contains(&header), "missing column {header}");
+        }
+
+        let mut value = serde_json::to_value(MonsterRecord::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.insert("own_entity_id".to_string(), serde_json::json!(7));
+        object.insert("selected_spell_id".to_string(), serde_json::json!(11));
+        object.insert("flee_throttle".to_string(), serde_json::json!(13));
+        let restored: MonsterRecord = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.own_entity_id, 7);
+        assert_eq!(restored.selected_spell_id, 11);
+        assert_eq!(restored.flee_throttle, 13);
+    }
 }

@@ -1,8 +1,5 @@
 # ExtraInGame/Ext*.ref Documentation
 
-> DISPEL® is a registered trademark. This project is not affiliated with,
-> endorsed by, or sponsored by the trademark owner.
-
 ## File Information
 
 ### Overview
@@ -58,8 +55,8 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 - loot_delivery_mode: i32 (0 = deterministic, 1 = roll-gated)
 - is_trapped: i32 (trap arming flag)
 - trap_spell_id: i32 (Magic.db index used when a trap triggers)
-- interaction_config_reserved_1: i32 (record +0x78; preserve verbatim)
-- interaction_config_reserved_2: i32 (record +0x7C; preserve verbatim)
+- interaction_config_reserved_1: i32 (unknown; preserve verbatim)
+- interaction_config_reserved_2: i32 (unknown; preserve verbatim)
 - use_counter: i32 (record +0x80; remaining uses, default 999)
 - interaction_event_id: i32 (links to Event.ini)
 - interaction_message_id: i32 (links to Message.scr)
@@ -68,14 +65,12 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 - footprint_orientation: u8 (normal/reversed footprint traversal)
 - interaction_range: u8 (maximum activation distance)
 - interaction_range_padding: 2 bytes (padding, normally [205, 205])
-- is_quest_element: i32 (requests a quest-state refresh after a successful requirement check)
+- is_quest_element: i32 (gates an event link or quest refresh)
 - post_activation_tile_flag: i32 (enables a post-activation map-grid tile flag)
 - post_activation_footprint_mode: i32 (selects the post-activation map-grid footprint update mode)
-- preserve_final_sprite_frame: i32 (prevents the terminal sprite frame from being reset after interaction)
+- reset_to_base_sprite_frame: i32 (non-zero resets to the base frame after interaction)
 - alternate_render_mode: i32 (selects the alternative object renderer)
-- open_sfx_id: u8 (record +0xAC; Wave.ini index played by `extra_play_open_sfx` on activation; 0 = none)
-- open_sfx_reserved: u8 (reserved; preserve verbatim)
-- open_sfx_padding: i16 (padding, normally 0)
+- wave_index: u32 (links to Wave.ini; 0 = none)
 - active_overlay_enabled: i32 (enables the active-object overlay render path)
 - map_object_active: i32 (marks the object active in the map-object grid and update loop)
 
@@ -87,18 +82,13 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 
 ### Field semantics
 
-- `map_object_id` is exposed to the tile/object system as `700 + map_object_id`.
-- `interaction_state` is preserved across reloads; it selects the closed/open sprite sequence for chest-type objects.
-- `requires_key` enables validation of the three inclusive requirement ranges. A range starting with `9999` is disabled.
-- `gold_amount` awards gold, and three `(item, count)` loot pairs are processed: `loot_item`/`loot_item_count`, then the
-  two
-  `additional_loot_*` pairs.
-- `footprint_width`, `footprint_height`, and `footprint_orientation` determine which map cells the object occupies.
-  `interaction_range` limits activation distance.
+- The tool exposes `map_object_id` to the tile and object system as `700 + map_object_id`.
+- The tool preserves `interaction_state` across reloads. It selects the closed or open sprite sequence for chest-type objects.
+- `requires_key` enables validation of three inclusive requirement ranges. The tool disables a range that starts with `9999`.
+- `gold_amount` holds the gold value. The tool reads three `(item, count)` loot pairs: `loot_item` with `loot_item_count`, then the two `additional_loot_*` pairs.
+- `footprint_width`, `footprint_height` and `footprint_orientation` describe the map cells the object occupies. `interaction_range` limits activation distance.
 
-The seven words from `additional_loot_2_count` through `use_counter` were formerly exported as one opaque
-28-byte `additional_loot_2_count_and_config` BLOB. Two of those words are the trap flag and trap spell
-index; both are zero in every shipped placement. They are **not** the same as `open_sfx_id`.
+The seven words from `additional_loot_2_count` through `use_counter` hold the trap flag, trap spell index and related configuration. Both trap fields are zero in every sample placement. They are separate from `wave_index`.
 
 #### Core Identification
 
@@ -122,9 +112,9 @@ index; both are zero in every shipped placement. They are **not** the same as `o
 | Field                | Type | Description                                                               |
 |----------------------|------|---------------------------------------------------------------------------|
 | object_type          | u8   | Object category enum                                                      |
-| open_sfx_id          | u8   | Wave.ini index played on successful activation (`extra_play_open_sfx`).  |
+| wave_index           | u32  | Wave.ini index played on activation.    |
 | interaction_range    | u8   | Maximum tile distance at which the engine allows activation.              |
-| is_quest_element     | i32  | Quest-related interaction flag; set after a successful requirement check. |
+| is_quest_element     | i32  | Gates an event link or quest refresh. The key flag role is unconfirmed.   |
 
 #### Runtime and Rendering Controls
 
@@ -132,11 +122,10 @@ index; both are zero in every shipped placement. They are **not** the same as `o
 |--------------------------------|-------------|-----------------------------------------------------------------------|
 | post_activation_tile_flag      | BooleanFlag | Enables the post-activation tile flag written to the map-object grid. |
 | post_activation_footprint_mode | BooleanFlag | Selects the footprint update mode after activation.                   |
-| preserve_final_sprite_frame    | i32         | Non-zero keeps the terminal sprite frame after interaction.           |
+| reset_to_base_sprite_frame     | i32         | Non-zero resets to the base frame after interaction.                  |
 | alternate_render_mode          | BooleanFlag | Selects the alternate renderer.                                       |
 | active_overlay_enabled         | BooleanFlag | Enables the active-object overlay render path.                        |
 | map_object_active              | BooleanFlag | Makes the object participate in the map-object grid and update loop.  |
-| open_sfx_reserved              | u8          | Reserved byte adjacent to `open_sfx_id`; preserve verbatim.         |
 
 #### Container State
 
@@ -183,15 +172,9 @@ index; both are zero in every shipped placement. They are **not** the same as `o
 | 6     | Interactive | General interactive element |
 | 7     | Magic       | Magical object              |
 
-#### Trap fields and open sound
+#### Trap fields
 
-`is_trapped` and `trap_spell_id` are the trap arming flag and `Magic.db` spell index. All 1,039
-shipped placements carry zero in both, so no shipped placement uses a trap.
-
-`open_sfx_id` is a **Wave.ini sound index** played when a door, lever, chest, key, or subtype-8 object
-is activated successfully. It was previously exported as `activation_effect_id` with the bogus values
-`None`/`Effect10`; that mapping also rewrote any index other than 0 or 10 to 255 on save. It is a
-plain `u8` now.
+`is_trapped` and `trap_spell_id` hold the trap arming flag and `Magic.db` spell index.
 
 #### Item Type ID (required_item_type_id, loot_item_type_id)
 
@@ -214,13 +197,11 @@ SQL columns and GUI numeric keys keep the on-disk byte value, so no item reads a
 | 0     | Pillars (e.g., Gods garden)       |
 | 1     | Standard interactive              |
 | 2     | Unknown variant                   |
-| 3     | Special altars (e.g., Vera altar) |
+| 3     | Special altars (e.g., Vara altar) |
 
 ### File Purpose
 
-These files define interactive object placements with exact coordinates, requirements, contents, and behaviors. Used for
-populating maps with chests, doors, signs, and other interactive elements. Each map in the game has a corresponding
-`Ext*.ref` file.
+The tool reads these files as interactive object placements. Each placement holds coordinates, requirements, contents and state values. Each map has its own `Ext*.ref` file.
 
 ### Cross-References
 
@@ -234,42 +215,12 @@ populating maps with chests, doors, signs, and other interactive elements. Each 
 
 ### Technical Details
 
-**Endianness**: Little-Endian throughout **Record Count**: Stored as first 4 bytes (i32)
-**Record Size**: Fixed 184 bytes (46 × i32 equivalent)
-**File Size**: 4 + (record_count × 184) bytes **Text Encoding**: WINDOWS-1250 for name fields **Padding**: Extensive
-padding with known patterns (zeros, 205 bytes)
-
-### File Processing
-
-1. Read 4-byte record count header
-2. Calculate expected file size: 4 + (count × 184)
-3. Parse each 184-byte record sequentially
-4. Decode name fields using WINDOWS-1250 encoding
-5. Apply enum conversions for typed fields
-
-### Characteristics
-
-- **Fixed Record Size**: All records are exactly 184 bytes
-- **Binary Format**: Not human-readable without parsing
-- **Map-Specific**: Each map has its own file
-- **Extensive Padding**: Many unknown fields with consistent patterns
-- **Cross-Referenced**: Links to multiple other game data files
-- **Quest-Aware**: Special flag for quest-related objects
-- **Container Support**: Built-in gold and item storage
-- **Key System**: Dual key requirement system (lower/upper bounds)
-
-### Notes
-
-- File uses little-endian byte order throughout
-- Name fields are null-terminated WINDOWS-1250 strings
-- Padding bytes are often filled with the byte value 205 or zero
-- Sign objects use `interaction_message_id` to display text from `Message.scr`.
-- Door objects may require specific keys defined by `required_item_*` fields
-- The dual key system (`required_item_id`/`required_item_id2`) supports key ranges or multiple key types
-
-## Extractor
-
-An extractor is available in `src/references/extra_ref.rs` to parse this file format.
+- **Endianness**: little-endian throughout
+- **Record count**: the first 4 bytes, as i32
+- **Record size**: 184 bytes, or 46 i32 words
+- **File size**: 4 + (record_count × 184) bytes
+- **Text encoding**: WINDOWS-1250 for name fields
+- **Padding**: zeros and 205 bytes
 
 ### How to Run
 

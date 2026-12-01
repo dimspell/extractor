@@ -5,7 +5,7 @@ use crate::editors::sprite_editor::{
     ExportDialogState, ExportFormat, ExportStatus, SpriteViewerMessage,
 };
 use dispel_core::sprite::{
-    SpriteFrameData, SpritePixelFormat, rgba_to_rgb16_bytes, write_sprite_to_path,
+    FrameHeader, SpriteFrameData, SpritePixelFormat, rgba_to_rgb16_bytes, write_sprite_to_path,
 };
 use iced::Task;
 
@@ -13,7 +13,12 @@ use iced::Task;
 const TICK_MS: f32 = 16.0;
 
 pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::message::Message> {
-    let tab_id = app.state.workspace.active_tab_id().as_usize();
+    // Async results carry their tab id so a save that resolves after a tab
+    // switch still reaches the editor that issued it.
+    let tab_id = match &message {
+        SpriteViewerMessage::SaveComplete(id, _) => *id,
+        _ => app.state.workspace.active_tab_id().as_usize(),
+    };
 
     let Some(viewer) = app.state.editors.sprite_viewers.get_mut(&tab_id) else {
         return Task::none();
@@ -84,14 +89,14 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
             });
             return Task::perform(
                 async move { save_sprite_file(path, sf, recording).await },
-                |result| {
+                move |result| {
                     crate::message::Message::Editor(crate::message::EditorMessage::SpriteViewer(
-                        SpriteViewerMessage::SaveComplete(result),
+                        SpriteViewerMessage::SaveComplete(tab_id, result),
                     ))
                 },
             );
         }
-        SpriteViewerMessage::SaveComplete(result) => {
+        SpriteViewerMessage::SaveComplete(_, result) => {
             match result {
                 Ok(_msg) => {
                     viewer.mark_clean();
@@ -147,10 +152,10 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
         }
 
         // ── Frame editing ────────────────────────────────────────────────────
-        SpriteViewerMessage::InsertFrame => {
+        SpriteViewerMessage::InsertFrame(frame_idx) => {
             viewer.push_undo();
             let seq_idx = viewer.selected_sequence;
-            let frame_idx = viewer.selected_frame;
+            viewer.selected_frame = frame_idx;
             let new_selected = frame_idx + 1;
             let pixel_format = viewer
                 .sprite_file
@@ -163,7 +168,7 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 && let Some(seq) = sf.sequences.get_mut(seq_idx)
             {
                 let blank = SpriteFrameData {
-                    unknown: [0u8; 24],
+                    header: FrameHeader::default(),
                     origin_x: 0,
                     origin_y: 0,
                     width: 1,
@@ -180,10 +185,10 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 tab.modified = true;
             }
         }
-        SpriteViewerMessage::DuplicateFrame => {
+        SpriteViewerMessage::DuplicateFrame(frame_idx) => {
             viewer.push_undo();
             let seq_idx = viewer.selected_sequence;
-            let frame_idx = viewer.selected_frame;
+            viewer.selected_frame = frame_idx;
             let new_selected = frame_idx + 1;
             if let Some(ref mut sf) = viewer.sprite_file
                 && let Some(seq) = sf.sequences.get_mut(seq_idx)
@@ -199,9 +204,9 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 tab.modified = true;
             }
         }
-        SpriteViewerMessage::DeleteFrame => {
+        SpriteViewerMessage::DeleteFrame(frame_idx) => {
             let seq_idx = viewer.selected_sequence;
-            let frame_idx = viewer.selected_frame;
+            viewer.selected_frame = frame_idx;
             // Check frame count without mutable borrow
             let can_delete = viewer.sprite_file.as_ref().is_some_and(|sf| {
                 sf.sequences
@@ -390,7 +395,7 @@ pub fn handle(message: SpriteViewerMessage, app: &mut App) -> Task<crate::messag
                 raw_pixels[base + 1] = encoded[1];
             }
             let new_frame = SpriteFrameData {
-                unknown: [0u8; 24],
+                header: FrameHeader::default(),
                 origin_x: 0,
                 origin_y: 0,
                 width: w as i32,

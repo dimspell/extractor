@@ -52,18 +52,19 @@ pub enum SpriteViewerMessage {
     // ── Editing ──────────────────────────────────────────────────────────────
     /// Save the current sprite file to disk.
     Save,
-    /// Save completed (async result).
-    SaveComplete(Result<String, String>),
+    /// Save completed (async result), tagged with the tab that issued the save.
+    SaveComplete(usize, Result<String, String>),
     /// Undo last edit.
     Undo,
     /// Redo last undone edit.
     Redo,
-    /// Insert a blank frame at the current position.
-    InsertFrame,
-    /// Duplicate the selected frame after it.
-    DuplicateFrame,
-    /// Delete the selected frame.
-    DeleteFrame,
+    /// Insert a blank frame after `frame_idx`. The index is carried so a
+    /// thumbnail context menu can act on the frame it was opened for.
+    InsertFrame(usize),
+    /// Duplicate `frame_idx` and insert the copy after it.
+    DuplicateFrame(usize),
+    /// Delete `frame_idx`.
+    DeleteFrame(usize),
     /// Move the selected frame one position left.
     MoveFrameLeft,
     /// Move the selected frame one position right.

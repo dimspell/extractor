@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use crate::components::filter::{ColumnFilterAction, GlobalFilterMode};
 use crate::editors::save_file_viewer::map_preview::PreviewMessage;
 use crate::editors::save_file_viewer::state::{
-    CharacterTableKind, InventoryCategory, JournalSection, MapsTableKind, SaveFileSection,
+    CharacterTableKind, EventsSubView, InventoryCategory, JournalSection, MapsTableKind,
+    SaveFileSection,
 };
 
 /// Messages for the save file viewer.
@@ -13,10 +14,12 @@ use crate::editors::save_file_viewer::state::{
 pub enum SaveFileViewerMessage {
     /// Load a save file from disk.
     Load(PathBuf),
-    /// Result of loading a save file.
-    Loaded(Result<SaveFileLoaded, String>),
+    /// Result of loading a save file, tagged with the tab that issued the load.
+    Loaded(usize, Result<SaveFileLoaded, String>),
     /// Switch to a different section.
     SelectSection(SaveFileSection),
+    /// Switch between the event script table and the session sub-view.
+    SelectEventsSubView(EventsSubView),
     /// Select an inventory category to view.
     SelectCategory(InventoryCategory),
     /// Select a character table (equipment/belt/inventory placement) to view.
@@ -179,6 +182,12 @@ pub enum TableKey {
     Events,
     /// A journal table for one sub-section.
     Journal(JournalSection),
+    /// Waypoint nodes from the character runtime block.
+    Waypoints,
+    /// Decoded post-event walk milestones.
+    WalkMilestones,
+    /// Decoded post-event walk completions.
+    WalkCompletions,
 }
 
 /// Filtering actions shared by every viewer table (mirrors the spreadsheet editor).

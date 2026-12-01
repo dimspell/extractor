@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::references::enums::{MagicSpellFlag, MagicType, SpellTargetType};
+use crate::references::enums::{MagicType, TargetSelectionFlag};
 use crate::references::extractor::Extractor;
 use dispel_macros::{Extractor, RecordLayout, RecordPatcher};
 use rusqlite::{Connection, Result, params};
@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 /// +--------------------------------------+
 /// | [Record 1] - 88 bytes               |
 /// | - id: i32 (auto-generated)           |
-/// | - enabled: u32 (MagicSpellFlag)      |
+/// | - requires_target: u32 (TargetSelectionFlag) |
 /// | - effect_visual_blends_with_background: u32 (0=Off, 1=On) |
 /// | - base_damage: u32                    |
 /// | - base_success_rate: u32              |
@@ -49,7 +49,7 @@ use serde::{Deserialize, Serialize};
 /// | - animation_set_id: u32               |
 /// | - effect_visual_id: u32               |
 /// | - icon_id: u32                       |
-/// | - targeting_mode: u32 (SpellTargetType)|
+/// | - target_animation_cycles: u32 (FX count)|
 /// +--------------------------------------+
 /// | [Record 2]                           |
 /// | ... (same structure) ...             |
@@ -78,9 +78,9 @@ pub struct MagicSpell {
     #[extractor(index)]
     pub id: i32,
 
-    /// Whether the spell is enabled/available
-    #[extractor(enum_from_u32(type = "MagicSpellFlag"))]
-    pub enabled: MagicSpellFlag,
+    /// Whether casting the spell requires a target.
+    #[extractor(enum_from_u32(type = "TargetSelectionFlag"))]
+    pub requires_target: TargetSelectionFlag,
 
     /// Selects blended rendering (`1`) rather than direct blitting (`0`) for
     /// the spell's initial visual effect.
@@ -112,7 +112,7 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub effect_animation_repeats: u32,
 
-    /// Maximum target distance checked by the casting code.
+    /// Maximum magic power a target may have for the spell to affect it.
     #[extractor(primitive(type = "u32"))]
     pub range: u32,
 
@@ -146,8 +146,8 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub reserved_0x3c: u32,
 
-    /// Magic type (Magic=0, HolyMagic=1, DarkMagic=2) — selects which character
-    /// magic-skill attribute drives damage, success, and mana-cost calculations.
+    /// Magic type. Wizardry, holy and dark magic have a proficiency that feeds
+    /// damage, success and mana-cost calculations; the elemental types do not.
     #[extractor(enum_from_u32(type = "MagicType"))]
     pub magic_type: MagicType,
 
@@ -168,9 +168,9 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub icon_id: u32,
 
-    /// Targeting-mode configuration. Exact values need further confirmation.
-    #[extractor(enum_from_u32(type = "SpellTargetType"))]
-    pub targeting_mode: SpellTargetType,
+    /// Number of times the stationary target animation cycles.
+    #[extractor(primitive(type = "u32"))]
+    pub target_animation_cycles: u32,
 }
 
 pub fn read_magic_db(source_path: &Path) -> std::io::Result<Vec<MagicSpell>> {
@@ -184,7 +184,7 @@ pub fn save_magic_spells(conn: &mut Connection, spells: &[MagicSpell]) -> Result
         for spell in spells {
             stmt.execute(params![
                 spell.id,
-                u32::from(spell.enabled),
+                u32::from(spell.requires_target),
                 spell.effect_visual_blends_with_background,
                 spell.base_damage,
                 spell.base_success_rate,
@@ -205,7 +205,7 @@ pub fn save_magic_spells(conn: &mut Connection, spells: &[MagicSpell]) -> Result
                 spell.animation_set_id,
                 spell.effect_visual_id,
                 spell.icon_id,
-                u32::from(spell.targeting_mode),
+                spell.target_animation_cycles,
             ])?;
         }
     }
@@ -226,13 +226,13 @@ impl std::fmt::Display for MagicSpell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::references::enums::{MagicType, SpellTargetType};
+    use crate::references::enums::MagicType;
 
     use std::io::Cursor;
 
-    fn spell_bytes(base_damage: u32, mana_cost: u32, targeting_mode: u32) -> Vec<u8> {
+    fn spell_bytes(base_damage: u32, mana_cost: u32, target_animation_cycles: u32) -> Vec<u8> {
         let fields: [u32; 22] = [
-            1, // enabled
+            1, // requires_target
             1, // effect_visual_blends_with_background
             base_damage,
             100, // base_success_rate
@@ -253,9 +253,33 @@ mod tests {
             1,  // animation_set_id
             2,  // effect_visual_id
             3,  // icon_id
-            targeting_mode,
+            target_animation_cycles,
         ];
         fields.iter().flat_map(|&v| v.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn test_current_patcher_keys_set_renamed_fields() {
+        use crate::modding::patcher::RecordPatcher;
+        use crate::modding::value::Value;
+
+        let data = spell_bytes(20, 50, 1);
+        let out = MagicSpellPatcher
+            .apply_field(&data, 0, "requires_target", &Value::I64(0))
+            .expect("the current patcher key must be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(
+            spells[0].requires_target,
+            crate::references::enums::TargetSelectionFlag::NotRequired
+        );
+
+        let out = MagicSpellPatcher
+            .apply_field(&data, 0, "target_animation_cycles", &Value::I64(7))
+            .expect("the current patcher key must be accepted");
+        let mut cursor = Cursor::new(&out[..]);
+        let spells = MagicSpell::parse(&mut cursor, out.len() as u64).unwrap();
+        assert_eq!(spells[0].target_animation_cycles, 7);
     }
 
     #[test]
@@ -268,11 +292,14 @@ mod tests {
 
         assert_eq!(spells.len(), 1);
         assert_eq!(spells[0].id, 0);
-        assert_eq!(spells[0].enabled, MagicSpellFlag::Enabled);
+        assert_eq!(
+            spells[0].requires_target,
+            crate::references::enums::TargetSelectionFlag::Required
+        );
         assert_eq!(spells[0].base_damage, 20);
         assert_eq!(spells[0].mana_cost, 50);
         assert_eq!(spells[0].magic_type, MagicType::HolyMagic);
-        assert_eq!(spells[0].targeting_mode, SpellTargetType::Single);
+        assert_eq!(spells[0].target_animation_cycles, 1);
     }
 
     #[test]
@@ -287,7 +314,7 @@ mod tests {
         assert_eq!(spells.len(), 2);
         assert_eq!(spells[0].mana_cost, 30);
         assert_eq!(spells[1].mana_cost, 80);
-        assert_eq!(spells[1].targeting_mode, SpellTargetType::AreaOfEffect);
+        assert_eq!(spells[1].target_animation_cycles, 3);
     }
 
     #[test]

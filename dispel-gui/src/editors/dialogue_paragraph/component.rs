@@ -7,7 +7,7 @@ editable_record_fields!(DialogueParagraph, {
     { id = Integer / "ID:" },
     { text = TextArea / "Text:" },
     { comment = TextArea / "Comment:" },
-    { param1 = Integer / "Param 1:" },
+    { next_page_id = Integer / "Next Page ID:" },
     { wave_ini_entry_id = Integer / "Wave ID:" },
 });
 

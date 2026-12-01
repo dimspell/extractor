@@ -193,10 +193,9 @@ pub fn is_text_mode(mode: WriteMode) -> bool {
 // add any of these as a custom encoding entry through the settings modal.
 
 /// A list of `(label, encoding_rs_name)` pairs for all available encodings the
-/// user may add as a custom entry.
+/// user may add as a custom entry. UTF-16 is not listed: `encoding_rs` has no
+/// encoder for it and would silently emit UTF-8 bytes instead.
 pub const COMMON_ENCODINGS: &[(&str, &str)] = &[
-    ("UTF-16LE", "UTF-16LE"),
-    ("UTF-16BE", "UTF-16BE"),
     ("Windows-1250", "windows-1250"),
     ("Windows-1251", "windows-1251"),
     ("Windows-1252", "windows-1252"),
@@ -370,6 +369,27 @@ mod tests {
         // Each label should correspond to the first element of a COMMON_ENCODINGS entry
         for (i, label) in labels.iter().enumerate() {
             assert_eq!(*label, COMMON_ENCODINGS[i].0);
+        }
+    }
+
+    #[test]
+    fn test_common_encodings_only_offer_real_encoders() {
+        let labels = common_encoding_labels();
+        assert!(
+            !labels
+                .iter()
+                .any(|label| label.to_ascii_uppercase().contains("UTF-16")),
+            "encoding_rs has no UTF-16 encoder; such labels must not be offered"
+        );
+
+        for (label, name) in COMMON_ENCODINGS {
+            let enc = Encoding::for_label(name.as_bytes())
+                .unwrap_or_else(|| panic!("{label} names unknown encoding {name}"));
+            assert_eq!(
+                enc.output_encoding().name(),
+                enc.name(),
+                "{label} silently falls back to UTF-8 when encoding"
+            );
         }
     }
 }

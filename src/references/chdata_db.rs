@@ -78,12 +78,12 @@ pub struct ChData {
     /// Derived-stat bonus for the Knight class: added to defense (AGI-derived).
     #[extractor(primitive(type = "i32"))]
     pub knight_defense_bonus: i32,
-    /// Derived-stat bonus for the Archer class: added to dodge_rate (CON-derived).
-    #[extractor(primitive(type = "i32"))]
-    pub archer_dodge_bonus: i32,
-    /// Derived-stat bonus for the Archer class: added to hit_rate (CON-derived).
+    /// Archer accuracy bonus (CON-derived).
     #[extractor(primitive(type = "i32"))]
     pub archer_hit_bonus: i32,
+    /// Archer dodge bonus (CON-derived).
+    #[extractor(primitive(type = "i32"))]
+    pub archer_dodge_bonus: i32,
     /// Derived-stat bonus for the Mage class: added to magic_power (WIS-derived).
     #[extractor(primitive(type = "i32"))]
     pub mage_magic_power_bonus: i32,
@@ -119,8 +119,8 @@ pub fn save_chdatas(conn: &mut Connection, records: &[ChData]) -> Result<()> {
                 record.reserved_stat,
                 record.warrior_offense_bonus,
                 record.knight_defense_bonus,
-                record.archer_dodge_bonus,
                 record.archer_hit_bonus,
+                record.archer_dodge_bonus,
                 record.mage_magic_power_bonus,
             ])?;
         }

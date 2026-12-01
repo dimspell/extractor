@@ -41,7 +41,7 @@ use dispel_macros::Localizable;
 /// - `id`: Unique dialogue text identifier
 /// - `text`: Display text content (uses `"null"` for empty strings)
 /// - `comment`: Developer notes (multi-line, separated by ` | `)
-/// - `param1`: Logic parameter (dialogue branch conditions)
+/// - `param1` column: next page id in the PGP chain (may be `0` to end)
 /// - `wave_ini_entry_id`: ID of sound from `wave.ini` file, played at start of dialogue
 ///
 /// # Text Formatting
@@ -54,7 +54,7 @@ use dispel_macros::Localizable;
 ///
 /// # Special Values
 ///
-/// - `param1` = 0: Unconditional dialogue
+/// - `param1` = 0: no next page
 /// - `wave_ini_entry_id` = 0: No sound trigger
 /// - Empty text: `"null"` literal
 /// - Comment lines preserved with `;` prefix
@@ -73,8 +73,8 @@ pub struct DialogueParagraph {
     pub text: String,
     /// Developer trailing strings (`\;`) restored and preserved internally.
     pub comment: String,
-    /// Internal tracking modifier block associated to dialog output.
-    pub param1: i32,
+    /// Next page ID in the PGP dialogue chain.
+    pub next_page_id: i32,
     /// ID of the sound from the wave.ini file. Played at start of dialogue.
     pub wave_ini_entry_id: i32,
 }
@@ -132,14 +132,14 @@ impl Extractor for DialogueParagraph {
             } else {
                 raw_text.to_string()
             };
-            let param1 = parts[2].trim().parse::<i32>().unwrap_or(0);
+            let next_page_id = parts[2].trim().parse::<i32>().unwrap_or(0);
             let wave_ini_entry_id = parts[3].trim().parse::<i32>().unwrap_or(0);
 
             texts.push(DialogueParagraph {
                 id,
                 text,
                 comment: current_comment.clone().trim_matches('|').to_string(),
-                param1,
+                next_page_id,
                 wave_ini_entry_id,
             });
 
@@ -164,7 +164,7 @@ impl Extractor for DialogueParagraph {
             };
             let line = format!(
                 "{}|{}|{}|{}\r\n",
-                record.id, text_val, record.param1, record.wave_ini_entry_id
+                record.id, text_val, record.next_page_id, record.wave_ini_entry_id
             );
             let (cow, _, _) = WINDOWS_1250.encode(&line);
             writer.write_all(&cow)?;
@@ -191,7 +191,7 @@ pub fn save_dialogue_paragraphs(
                 text.id,
                 text.text,
                 text.comment,
-                text.param1,
+                text.next_page_id,
                 if text.wave_ini_entry_id > 0 {
                     Some(text.wave_ini_entry_id)
                 } else {
@@ -218,11 +218,11 @@ mod tests {
         assert_eq!(paras[0].id, 1);
         assert_eq!(paras[0].text, "Hello there");
         assert_eq!(paras[0].comment, "dev note");
-        assert_eq!(paras[0].param1, 0);
+        assert_eq!(paras[0].next_page_id, 0);
         assert_eq!(paras[0].wave_ini_entry_id, 0);
         assert_eq!(paras[1].id, 2);
         assert_eq!(paras[1].text, ""); // "null" replaced with ""
-        assert_eq!(paras[1].param1, 5);
+        assert_eq!(paras[1].next_page_id, 5);
         assert_eq!(paras[1].wave_ini_entry_id, 3);
     }
 

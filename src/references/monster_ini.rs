@@ -5,9 +5,9 @@ use dispel_macros::{Localizable, TextExtractor, TextRecordPatcher};
 use rusqlite::{Connection, Result, params};
 use serde::{Deserialize, Serialize};
 
-/// Monster.ini - Monster Animations
+/// Monster.ini - monster visuals and sound IDs
 ///
-/// Stores visual references and configuration for monsters.
+/// Stores visual references, Wave.ini sound IDs and configuration for monsters.
 ///
 /// Reads file: `Monster.ini`
 ///
@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// ```text
 /// +--------------------------------------+
-/// | Monster.ini - Monster Animations    |
+/// | Monster.ini - visuals and SFX IDs   |
 /// +--------------------------------------+
 /// | Encoding: WINDOWS-1250              |
 /// | Format: CSV with comments            |
@@ -74,19 +74,19 @@ pub struct MonsterIni {
     /// Base sprite filename for the monster rendering.
     #[extractor(field = 2, parse_null)]
     pub sprite_filename: Option<String>,
-    /// Sprite animation sequence number for attacking.
+    /// Wave.ini sound index played as the approach cry.
     #[extractor(field = 3)]
     pub attack: i32,
-    /// Sprite animation sequence number for getting hit.
+    /// Wave.ini sound index played on a successful strike.
     #[extractor(field = 4)]
     pub hit: i32,
-    /// Sprite animation sequence number for death.
+    /// Wave.ini sound index played on death.
     #[extractor(field = 5)]
     pub death: i32,
-    /// Sprite animation sequence number for walking.
+    /// Wave.ini sound index played after striking.
     #[extractor(field = 6)]
     pub walking: i32,
-    /// Sprite animation sequence number for casting spells.
+    /// Wave.ini sound index played when casting a spell.
     #[extractor(field = 7)]
     pub casting_magic: i32,
 }

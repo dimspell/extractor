@@ -7,13 +7,15 @@
 //! [`HexEditorState`], [`crate::update`] or [`crate::view`] API consumed by
 //! `dispel-gui`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gui_widgets::components::context_menu::{Entry, platform};
 use gui_widgets::components::tab_bar::{Tab, TabBar, TabBarEvent};
 use iced::{Element, Task};
 
-use crate::{HexEditorConfig, HexEditorMessage, HexEditorState, update, view};
+use crate::{
+    EncodingEntry, HexEditorConfig, HexEditorMessage, HexEditorState, WriteMode, update, view,
+};
 
 /// One open document: an editor state plus its tab-level metadata.
 pub struct HexEditorDocument {
@@ -40,6 +42,25 @@ impl HexEditorApp {
 impl Default for HexEditorApp {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Build an opened document with the host's persisted settings applied.
+///
+/// Both the standalone binary's CLI path and its file dialog use this helper,
+/// so a document never silently falls back to the built-in write mode or an
+/// empty custom-encoding list.
+pub fn document_with_settings(
+    path: &Path,
+    write_mode: WriteMode,
+    custom_encodings: &[EncodingEntry],
+) -> HexEditorDocument {
+    let mut state = HexEditorState::load_from_path(path);
+    state.write_mode = write_mode;
+    state.custom_encodings = custom_encodings.to_vec();
+    HexEditorDocument {
+        state,
+        pinned: false,
     }
 }
 
@@ -77,10 +98,11 @@ pub fn app_update(
     match message {
         AppMessage::OpenFiles(paths) => {
             for p in paths {
-                app.documents.push(HexEditorDocument {
-                    state: HexEditorState::load_from_path(&p),
-                    pinned: false,
-                });
+                app.documents.push(document_with_settings(
+                    &p,
+                    config.initial_write_mode,
+                    &config.custom_encodings,
+                ));
             }
             if !app.documents.is_empty() {
                 app.active_tab = Some(app.documents.len() - 1);

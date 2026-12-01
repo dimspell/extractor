@@ -31,9 +31,7 @@
 // | - Count (i32)               |
 // | - Data: (count-1)*8 bytes   |
 // |  (count-1 records of 2×i32; |
-// |   word0 ≡ 0 and word1 ≡ 1   |
-// |   across all shipped maps — |
-// |   semantics unknown)        |
+// |   word0 = 0 and word1 = 1)  |
 // +------------------------------+
 // | SECOND BLOCK (variable)      |
 // | - Size (i32)                 |
@@ -81,7 +79,7 @@
 // | For each tile: packed u32   |
 // |   bits 0-13  event id       |
 // |   bit  22    tile marked    |
-// |   remainder  unmapped       |
+// |   remainder  reserved       |
 // +------------------------------+
 // | TILE & ACCESS GRID          |
 // | For each tile: packed u32   |
@@ -144,10 +142,73 @@ use std::io::{BufReader, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::sprite::SequenceInfo;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// IO Result type for file operations
 type IoResult<T> = std::io::Result<T>;
+
+/// Roof overlay blit mode stored in the low byte of an overlay-table entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoofBlitMode {
+    /// Copy the tile diamond opaquely.
+    #[default]
+    Opaque = 0,
+    /// Blit the tile diamond while skipping black pixels.
+    SkipBlack = 1,
+}
+
+impl RoofBlitMode {
+    /// Classify the byte value stored in the map file.
+    pub fn from_byte(value: u8) -> Self {
+        if value == 0 {
+            Self::Opaque
+        } else {
+            Self::SkipBlack
+        }
+    }
+
+    pub fn byte(self) -> u8 {
+        self as u8
+    }
+}
+
+impl Serialize for RoofBlitMode {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.byte())
+    }
+}
+
+impl<'de> Deserialize<'de> for RoofBlitMode {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from_byte(u8::deserialize(deserializer)?))
+    }
+}
+
+/// One overlay-table entry: a roof blit mode and its draw-enable byte.
+///
+/// A zero draw-enable byte hides the roof tile. The blit-mode byte picks the
+/// opaque copy or the skip-black path. No lighting pass reads the draw-enable
+/// byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct OverlayMode {
+    pub blit_mode: RoofBlitMode,
+    pub draw_enable: u8,
+}
+
+impl OverlayMode {
+    /// Decode an overlay-table entry without changing its bytes.
+    pub fn from_raw(raw: u16) -> Self {
+        Self {
+            blit_mode: RoofBlitMode::from_byte((raw & 0xFF) as u8),
+            draw_enable: (raw >> 8) as u8,
+        }
+    }
+
+    /// Rebuild the on-disk entry from its decoded parts.
+    pub fn to_raw(self) -> u16 {
+        u16::from(self.draw_enable) << 8 | u16::from(self.blit_mode.byte())
+    }
+}
 
 use reader::{
     read_events_block, read_overlay_id_table, read_roof_tiles, read_tiled_object_refs,
@@ -163,7 +224,7 @@ pub struct MapData {
     pub model: MapModel,
     pub gtl_tiles: HashMap<Coords, i32>,
     pub btl_tiles: HashMap<Coords, i32>,
-    /// Per-overlay-id `{lo: transparency mode, hi: draw-enable}` table from
+    /// Per-overlay-id `{lo: roof blit mode, hi: draw-enable}` table from
     /// the map file; drives roof rendering (see `render::plot_roofs`).
     pub overlay_modes: Vec<u16>,
     /// Raw packed u32 words of the access-ref grid ("roof" block), preserved
@@ -180,7 +241,7 @@ pub struct MapData {
     /// `internal_sprites` — same length, same order.
     pub internal_sprite_stamps: Vec<i32>,
     /// First-block tiled-object ref records in file order (both words are
-    /// constant across all shipped maps).
+    /// constant: 0 and 1).
     pub tiled_object_refs: Vec<TiledObjectRef>,
     /// Fully typed tiled-bundle trees, parallel to `tiled_infos` — same
     /// length, same order.
@@ -270,6 +331,12 @@ pub struct SpriteFrameJson {
 }
 
 impl MapData {
+    /// Decode the roof overlay mode for an overlay id. Missing entries decode
+    /// to the default mode.
+    pub fn overlay_mode(&self, overlay_id: usize) -> OverlayMode {
+        OverlayMode::from_raw(self.overlay_modes.get(overlay_id).copied().unwrap_or(0))
+    }
+
     /// Iterate tiles carrying a light level, yielding `(coords, level)` with
     /// levels in `1..=199`.
     ///
@@ -632,8 +699,7 @@ pub fn extract(
 /// - Sequence info with frame count and positions
 /// - Pixel data for each animation frame
 ///
-/// Sprites are extracted with their original animation sequences preserved,
-/// allowing for proper reconstruction of the observed animations.
+/// Sprites are extracted with their original animation sequences preserved.
 pub fn extract_sprites(input_map_file: &Path, output_path: &Path) -> IoResult<()> {
     let file = File::open(input_map_file)?;
     let mut reader = BufReader::new(file);

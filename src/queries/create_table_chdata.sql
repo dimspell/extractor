@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS ch_datas (
     reserved_stat INTEGER,
     warrior_offense_bonus INTEGER,
     knight_defense_bonus INTEGER,
-    archer_dodge_bonus INTEGER,
     archer_hit_bonus INTEGER,
+    archer_dodge_bonus INTEGER,
     mage_magic_power_bonus INTEGER
 );

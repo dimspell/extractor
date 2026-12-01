@@ -22,7 +22,7 @@ pub struct SavTail {
     pub game_tmp_key: u32,
     pub map_id: u32,
     pub reserved: u32,
-    pub payload_counts: [u32; 4],
+    pub journal_strides: [u32; 4],
 }
 
 impl SavTail {
@@ -40,8 +40,8 @@ impl SavTail {
         let game_tmp_key = cursor.read_u32::<LittleEndian>()?;
         let map_id = cursor.read_u32::<LittleEndian>()?;
         let reserved = cursor.read_u32::<LittleEndian>()?;
-        let mut payload_counts = [0u32; 4];
-        for count in payload_counts.iter_mut() {
+        let mut journal_strides = [0u32; 4];
+        for count in journal_strides.iter_mut() {
             *count = cursor.read_u32::<LittleEndian>()?;
         }
         Ok(SavTail {
@@ -49,7 +49,7 @@ impl SavTail {
             game_tmp_key,
             map_id,
             reserved,
-            payload_counts,
+            journal_strides,
         })
     }
 
@@ -59,7 +59,7 @@ impl SavTail {
         writer.write_u32::<LittleEndian>(self.game_tmp_key)?;
         writer.write_u32::<LittleEndian>(self.map_id)?;
         writer.write_u32::<LittleEndian>(self.reserved)?;
-        for count in &self.payload_counts {
+        for count in &self.journal_strides {
             writer.write_u32::<LittleEndian>(*count)?;
         }
         Ok(())
@@ -354,7 +354,7 @@ mod tests {
             game_tmp_key: key,
             map_id: map,
             reserved: 0,
-            payload_counts: [key, key * 2, 0, key * 3],
+            journal_strides: [key, key * 2, 0, key * 3],
         }
         .write_to(&mut out)
         .unwrap();
@@ -401,7 +401,7 @@ mod tests {
         // Global tail untouched.
         assert_eq!(ifo.game_version, 0.0);
         assert_eq!(ifo.game_tmp_key, 0);
-        assert_eq!(ifo.payload_counts, [0; 4]);
+        assert_eq!(ifo.journal_strides, [0; 4]);
     }
 
     #[test]

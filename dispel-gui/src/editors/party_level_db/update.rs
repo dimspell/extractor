@@ -145,6 +145,7 @@ pub fn handle(message: PartyLevelDbEditorMessage, app: &mut App) -> Task<Message
                 .editors
                 .party_level_db_level_editor
                 .update_field(level_idx, &field, value);
+            app.state.workspace.mark_modified();
 
             // Sync updated level records back to the NPC catalog
             if let Some(npc_idx) = app.state.editors.party_level_db_editor.selected_npc_idx
@@ -201,6 +202,7 @@ pub fn handle(message: PartyLevelDbEditorMessage, app: &mut App) -> Task<Message
                 .save_levels(&app.state.shared_game_path)
             {
                 Ok(_) => {
+                    app.state.workspace.clear_modified();
                     app.state.editors.party_level_db_editor.status_msg =
                         "Party levels saved successfully.".into();
                     app.state.editors.party_level_db_level_editor.status_msg =

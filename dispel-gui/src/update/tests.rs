@@ -11,7 +11,7 @@ mod tests {
     #[test]
     fn test_clear_workspace_message() {
         // Create a test app with some state
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         
         // Add some workspace tabs
         app.state.workspace.tabs.push(crate::workspace::WorkspaceTab {
@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn test_clear_workspace_with_no_tabs() {
         // Create a test app with no tabs
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         
         // Verify initial state
         assert_eq!(app.state.workspace.tabs.len(), 0);

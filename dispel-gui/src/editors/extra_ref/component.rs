@@ -1,5 +1,5 @@
 use crate::components::editable::EditableRecord;
-use dispel_core::{BooleanFlag, ExtraObjectType, ExtraRef, SmallRange0to3};
+use dispel_core::{BooleanFlag, ExtraObjectType, ExtraRef};
 
 use crate::editable_record_fields;
 
@@ -38,19 +38,17 @@ editable_record_fields!(ExtraRef, {
     { use_counter = Integer / "Use counter:" },
     { interaction_event_id = Integer / "Interaction event ID:" },
     { interaction_message_id = Integer / "Interaction message ID:" },
-    { footprint_width = DispEnum(SmallRange0to3, ["0", "1", "2", "3"]) / "Footprint width:" },
-    { footprint_height = DispEnum(SmallRange0to3, ["0", "1", "2", "3"]) / "Footprint height:" },
+    { footprint_width = Integer / "Footprint width:" },
+    { footprint_height = Integer / "Footprint height:" },
     { footprint_orientation = Integer / "Footprint orientation:" },
     { interaction_range = Integer / "Interaction range:" },
     { interaction_range_padding = HexString / "Interaction range padding:" },
     { is_quest_element = DispEnum(BooleanFlag, ["True", "False"]) / "Quest Element:" },
     { post_activation_tile_flag = DispEnum(BooleanFlag, ["True", "False"]) / "Post-activation tile flag:" },
     { post_activation_footprint_mode = DispEnum(BooleanFlag, ["True", "False"]) / "Post-activation footprint mode:" },
-    { preserve_final_sprite_frame = Integer / "Preserve final sprite frame:" },
+    { reset_to_base_sprite_frame = Integer / "Non-zero resets to the base frame:" },
     { alternate_render_mode = DispEnum(BooleanFlag, ["True", "False"]) / "Alternate render mode:" },
-    { open_sfx_id = Integer / "Open SFX (Wave.ini, 0 = none):" },
-    { open_sfx_reserved = Integer / "Open SFX reserved:" },
-    { open_sfx_padding = Integer / "Open SFX padding:" },
+    { wave_index = Integer / "Wave index (Wave.ini, 0 = none):" },
     { active_overlay_enabled = DispEnum(BooleanFlag, ["True", "False"]) / "Active overlay enabled:" },
     { map_object_active = DispEnum(BooleanFlag, ["True", "False"]) / "Map object active:" },
 });

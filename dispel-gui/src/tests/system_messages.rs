@@ -154,7 +154,11 @@ mod index_messages {
 
         let mut idx = SearchIndex::new();
         idx.game_path = Some("/fake/path".to_string());
-        let _task = app.update(Message::System(SystemMessage::IndexLoaded(Ok(idx))));
+        app.state.shared_game_path = "/fake/path".to_string();
+        let _task = app.update(Message::System(SystemMessage::IndexLoaded(
+            "/fake/path".to_string(),
+            Ok(idx),
+        )));
 
         assert_eq!(app.state.status_msg, "Search index loaded");
         assert_eq!(
@@ -167,9 +171,10 @@ mod index_messages {
     #[test]
     fn index_loaded_error_sets_error_status() {
         let mut app = App::test_new(Workspace::new());
-        let task = app.update(Message::System(SystemMessage::IndexLoaded(Err(
-            "corrupt".to_string()
-        ))));
+        let task = app.update(Message::System(SystemMessage::IndexLoaded(
+            app.state.shared_game_path.clone(),
+            Err("corrupt".to_string()),
+        )));
         assert!(app.state.status_msg.contains("Failed to load"));
         let _ = task;
     }
@@ -257,6 +262,7 @@ mod cache_indexation {
         };
 
         let task = app.update(Message::System(SystemMessage::CacheIndexationComplete(
+            app.state.shared_game_path.clone(),
             cache,
         )));
         let _ = task;
@@ -268,7 +274,9 @@ mod cache_indexation {
         let mut app = App::test_new(Workspace::new());
         app.is_indexing = true;
 
-        let task = app.update(Message::System(SystemMessage::CacheIndexationFailed));
+        let task = app.update(Message::System(SystemMessage::CacheIndexationFailed(
+            app.state.shared_game_path.clone(),
+        )));
         let _ = task;
         assert!(!app.is_indexing, "indexing flag cleared on failure");
     }
@@ -374,6 +382,102 @@ mod save_tab_routing {
         assert_ne!(
             app.state.editors.hex_editors[&other_tab].status_msg, "Save not available.",
             "the active tab must not be used as the save target"
+        );
+    }
+}
+
+// ============================================================================
+// Async results from a previous game must be discarded
+// ============================================================================
+
+#[cfg(feature = "iced_test")]
+mod stale_game_results {
+    use super::*;
+    use crate::message::MessageExt;
+    use crate::tests::common::task_outputs;
+
+    fn invented_dirs() -> (tempfile::TempDir, tempfile::TempDir) {
+        (
+            tempfile::Builder::new()
+                .prefix("MistvaleGame")
+                .tempdir()
+                .unwrap(),
+            tempfile::Builder::new()
+                .prefix("DuskhavenGame")
+                .tempdir()
+                .unwrap(),
+        )
+    }
+
+    fn find_message_with<'a>(messages: &'a [Message], fragment: &str) -> &'a Message {
+        messages
+            .iter()
+            .find(|message| format!("{message:?}").contains(fragment))
+            .unwrap_or_else(|| panic!("no message containing {fragment}"))
+    }
+
+    #[test]
+    fn test_stale_file_tree_scan_does_not_overwrite_new_game() {
+        let (game_a, game_b) = invented_dirs();
+        let mut app = App::test_new(Workspace::new());
+
+        let task = app.update(Message::System(SystemMessage::FileSelected {
+            field: "workspace_game_path".into(),
+            path: Some(game_a.path().to_path_buf()),
+        }));
+        let pending = task_outputs(task);
+
+        // Switch to a different game before A's scan completes.
+        let _ = app.update(Message::System(SystemMessage::FileSelected {
+            field: "workspace_game_path".into(),
+            path: Some(game_b.path().to_path_buf()),
+        }));
+        app.file_tree.state.search_query = "DuskhavenMarker".into();
+
+        let scan_message = find_message_with(&pending, "FileTreeScanned").clone();
+        let _ = app.update(scan_message);
+
+        assert_eq!(
+            app.file_tree.state.search_query, "DuskhavenMarker",
+            "a scan started for the old game must not replace the new game's tree"
+        );
+    }
+
+    #[test]
+    fn test_stale_localization_scan_does_not_overwrite_new_game() {
+        use crate::editors::localization_manager::LocalizationMessage;
+        use dispel_core::TextEntry;
+        use dispel_core::localization::TextEncoding;
+
+        let (game_a, game_b) = invented_dirs();
+        let mut app = App::test_new(Workspace::new());
+        app.state.shared_game_path = game_a.path().to_string_lossy().to_string();
+
+        let task = app.update(Message::localization(LocalizationMessage::Scan));
+        let pending = task_outputs(task);
+
+        app.state.shared_game_path = game_b.path().to_string_lossy().to_string();
+        app.state.editors.localization_manager.entries = vec![TextEntry {
+            file_path: "Duskhaven/Kept.ini".into(),
+            record_id: 0,
+            field_name: "name",
+            original: "Kept".into(),
+            translation: String::new(),
+            encoding: TextEncoding::Utf8,
+            max_bytes: 64,
+        }];
+
+        let scan_message = find_message_with(&pending, "Scanned").clone();
+        let _ = app.update(scan_message);
+
+        assert_eq!(
+            app.state.editors.localization_manager.entries.len(),
+            1,
+            "a scan from the old game must not replace the new game's entries"
+        );
+        assert_eq!(
+            app.state.editors.localization_manager.entries[0].file_path,
+            "Duskhaven/Kept.ini"
         );
     }
 }

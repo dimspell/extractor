@@ -14,7 +14,7 @@ INSERT OR REPLACE INTO edit_items(id,
                        offense,
                        defense,
                        magical_power,
-                       modification_resistance,
+                       modification_cost,
                        reserved_byte,
                        modifies_item,
                        additional_effect)

@@ -55,12 +55,10 @@ impl_wire_value!(NpcMovementMode, i32, from_i32);
 impl_wire_value!(NpcRoleResult, i32, from_i32);
 impl_wire_value!(NpcInteractionMode, i32, from_i32);
 impl_wire_value!(TriStateFlag, i32, from_i32);
-impl_wire_value!(SmallRange0to3, i32, from_i32);
-impl_wire_value!(SmallRange0to3, u8, from_u8);
 impl_wire_value!(HealItemFlag, u8, from_u8);
 impl_wire_value!(MagicType, u32, from_u32);
 impl_wire_value!(SpellTargetType, u32, from_u32);
-impl_wire_value!(MagicSpellFlag, u32, from_u32);
+impl_wire_value!(TargetSelectionFlag, u32, from_u32);
 impl_wire_value!(MagicSpellConstant, u32, from_u32);
 impl_wire_value!(NpcLookingDirection, i32, from_i32);
 impl_wire_value!(ProductType, i32, from_i32);
@@ -547,8 +545,8 @@ pub enum EditItemEffect {
     None = 0,
     /// Fire effect
     Fire = 1,
-    /// Mana drain effect
-    ManaDrain = 2,
+    /// Health leech effect
+    HealthLeech = 2,
 }
 
 impl EditItemEffect {
@@ -557,7 +555,7 @@ impl EditItemEffect {
         match value {
             0 => Some(EditItemEffect::None),
             1 => Some(EditItemEffect::Fire),
-            2 => Some(EditItemEffect::ManaDrain),
+            2 => Some(EditItemEffect::HealthLeech),
             _ => None,
         }
     }
@@ -572,7 +570,7 @@ impl EditItemEffect {
         match name {
             "None" => Some(EditItemEffect::None),
             "Fire" => Some(EditItemEffect::Fire),
-            "ManaDrain" | "Mana Drain" => Some(EditItemEffect::ManaDrain),
+            "HealthLeech" => Some(EditItemEffect::HealthLeech),
             _ => None,
         }
     }
@@ -591,6 +589,58 @@ impl From<EditItemEffect> for i16 {
         effect.value()
     }
 }
+
+/// Proc carried by a weapon.
+///
+/// The value comes from an edit item effect and is read on each attack. Burn
+/// applies a burn rider to the target. Health leech heals the wearer by one
+/// tenth of the target's current health, rounded up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum WeaponProc {
+    /// No additional effect.
+    #[default]
+    None = 0,
+    /// Applies a burn rider to the target.
+    Burn = 1,
+    /// Heals the wearer from the target's current health.
+    HealthLeech = 2,
+}
+
+impl WeaponProc {
+    /// Strict conversion from the on-disk byte.
+    pub fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::None),
+            1 => Some(Self::Burn),
+            2 => Some(Self::HealthLeech),
+            _ => None,
+        }
+    }
+
+    /// On-disk byte for this proc.
+    pub fn value(self) -> u8 {
+        self as u8
+    }
+
+    /// Conversion from a display name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "None" => Some(Self::None),
+            "Burn" => Some(Self::Burn),
+            "HealthLeech" => Some(Self::HealthLeech),
+            _ => None,
+        }
+    }
+}
+
+impl From<WeaponProc> for u8 {
+    fn from(proc: WeaponProc) -> Self {
+        proc.value()
+    }
+}
+
+impl_wire_value!(WeaponProc, u8, from_u8);
 
 /// Extra object types for interactive map objects
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1192,90 +1242,6 @@ impl std::str::FromStr for TriStateFlag {
     }
 }
 
-/// Enum for small range values (0, 1, 2, 3)
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(i32)]
-pub enum SmallRange0to3 {
-    /// Value 0 (default)
-    #[default]
-    Value0 = 0,
-    /// Value 1
-    Value1 = 1,
-    /// Value 2
-    Value2 = 2,
-    /// Value 3
-    Value3 = 3,
-}
-
-impl SmallRange0to3 {
-    pub fn from_i32(value: i32) -> Option<Self> {
-        match value {
-            0 => Some(SmallRange0to3::Value0),
-            1 => Some(SmallRange0to3::Value1),
-            2 => Some(SmallRange0to3::Value2),
-            3 => Some(SmallRange0to3::Value3),
-            _ => None,
-        }
-    }
-
-    pub fn from_u8(value: u8) -> Option<Self> {
-        match value {
-            0 => Some(SmallRange0to3::Value0),
-            1 => Some(SmallRange0to3::Value1),
-            2 => Some(SmallRange0to3::Value2),
-            3 => Some(SmallRange0to3::Value3),
-            _ => None,
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "0" => Some(SmallRange0to3::Value0),
-            "1" => Some(SmallRange0to3::Value1),
-            "2" => Some(SmallRange0to3::Value2),
-            "3" => Some(SmallRange0to3::Value3),
-            _ => None,
-        }
-    }
-}
-
-impl From<SmallRange0to3> for i32 {
-    fn from(value: SmallRange0to3) -> Self {
-        value as i32
-    }
-}
-
-impl From<SmallRange0to3> for u8 {
-    fn from(value: SmallRange0to3) -> Self {
-        value as u8
-    }
-}
-
-impl std::fmt::Display for SmallRange0to3 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SmallRange0to3::Value0 => write!(f, "0"),
-            SmallRange0to3::Value1 => write!(f, "1"),
-            SmallRange0to3::Value2 => write!(f, "2"),
-            SmallRange0to3::Value3 => write!(f, "3"),
-        }
-    }
-}
-
-impl std::str::FromStr for SmallRange0to3 {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "0" => Ok(SmallRange0to3::Value0),
-            "1" => Ok(SmallRange0to3::Value1),
-            "2" => Ok(SmallRange0to3::Value2),
-            "3" => Ok(SmallRange0to3::Value3),
-            _ => Err("Invalid SmallRange0to3 value"),
-        }
-    }
-}
-
 /// Enable flags for individual healing-item effects.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
@@ -1315,9 +1281,7 @@ impl HealItemFlag {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "None" => Some(HealItemFlag::None),
-            "Active" | "Enabled" | "FullRestoration" | "Full Restoration" => {
-                Some(HealItemFlag::Active)
-            }
+            "Active" => Some(HealItemFlag::Active),
             _ => None,
         }
     }
@@ -1355,9 +1319,9 @@ impl From<bool> for HealItemFlag {
 
 /// Magic type classification for spells.
 ///
-/// Each spell belongs to one of seven types: three schools of magic plus four
-/// elemental types. The player's proficiency in a type rises as they cast
-/// spells of that type.
+/// Each spell belongs to one of seven types. Only wizardry, holy and dark magic
+/// have a proficiency that rises as their spells are cast; the four elemental
+/// types have no proficiency progression.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u32)]
 pub enum MagicType {
@@ -1404,10 +1368,10 @@ impl MagicType {
             "Magic" => Some(MagicType::Magic),
             "HolyMagic" => Some(MagicType::HolyMagic),
             "DarkMagic" => Some(MagicType::DarkMagic),
-            "Fire" => Some(MagicType::Fire),
-            "Water" => Some(MagicType::Water),
-            "Earth" => Some(MagicType::Earth),
-            "Air" => Some(MagicType::Air),
+            "Fire" | "Fire (no proficiency)" => Some(MagicType::Fire),
+            "Water" | "Water (no proficiency)" => Some(MagicType::Water),
+            "Earth" | "Earth (no proficiency)" => Some(MagicType::Earth),
+            "Air" | "Air (no proficiency)" => Some(MagicType::Air),
             _ => None,
         }
     }
@@ -1463,9 +1427,9 @@ impl SpellTargetType {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "Single" => Some(SpellTargetType::Single),
-            "SelfTarget" | "Self" => Some(SpellTargetType::SelfTarget),
-            "AreaOfEffect" | "Area Of Effect" => Some(SpellTargetType::AreaOfEffect),
-            "MultiTarget" | "Multi Target" => Some(SpellTargetType::MultiTarget),
+            "SelfTarget" => Some(SpellTargetType::SelfTarget),
+            "AreaOfEffect" => Some(SpellTargetType::AreaOfEffect),
+            "MultiTarget" => Some(SpellTargetType::MultiTarget),
             _ => None,
         }
     }
@@ -1485,23 +1449,23 @@ impl From<SpellTargetType> for u32 {
     }
 }
 
-/// Magic spell boolean flags
+/// Whether casting a spell requires a target.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u32)]
-pub enum MagicSpellFlag {
-    /// Flag is disabled/false
+pub enum TargetSelectionFlag {
+    /// The spell does not pick a target.
     #[default]
-    Disabled = 0,
-    /// Flag is enabled/true
-    Enabled = 1,
+    NotRequired = 0,
+    /// The spell picks a target.
+    Required = 1,
 }
 
-impl MagicSpellFlag {
+impl TargetSelectionFlag {
     /// Convert from u32 with validation
     pub fn from_u32(value: u32) -> Option<Self> {
         match value {
-            0 => Some(MagicSpellFlag::Disabled),
-            1 => Some(MagicSpellFlag::Enabled),
+            0 => Some(TargetSelectionFlag::NotRequired),
+            1 => Some(TargetSelectionFlag::Required),
             _ => None,
         }
     }
@@ -1514,39 +1478,39 @@ impl MagicSpellFlag {
     /// Convert from display name
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
-            "Disabled" => Some(MagicSpellFlag::Disabled),
-            "Enabled" => Some(MagicSpellFlag::Enabled),
+            "NotRequired" => Some(TargetSelectionFlag::NotRequired),
+            "Required" => Some(TargetSelectionFlag::Required),
             _ => None,
         }
     }
 }
 
-impl TryFrom<u32> for MagicSpellFlag {
+impl TryFrom<u32> for TargetSelectionFlag {
     type Error = &'static str;
 
     fn try_from(value: u32) -> Result<Self, Self::Error> {
-        MagicSpellFlag::from_u32(value).ok_or("Invalid magic spell flag value")
+        TargetSelectionFlag::from_u32(value).ok_or("Invalid target selection flag value")
     }
 }
 
-impl From<MagicSpellFlag> for u32 {
-    fn from(flag: MagicSpellFlag) -> Self {
+impl From<TargetSelectionFlag> for u32 {
+    fn from(flag: TargetSelectionFlag) -> Self {
         flag.value()
     }
 }
 
-impl From<MagicSpellFlag> for bool {
-    fn from(flag: MagicSpellFlag) -> Self {
-        flag == MagicSpellFlag::Enabled
+impl From<TargetSelectionFlag> for bool {
+    fn from(flag: TargetSelectionFlag) -> Self {
+        flag == TargetSelectionFlag::Required
     }
 }
 
-impl From<bool> for MagicSpellFlag {
+impl From<bool> for TargetSelectionFlag {
     fn from(value: bool) -> Self {
         if value {
-            MagicSpellFlag::Enabled
+            TargetSelectionFlag::Required
         } else {
-            MagicSpellFlag::Disabled
+            TargetSelectionFlag::NotRequired
         }
     }
 }
@@ -1924,11 +1888,14 @@ mod tests {
     fn test_edit_item_effect_conversion() {
         assert_eq!(EditItemEffect::from_i16(0), Some(EditItemEffect::None));
         assert_eq!(EditItemEffect::from_i16(1), Some(EditItemEffect::Fire));
-        assert_eq!(EditItemEffect::from_i16(2), Some(EditItemEffect::ManaDrain));
+        assert_eq!(
+            EditItemEffect::from_i16(2),
+            Some(EditItemEffect::HealthLeech)
+        );
         assert_eq!(EditItemEffect::from_i16(99), None);
 
-        assert_eq!(i16::from(EditItemEffect::ManaDrain), 2);
-        assert_eq!(EditItemEffect::ManaDrain.value(), 2);
+        assert_eq!(i16::from(EditItemEffect::HealthLeech), 2);
+        assert_eq!(EditItemEffect::HealthLeech.value(), 2);
     }
 
     #[test]
@@ -2046,15 +2013,56 @@ mod tests {
     }
 
     #[test]
-    fn test_magic_spell_flag_conversion() {
-        assert_eq!(MagicSpellFlag::from_u32(0), Some(MagicSpellFlag::Disabled));
-        assert_eq!(MagicSpellFlag::from_u32(1), Some(MagicSpellFlag::Enabled));
-        assert_eq!(MagicSpellFlag::from_u32(99), None);
+    fn test_target_selection_flag_conversion() {
+        assert_eq!(
+            TargetSelectionFlag::from_u32(0),
+            Some(TargetSelectionFlag::NotRequired)
+        );
+        assert_eq!(
+            TargetSelectionFlag::from_u32(1),
+            Some(TargetSelectionFlag::Required)
+        );
+        assert_eq!(TargetSelectionFlag::from_u32(99), None);
 
-        assert_eq!(u32::from(MagicSpellFlag::Enabled), 1);
-        assert_eq!(MagicSpellFlag::Enabled.value(), 1);
-        assert!(bool::from(MagicSpellFlag::Enabled));
-        assert_eq!(MagicSpellFlag::from(true), MagicSpellFlag::Enabled);
+        assert_eq!(u32::from(TargetSelectionFlag::Required), 1);
+        assert_eq!(TargetSelectionFlag::Required.value(), 1);
+        assert!(bool::from(TargetSelectionFlag::Required));
+        assert_eq!(
+            TargetSelectionFlag::from(true),
+            TargetSelectionFlag::Required
+        );
+    }
+
+    #[test]
+    fn test_enum_from_name_accepts_current_names() {
+        assert_eq!(
+            EditItemEffect::from_name("HealthLeech"),
+            Some(EditItemEffect::HealthLeech)
+        );
+        assert_eq!(
+            HealItemFlag::from_name("Active"),
+            Some(HealItemFlag::Active)
+        );
+        assert_eq!(
+            SpellTargetType::from_name("SelfTarget"),
+            Some(SpellTargetType::SelfTarget)
+        );
+        assert_eq!(
+            SpellTargetType::from_name("AreaOfEffect"),
+            Some(SpellTargetType::AreaOfEffect)
+        );
+        assert_eq!(
+            SpellTargetType::from_name("MultiTarget"),
+            Some(SpellTargetType::MultiTarget)
+        );
+        assert_eq!(
+            TargetSelectionFlag::from_name("NotRequired"),
+            Some(TargetSelectionFlag::NotRequired)
+        );
+        assert_eq!(
+            TargetSelectionFlag::from_name("Required"),
+            Some(TargetSelectionFlag::Required)
+        );
     }
 
     #[test]
@@ -2164,12 +2172,10 @@ mod tests {
         assert_wire_fallback!(NpcRoleResult, i32, from_i32, 1, i32::MIN);
         assert_wire_fallback!(NpcInteractionMode, i32, from_i32, 1, i32::MIN);
         assert_wire_fallback!(TriStateFlag, i32, from_i32, 1, i32::MIN);
-        assert_wire_fallback!(SmallRange0to3, i32, from_i32, 3, i32::MIN);
-        assert_wire_fallback!(SmallRange0to3, u8, from_u8, 3, 254);
         assert_wire_fallback!(HealItemFlag, u8, from_u8, 1, 254);
         assert_wire_fallback!(MagicType, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(SpellTargetType, u32, from_u32, 1, u32::MAX);
-        assert_wire_fallback!(MagicSpellFlag, u32, from_u32, 1, u32::MAX);
+        assert_wire_fallback!(TargetSelectionFlag, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(MagicSpellConstant, u32, from_u32, 1, u32::MAX);
         assert_wire_fallback!(NpcLookingDirection, i32, from_i32, 7, i32::MIN);
         assert_wire_fallback!(ProductType, i32, from_i32, 2, i32::MIN);

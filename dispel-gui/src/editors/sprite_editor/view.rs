@@ -327,6 +327,11 @@ fn view_zoom_controls(viewer: &SpriteViewerState) -> Element<'_, Message> {
 
 // ── Frame thumbnail strip ─────────────────────────────────────────────────────
 
+#[cfg(test)]
+pub(crate) fn frame_strip_for_test(viewer: &SpriteViewerState) -> Element<'_, Message> {
+    view_frame_strip(viewer)
+}
+
 fn view_frame_strip(viewer: &SpriteViewerState) -> Element<'_, Message> {
     if viewer.frames.is_empty() {
         return Space::new().into();
@@ -361,11 +366,14 @@ fn view_frame_strip(viewer: &SpriteViewerState) -> Element<'_, Message> {
 
             // Right-click context menu on each thumbnail
             let context_entries = vec![
-                Entry::item("Insert Frame", sv(SpriteViewerMessage::InsertFrame)),
-                Entry::item("Duplicate Frame", sv(SpriteViewerMessage::DuplicateFrame)),
+                Entry::item("Insert Frame", sv(SpriteViewerMessage::InsertFrame(i))),
+                Entry::item(
+                    "Duplicate Frame",
+                    sv(SpriteViewerMessage::DuplicateFrame(i)),
+                ),
                 Entry::separator(),
                 if max_frames > 1 {
-                    Entry::item("Delete Frame", sv(SpriteViewerMessage::DeleteFrame))
+                    Entry::item("Delete Frame", sv(SpriteViewerMessage::DeleteFrame(i)))
                 } else {
                     Entry::disabled("Delete Frame")
                 },
@@ -402,7 +410,7 @@ fn view_edit_toolbar(viewer: &SpriteViewerState) -> Element<'_, Message> {
 
     let insert_btn = if has_frames {
         button(text("+ Insert").size(11))
-            .on_press(sv(SpriteViewerMessage::InsertFrame))
+            .on_press(sv(SpriteViewerMessage::InsertFrame(viewer.selected_frame)))
             .padding([3, 8])
             .style(style::chip)
     } else {
@@ -413,7 +421,9 @@ fn view_edit_toolbar(viewer: &SpriteViewerState) -> Element<'_, Message> {
 
     let dup_btn = if has_frames {
         button(text("⧉ Dup").size(11))
-            .on_press(sv(SpriteViewerMessage::DuplicateFrame))
+            .on_press(sv(SpriteViewerMessage::DuplicateFrame(
+                viewer.selected_frame,
+            )))
             .padding([3, 8])
             .style(style::chip)
     } else {
@@ -430,7 +440,7 @@ fn view_edit_toolbar(viewer: &SpriteViewerState) -> Element<'_, Message> {
             ]
             .spacing(2),
         )
-        .on_press(sv(SpriteViewerMessage::DeleteFrame))
+        .on_press(sv(SpriteViewerMessage::DeleteFrame(viewer.selected_frame)))
         .padding([3, 8])
         .style(style::chip)
     } else {

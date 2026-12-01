@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS edit_items
     offense               INTEGER,
     defense               INTEGER,
     magical_power         INTEGER,
-    modification_resistance INTEGER,
+    modification_cost INTEGER,
     reserved_byte         INTEGER,
     modifies_item         BOOLEAN,
     additional_effect     INTEGER

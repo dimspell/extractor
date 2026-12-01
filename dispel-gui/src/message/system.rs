@@ -8,16 +8,22 @@ pub enum SystemMessage {
     Undo,
     Redo,
     Save,
-    IndexLoaded(Result<crate::indexation::search_index::SearchIndex, String>),
-    CacheIndexationComplete(crate::indexation::file_index_cache::FileIndexCache),
-    CacheIndexationFailed,
+    /// Index result tagged with the game path that requested it.
+    IndexLoaded(
+        String,
+        Result<crate::indexation::search_index::SearchIndex, String>,
+    ),
+    /// Cache result tagged with the game path that requested it.
+    CacheIndexationComplete(String, crate::indexation::file_index_cache::FileIndexCache),
+    CacheIndexationFailed(String),
     IndexSaveRequested,
     IndexComplete,
     IndexSaveComplete,
     RebuildIndex,
     ClearWorkspace,
     BrowseSharedGamePath,
-    FileTreeScanned(FileTree),
+    /// Scan result tagged with the game path that requested it.
+    FileTreeScanned(String, FileTree),
     FileSelected {
         field: String,
         path: Option<PathBuf>,

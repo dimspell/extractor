@@ -218,23 +218,29 @@ fn labeled_input<'a>(label: &'a str, value: &'a str, path: &'static str) -> Elem
 
 fn tail_section(editor: &SaveIfoEditorState) -> Element<'_, Message> {
     let buffers = &editor.tail_buffers;
-    let counts = row![
-        container(text("Payload counts").style(style::subtle_text)).width(140.0),
-        text_input("", &buffers.payload_counts[0])
-            .on_input(|v| count_msg(0, v))
-            .width(90.0),
-        text_input("", &buffers.payload_counts[1])
-            .on_input(|v| count_msg(1, v))
-            .width(90.0),
-        text_input("", &buffers.payload_counts[2])
-            .on_input(|v| count_msg(2, v))
-            .width(90.0),
-        text_input("", &buffers.payload_counts[3])
-            .on_input(|v| count_msg(3, v))
-            .width(90.0),
+    let strides = column![
+        labeled_input(
+            "Monster stride:",
+            &buffers.journal_strides[0],
+            "tail.journal_strides.0"
+        ),
+        labeled_input(
+            "NPC stride:",
+            &buffers.journal_strides[1],
+            "tail.journal_strides.1"
+        ),
+        labeled_input(
+            "Spell stride:",
+            &buffers.journal_strides[2],
+            "tail.journal_strides.2"
+        ),
+        labeled_input(
+            "Extra stride:",
+            &buffers.journal_strides[3],
+            "tail.journal_strides.3"
+        ),
     ]
-    .spacing(8)
-    .align_y(iced::alignment::Vertical::Center);
+    .spacing(4);
 
     column![
         text("Global state").size(16),
@@ -242,17 +248,10 @@ fn tail_section(editor: &SaveIfoEditorState) -> Element<'_, Message> {
         labeled_input("Tmp key", &buffers.game_tmp_key, "tail.game_tmp_key"),
         labeled_input("Map id", &buffers.map_id, "tail.map_id"),
         labeled_input("Reserved", &buffers.reserved, "tail.reserved"),
-        counts,
+        strides,
     ]
     .spacing(8)
     .into()
-}
-
-fn count_msg(index: usize, value: String) -> Message {
-    Message::save_ifo(SaveIfoEditorMessage::FieldChanged(
-        format!("tail.payload_counts.{index}"),
-        value,
-    ))
 }
 
 fn status_bar(editor: &SaveIfoEditorState) -> Element<'_, Message> {
@@ -323,4 +322,24 @@ fn failed_view(error: &str) -> Element<'_, Message> {
     .center_x(Length::Fill)
     .padding(24)
     .into()
+}
+
+#[cfg(all(test, feature = "iced_test"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_tail_section_names_journal_strides() {
+        let editor = SaveIfoEditorState::default();
+        let mut ui = iced_test::simulator(tail_section(&editor));
+        for label in [
+            "Monster stride:",
+            "NPC stride:",
+            "Spell stride:",
+            "Extra stride:",
+        ] {
+            ui.find(label)
+                .unwrap_or_else(|_| panic!("missing label {label}"));
+        }
+    }
 }

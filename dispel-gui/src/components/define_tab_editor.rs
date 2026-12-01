@@ -209,14 +209,18 @@ macro_rules! define_tab_editor {
                         )
                     }
                     [<$Name EditorMessage>]::AddEntry => {
-                        $crate::update::editor::tab::add_entry(
+                        let task = $crate::update::editor::tab::add_entry(
                             &mut app.state.editors.$field, tab_id,
-                        )
+                        );
+                        app.state.workspace.mark_modified();
+                        task
                     }
                     [<$Name EditorMessage>]::RemoveEntry(index) => {
-                        $crate::update::editor::tab::remove_entry(
+                        let task = $crate::update::editor::tab::remove_entry(
                             &mut app.state.editors.$field, tab_id, index,
-                        )
+                        );
+                        app.state.workspace.mark_modified();
+                        task
                     }
                     [<$Name EditorMessage>]::Saved(saved_tab_id, result) => {
                         if result.is_ok() {

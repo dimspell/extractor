@@ -17,7 +17,9 @@ pub enum TilesetEditorMessage {
     CloseExportDialog,
     SetExportFormat(TileExportFormat),
     ChooseExportDir,
-    ExportDirChosen(Option<PathBuf>),
+    /// Folder selection result, tagged with the tab that opened the dialog.
+    ExportDirChosen(usize, Option<PathBuf>),
     ExportConfirm,
-    ExportDone(Result<String, String>),
+    /// Export result, tagged with the tab that issued the export.
+    ExportDone(usize, Result<String, String>),
 }

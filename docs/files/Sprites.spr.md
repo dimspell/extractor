@@ -1,19 +1,16 @@
-# *.spr — Sprite File Format
-
-> **DISPEL®** is a registered trademark. This project is not affiliated with,
-> endorsed by, or sponsored by the trademark owner.
+# *.spr: sprite file format
 
 ## Scope
 
-This document describes the `.spr` layout that this project reads and writes.
-All integer values use little-endian byte order.
+The tool reads and writes `.spr` files with this layout. All integer values use
+little-endian byte order.
 
 ## File Summary
 
 - **Extension:** `.spr`
 - **Data:** counted sequence records
 - **Pixel data:** one or two bytes per pixel
-- **Two-byte formats:** RGB555 or RGB565
+- **Two-byte format:** RGB565 for shipped assets; RGB555 is a legacy compatibility option
 
 ## File Layout
 
@@ -58,12 +55,21 @@ Each frame has a 44-byte header followed by its pixel data.
 
 | Offset | Size | Description |
 |---|---:|---|
-| `0` | 24 bytes | Reserved data |
+| `0` | 4 bytes | Rectangle left edge (`i32`) |
+| `4` | 4 bytes | Rectangle top edge (`i32`) |
+| `8` | 4 bytes | Rectangle right edge (`i32`) |
+| `12` | 4 bytes | Rectangle bottom edge (`i32`) |
+| `16` | 4 bytes | Frame offset X (`i32`) |
+| `20` | 4 bytes | Frame offset Y (`i32`) |
 | `24` | 4 bytes | Origin X (`i32`) |
 | `28` | 4 bytes | Origin Y (`i32`) |
 | `32` | 4 bytes | Width in pixels (`i32`) |
 | `36` | 4 bytes | Height in pixels (`i32`) |
 | `40` | 4 bytes | Pixel count (`u32`) |
+
+The right edge is the left edge plus the frame width. The bottom edge is the
+top edge plus the frame height. The tool reads these edges and the offset
+dwords as named fields. A frame write keeps all 44 header bytes.
 
 The pixel data begins immediately after the frame header.
 
@@ -75,7 +81,7 @@ pixel_data_size = pixel_count × bytes_per_pixel
 
 ## Two-Byte Pixel Data
 
-Two-byte pixels use RGB555 or RGB565 packing.
+Shipped assets use RGB565 packing. RGB555 is a legacy compatibility option and is not used by shipped assets.
 
 | Format | Red | Green | Blue |
 |---|---|---|---|
@@ -89,16 +95,17 @@ to export this value as opaque `#000000`.
 
 ### Format Selection
 
-The layout has no field that selects RGB555 or RGB565.
+The layout has no field that selects RGB555 or RGB565. Shipped assets use
+RGB565, so that is the expected format for every two-byte archive.
 
-The parser uses this rule for an archive with two-byte pixels:
+The bit-15 classifier is a legacy compatibility option only:
 
 1. If a non-zero pixel has bit 15 set, use RGB565.
 2. Otherwise, use RGB555.
 3. If all pixels are zero, use RGB565.
 
-This rule cannot identify an RGB565 archive that never sets bit 15. Add an
-explicit format option if such a file needs different handling.
+The classifier cannot identify an RGB565 archive that never sets bit 15. It is
+retained for compatibility and does not change how shipped assets are encoded.
 
 ## Frame Position
 

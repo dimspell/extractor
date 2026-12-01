@@ -13,6 +13,7 @@ pub mod editor_registry;
 pub mod editors;
 pub mod indexation;
 pub mod message;
+pub mod paths;
 pub mod subscriptions;
 
 pub mod platform;

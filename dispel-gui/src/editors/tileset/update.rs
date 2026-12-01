@@ -6,7 +6,14 @@ use iced::Task;
 use std::path::PathBuf;
 
 pub fn handle(message: TilesetEditorMessage, app: &mut App) -> Task<crate::message::Message> {
-    let tab_id = app.state.workspace.active_tab_id().as_usize();
+    // Async results carry their tab id so a result that resolves after a tab
+    // switch still reaches the editor that issued it.
+    let tab_id = match &message {
+        TilesetEditorMessage::ExportDirChosen(id, _) | TilesetEditorMessage::ExportDone(id, _) => {
+            *id
+        }
+        _ => app.state.workspace.active_tab_id().as_usize(),
+    };
 
     let Some(editor) = app.state.editors.tileset_editors.get_mut(&tab_id) else {
         return Task::none();
@@ -38,14 +45,14 @@ pub fn handle(message: TilesetEditorMessage, app: &mut App) -> Task<crate::messa
                         .await
                         .map(|h| h.path().to_path_buf())
                 },
-                |path| {
+                move |path| {
                     crate::message::Message::Editor(crate::message::EditorMessage::Tileset(
-                        TilesetEditorMessage::ExportDirChosen(path),
+                        TilesetEditorMessage::ExportDirChosen(tab_id, path),
                     ))
                 },
             );
         }
-        TilesetEditorMessage::ExportDirChosen(path) => {
+        TilesetEditorMessage::ExportDirChosen(_, path) => {
             if let Some(ref mut dlg) = editor.export_dialog {
                 dlg.export_dir = path;
                 dlg.status = ExportStatus::Idle;
@@ -70,14 +77,14 @@ pub fn handle(message: TilesetEditorMessage, app: &mut App) -> Task<crate::messa
 
             return Task::perform(
                 perform_export(format, source_path, tile_name, export_dir),
-                |result| {
+                move |result| {
                     crate::message::Message::Editor(crate::message::EditorMessage::Tileset(
-                        TilesetEditorMessage::ExportDone(result),
+                        TilesetEditorMessage::ExportDone(tab_id, result),
                     ))
                 },
             );
         }
-        TilesetEditorMessage::ExportDone(result) => {
+        TilesetEditorMessage::ExportDone(_, result) => {
             if let Some(ref mut dlg) = editor.export_dialog {
                 dlg.status = match result {
                     Ok(msg) => ExportStatus::Done(msg),

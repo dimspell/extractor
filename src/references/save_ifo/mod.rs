@@ -29,8 +29,8 @@ pub struct SaveIfo {
     pub map_id: u32,
     /// Reserved word; observed zero in all known files.
     pub reserved: u32,
-    /// Element counts snapshotted for traversing `game.tmp` payloads.
-    pub payload_counts: [u32; 4],
+    /// Per-journal record strides used when traversing `game.tmp`.
+    pub journal_strides: [u32; 4],
 }
 
 impl Default for SaveIfo {
@@ -41,7 +41,7 @@ impl Default for SaveIfo {
             game_tmp_key: 0,
             map_id: 0,
             reserved: 0,
-            payload_counts: [0; 4],
+            journal_strides: [0; 4],
         }
     }
 }
@@ -105,8 +105,8 @@ impl SaveIfo {
         let game_tmp_key = cursor.read_u32::<LittleEndian>()?;
         let map_id = cursor.read_u32::<LittleEndian>()?;
         let reserved = cursor.read_u32::<LittleEndian>()?;
-        let mut payload_counts = [0u32; 4];
-        for count in payload_counts.iter_mut() {
+        let mut journal_strides = [0u32; 4];
+        for count in journal_strides.iter_mut() {
             *count = cursor.read_u32::<LittleEndian>()?;
         }
 
@@ -127,7 +127,7 @@ impl SaveIfo {
             game_tmp_key,
             map_id,
             reserved,
-            payload_counts,
+            journal_strides,
         })
     }
 
@@ -155,7 +155,7 @@ impl SaveIfo {
         writer.write_u32::<LittleEndian>(self.game_tmp_key)?;
         writer.write_u32::<LittleEndian>(self.map_id)?;
         writer.write_u32::<LittleEndian>(self.reserved)?;
-        for count in &self.payload_counts {
+        for count in &self.journal_strides {
             writer.write_u32::<LittleEndian>(*count)?;
         }
         Ok(())
@@ -181,4 +181,18 @@ impl Extractor for SaveIfo {
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_journal_strides_key_deserializes() {
+        let mut value = serde_json::to_value(SaveIfo::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.insert(
+            "journal_strides".to_string(),
+            serde_json::json!([11, 22, 33, 44]),
+        );
+        let ifo: SaveIfo = serde_json::from_value(value).unwrap();
+        assert_eq!(ifo.journal_strides, [11, 22, 33, 44]);
+    }
+}

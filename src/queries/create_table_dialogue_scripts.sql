@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS dialogue_scripts(
     dialog_file_id INTEGER NOT NULL,
     id INTEGER NOT NULL,
     required_event_id INTEGER,
-    next_dialog_to_check INTEGER,
+    fallback_dialog_id INTEGER,
     dialog_type INTEGER,
     dialog_owner INTEGER,
     dialog_id INTEGER,

@@ -172,8 +172,8 @@ impl PostEventsData {
 /// reaches its movement milestone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct WalkMilestoneRecord {
-    /// Event id. `400`; `10`/`100`/`200`/`300` when the
-    /// walk-freshness counter is active; ascending global counter across saves.
+    /// Countdown kind. `400`, or `10`/`100`/`200`/`300` while the walk
+    /// freshness countdown is active. Descending values, not an event id.
     pub id: u32,
     /// Walk direction (animation-step direction, 0-7).
     pub direction: u32,
@@ -193,7 +193,7 @@ pub struct WalkMilestoneRecord {
 /// The record is created when the active path reaches its completion point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct WalkCompletionRecord {
-    /// Event id. `2000`; ascending global counter across saves.
+    /// Countdown kind. `2000` for a completed walk cycle; not an event id.
     pub id: u32,
     /// Normalized walk direction (0-3; walk directions 4-7 map to 0-3).
     pub direction: u32,
@@ -206,4 +206,24 @@ pub struct WalkCompletionRecord {
     pub x: u32,
     /// Y coordinate.
     pub y: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_walk_records_describe_countdown_kinds() {
+        let source = include_str!("events.rs");
+        let docs = include_str!("../../../docs/files/SaveFile.md");
+        for text in [source, docs] {
+            assert!(
+                text.contains("countdown"),
+                "countdown description is missing"
+            );
+            let stale_claim = format!("ascending {} counter", "global");
+            assert!(
+                !text.contains(&stale_claim),
+                "the counter claim must be gone"
+            );
+        }
+    }
 }

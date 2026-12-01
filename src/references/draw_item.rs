@@ -76,10 +76,16 @@ impl Extractor for DrawItem {
                 continue;
             }
 
-            let map_id = parts[0].parse::<i32>().unwrap();
-            let x_coord = parts[1].parse::<i32>().unwrap();
-            let y_coord = parts[2].parse::<i32>().unwrap();
-            let encoded_item_id = parts[3].parse::<i32>().unwrap();
+            // A bad column makes the row unusable; skip it rather than
+            // aborting the whole scan on user-editable text.
+            let (Some(map_id), Some(x_coord), Some(y_coord), Some(encoded_item_id)) = (
+                parts[0].trim().parse::<i32>().ok(),
+                parts[1].trim().parse::<i32>().ok(),
+                parts[2].trim().parse::<i32>().ok(),
+                parts[3].trim().parse::<i32>().ok(),
+            ) else {
+                continue;
+            };
 
             draw_items.push(DrawItem {
                 map_id,
@@ -159,6 +165,17 @@ mod tests {
         assert_eq!(items[0].map_id, 2);
         assert_eq!(items[0].item.item_id(), 1);
         assert_eq!(items[0].item.item_type(), Some(ItemTypeId::NoItem)); // byte[1]=0 → no match → NoItem
+    }
+
+    #[test]
+    fn test_parse_skips_row_with_non_numeric_column() {
+        let data = b"(1,10,20,MistvaleInvalid)\n(2,30,40,517)\n";
+        let mut c = Cursor::new(data.as_ref());
+        let items =
+            DrawItem::parse(&mut c, data.len() as u64).expect("a bad column must not panic");
+        assert_eq!(items.len(), 1, "only the well-formed row survives");
+        assert_eq!(items[0].map_id, 2);
+        assert_eq!(items[0].item.raw(), 517);
     }
 
     #[test]

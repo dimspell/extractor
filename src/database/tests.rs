@@ -24,7 +24,7 @@ fn weapon_bytes(name: &str, base_price: i32, weapon_item_id: i32, attack: i16) -
     rec.extend(vec![0u8; 8]); // hp, mp, str, agi
     rec.extend(vec![0u8; 8]); // wis, con, dodge, to_hit
     rec.extend_from_slice(&attack.to_le_bytes());
-    rec.extend(vec![0u8; 26]); // defense, magical_str, durability, pads, reqs
+    rec.extend(vec![0u8; 26]); // defense, magical_str, modification_budget, pads, reqs
     assert_eq!(rec.len(), 284);
 
     let mut data = 1i32.to_le_bytes().to_vec();
@@ -188,7 +188,8 @@ fn test_insert_replace_is_idempotent_for_keyed_table() {
 #[test]
 fn test_import_sprite_files_skips_corrupt_file_and_imports_valid_one() {
     use crate::sprite::{
-        SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence, write_sprite_to_path,
+        FrameHeader, SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence,
+        write_sprite_to_path,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -203,7 +204,7 @@ fn test_import_sprite_files_skips_corrupt_file_and_imports_valid_one() {
 
     // Two RGB565 pixels per frame so a clean import yields exactly two rows.
     let frame = SpriteFrameData {
-        unknown: [0u8; 24],
+        header: FrameHeader::default(),
         origin_x: 0,
         origin_y: 0,
         width: 2,
@@ -268,7 +269,8 @@ fn test_import_sprite_files_skips_corrupt_file_and_imports_valid_one() {
 #[test]
 fn test_import_sprite_files_rolls_back_on_insert_failure() {
     use crate::sprite::{
-        SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence, write_sprite_to_path,
+        FrameHeader, SpriteFile, SpriteFrameData, SpritePixelFormat, SpriteSequence,
+        write_sprite_to_path,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -282,7 +284,7 @@ fn test_import_sprite_files_rolls_back_on_insert_failure() {
     std::fs::create_dir_all(&dir).expect("create temp game dir");
 
     let frame = SpriteFrameData {
-        unknown: [0u8; 24],
+        header: FrameHeader::default(),
         origin_x: 0,
         origin_y: 0,
         width: 1,

@@ -1,21 +1,19 @@
 # Store.db
 
-> DISPEL® is a registered trademark. This project is not affiliated with, endorsed by, or sponsored by the trademark
-> owner.
-
 ## File Information
 
 ### Overview
 
-Binary database file that defines shops and inns with inventories, prices, merchant dialogue, and economic behavior for
-the game's commerce system.
+The tool reads `Store.db` as shop and inn records. Each record holds a name, a cost, product slots and text fields.
 
 ### File Structure
 
-**Location**: `CharacterInGame/STORE.DB`
-**Encoding**: Binary (Little-Endian)
-**Text Encoding**: WINDOWS-1250 **Header**: 4-byte record count **Record Size**: 948 bytes **Total Records**: Variable
-(determined by header)
+- **Location**: `CharacterInGame/STORE.DB`
+- **Encoding**: Binary (Little-Endian)
+- **Text Encoding**: WINDOWS-1250
+- **Header**: 4-byte record count
+- **Record Size**: 948 bytes
+- **Total Records**: Variable (determined by header)
 
 ### Binary Format
 
@@ -25,13 +23,10 @@ the game's commerce system.
 
 [Records: 948 bytes each]
 - name: 32 bytes (WINDOWS-1250, null-padded)
-- inn_night_cost: i32 (determines record type)
-- IF inn_night_cost > 0 (Inn):
-  - 144 bytes padding (price modifier + 15 product slots, all zero)
-- ELSE (Shop):
-  - price_modifier: i16 (percentage applied to item prices)
-  - products: 15 × (i16, i16) slots (type, item_id), terminated by type = 0
-  - 82 bytes padding
+- inn_night_cost: i32 (>0 means lodging is offered)
+- price_modifier: i16 (percentage applied to item prices)
+- products: 15 × (i16, i16) slots (type, item_id), terminated by type = 0
+- 82 bytes padding
 - invitation: 512 bytes (WINDOWS-1250, null-padded)
 - haggle_success: 128 bytes (WINDOWS-1250, null-padded)
 - haggle_fail: 128 bytes (WINDOWS-1250, null-padded)
@@ -43,36 +38,34 @@ the game's commerce system.
 |----------------|------|--------|------------------------------------------------|
 | index          | N/A  | i32    | Record index (assigned during parsing)         |
 | store_name     | 32   | string | Shop/Inn name (WINDOWS-1250 encoded)           |
-| inn_night_cost | 4    | i32    | Night cost (>0 = inn, 0 = shop)                |
-| price_modifier | 2    | i16    | Percentage applied to item prices (shops only) |
-| products       | 60   | array  | Product list (shops only, up to 15 slots)      |
-| padding        | 82   | bytes  | Always zero (shops)                            |
+| inn_night_cost | 4    | i32    | Night cost (>0 = lodging offered)              |
+| price_modifier | 2    | i16    | Percentage applied to item prices              |
+| products       | 60   | array  | Product list (up to 15 slots)                  |
+| padding        | 82   | bytes  | Always zero                                    |
 | invitation     | 512  | string | Merchant greeting (WINDOWS-1250)               |
 | haggle_success | 128  | string | Successful haggle response                     |
 | haggle_fail    | 128  | string | Failed haggle response                         |
 
 ### Store Types
 
-**Inn (inn_night_cost > 0):**
+**Lodging offered (inn_night_cost > 0):**
 
-- No products (144 bytes padding)
-- Provides rest/healing services
-- Nightly accommodation cost
-- Dialogue for innkeeper
+- Up to 15 product slots, like any other record
+- A nightly cost value and a price modifier
+- Text fields
 
 **Shop (inn_night_cost = 0):**
 
-- Product inventory (up to 15 items)
-- Sells goods and equipment
-- Price modifier affects economy
-- Merchant dialogue and haggling
+- Up to 15 product slots
+- A price modifier
+- Text fields
 
 ### Product Structure
 
 **ProductType Enum:**
 
 - **1**: Weapon - Weapons and armor
-- **2**: Healing - Healing items (potions, etc.)
+- **2**: potions and other healing items
 - **3**: EditItem - Editable/modifiable equipment
 - **4**: MiscItem - Miscellaneous items
 
@@ -85,17 +78,16 @@ the game's commerce system.
 
 ### Price Modifier & Pricing Formulas
 
-The `price_modifier` field is a signed percentage applied to an item's base price:
+The tool reads `price_modifier` as a signed percentage. The documented pricing equations are:
 
 ```
 buy_price  = base_price + (price_modifier * base_price) / 100
 sell_price = base_price/2 + (price_modifier * (base_price/2)) / 100
 ```
 
-- **Buy price**: the player pays `base_price * (1 + price_modifier/100)`.
-- **Sell price**: the shop pays the player `(base_price/2) * (1 + price_modifier/100)`
-  (items sell at half their base price, then the modifier is applied).
-- A positive modifier raises prices (e.g. `10` → +10%); a negative modifier lowers them.
+- Buy price: `base_price * (1 + price_modifier/100)`.
+- Sell price: `(base_price/2) * (1 + price_modifier/100)`. The tool halves the base price before it applies the modifier.
+- A positive modifier raises prices, for example `10` for +10%. A negative modifier lowers them.
 - A value of `0` means the shop sells at the item's unmodified base price.
 
 ### Data Structure
@@ -134,8 +126,8 @@ Offset | Size | Field | Description
 
 ### Special Values
 
-- **inn_night_cost > 0**: Inn record (no products)
-- **inn_night_cost = 0**: Shop record (with products)
+- **inn_night_cost > 0**: lodging offered; products are still present
+- **inn_night_cost = 0**: shop record
 
 ### Example Structures
 

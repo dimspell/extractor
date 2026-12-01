@@ -48,6 +48,7 @@ mod snf_editor_tests {
     fn app_with_snf_editor_loaded() -> App {
         let mut app = app_with_snf_editor();
         let tone = SnfFile {
+            format_size_word: 8,
             pcmaudio_format: 1,
             number_of_channels: 1,
             sample_rate: 8000,
@@ -352,6 +353,7 @@ mod audio_viewer_tests {
 
     fn synthetic_tone() -> SnfFile {
         SnfFile {
+            format_size_word: 8,
             pcmaudio_format: 1,
             number_of_channels: 1,
             sample_rate: 8000,

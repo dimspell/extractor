@@ -13,8 +13,50 @@ use crate::style;
 use gui_widgets::components::modal;
 use gui_widgets::{RowFlags, TableWidget};
 
-/// Journal section: sub-tabs (Main/Side/Trade) + table per section.
+/// Journal section: header panel, sub-tabs (Main/Side/Trade) + table per section.
 pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
+    let header_panel = match state.save_file.as_ref() {
+        Some(save) => {
+            use crate::editors::save_file_viewer::helpers::{label_row, section_header};
+            let header = &save.journal.header;
+            let marker = &header.map_marker_discovery;
+            let flags: Vec<String> = marker
+                .layer_0
+                .iter()
+                .chain(marker.layer_1.iter())
+                .chain(marker.layer_2.iter())
+                .map(|flag| flag.to_string())
+                .collect();
+            iced::widget::Column::new()
+                .push(section_header("Journal Header"))
+                .push(label_row("View mode", header.is_world_map_open.to_string()))
+                .push(label_row(
+                    "Selected layer",
+                    header.selected_map_layer.to_string(),
+                ))
+                .push(label_row(
+                    "Active section",
+                    header.active_section.to_string(),
+                ))
+                .push(label_row(
+                    "First visible",
+                    format!("{:?}", header.section_first_visible_entries),
+                ))
+                .push(label_row(
+                    "Selected rows",
+                    format!("{:?}", header.section_selected_entries),
+                ))
+                .push(label_row(
+                    "Entry counts",
+                    format!("{:?}", header.section_entry_counts),
+                ))
+                .push(label_row("Marker flags", flags.join(" ")))
+                .spacing(2)
+                .padding(8)
+        }
+        None => iced::widget::Column::new(),
+    };
+
     // Sub-tab bar
     let sections = [
         (JournalSection::Main, "Main"),
@@ -190,5 +232,9 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
         _ => container(text("No entries")).width(Fill).padding(16).into(),
     };
 
-    Column::<Message>::new().push(tab_bar).push(table).into()
+    Column::<Message>::new()
+        .push(header_panel)
+        .push(tab_bar)
+        .push(table)
+        .into()
 }

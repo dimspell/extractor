@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::widget::{button, column, container, row, text};
@@ -6,8 +6,8 @@ use iced::{Element, Fill, Font, Task, Theme};
 
 use hexedit::ui::theme::ThemeVariant;
 use hexedit::{
-    AppMessage, EncodingEntry, HexEditorApp, HexEditorConfig, HexEditorDocument, HexEditorMessage,
-    HexEditorState, SaveOutcome, SaveRequest, WriteMode, app_update, app_view, standalone_config,
+    AppMessage, EncodingEntry, HexEditorApp, HexEditorConfig, HexEditorMessage, SaveOutcome,
+    SaveRequest, WriteMode, app_update, app_view, document_with_settings, standalone_config,
 };
 
 /// Settings persisted to `~/.config/hexedit/settings.json`.
@@ -36,11 +36,49 @@ fn settings_path() -> PathBuf {
     p
 }
 
+/// True when the named encoding has an encoder that emits its own bytes.
+/// `encoding_rs` reports UTF-16 as UTF-8 on encode, so those labels must not
+/// stay in the persisted custom list.
+fn has_real_encoder(entry: &EncodingEntry) -> bool {
+    match encoding_rs::Encoding::for_label(entry.encoding_name.as_bytes()) {
+        Some(enc) => enc.output_encoding().name() == enc.name(),
+        None => false,
+    }
+}
+
+fn sanitize_settings(mut settings: PersistedSettings) -> PersistedSettings {
+    let mut kept = Vec::with_capacity(settings.custom_encodings.len());
+    let mut removed = Vec::new();
+    for (idx, entry) in settings.custom_encodings.iter().enumerate() {
+        if has_real_encoder(entry) {
+            kept.push(entry.clone());
+        } else {
+            removed.push(idx);
+        }
+    }
+    // Remap from the end: each removal is applied to indices as they stood
+    // before that removal, so a surviving entry keeps its correct new index.
+    for idx in removed.into_iter().rev() {
+        hexedit::write_mode::remap_write_mode(&mut settings.write_mode, idx);
+    }
+    settings.custom_encodings = kept;
+    // Settings from older versions may name a custom slot past the end.
+    if let WriteMode::Custom(idx) = settings.write_mode
+        && idx >= settings.custom_encodings.len()
+    {
+        settings.write_mode = WriteMode::Hex;
+    }
+    settings
+}
+
 fn load_settings() -> PersistedSettings {
-    let path = settings_path();
-    match std::fs::read_to_string(&path) {
+    load_settings_from(&settings_path())
+}
+
+fn load_settings_from(path: &Path) -> PersistedSettings {
+    match std::fs::read_to_string(path) {
         Ok(json) => match serde_json::from_str(&json) {
-            Ok(settings) => settings,
+            Ok(settings) => sanitize_settings(settings),
             Err(e) => {
                 eprintln!("[hexedit] invalid settings file, using defaults: {e}");
                 PersistedSettings::default()
@@ -109,18 +147,13 @@ impl App {
         // the app stays empty and the welcome screen is shown.
         if !paths.is_empty() {
             for p in &paths {
-                app.documents.push(HexEditorDocument {
-                    state: HexEditorState::load_from_path(p),
-                    pinned: false,
-                });
+                app.documents.push(document_with_settings(
+                    p,
+                    persisted.write_mode,
+                    &persisted.custom_encodings,
+                ));
             }
             app.active_tab = Some(0);
-
-            // Apply persisted settings to every document.
-            for doc in &mut app.documents {
-                doc.state.write_mode = persisted.write_mode;
-                doc.state.custom_encodings = persisted.custom_encodings.clone();
-            }
         }
 
         (
@@ -137,15 +170,13 @@ impl App {
     /// the returned `SaveOutcome` onto its internal `SavedIntoRecording`
     /// message, clears the dirty flag and sets `state.status_msg`.
     fn editor_config(&self) -> HexEditorConfig {
-        let Some(active) = self.app.active_tab else {
-            return HexEditorConfig::default();
-        };
-        let Some(doc) = self.app.documents.get(active) else {
-            return HexEditorConfig::default();
-        };
-
-        let has_dirty = doc.state.provider.dirty_count() > 0;
+        let has_dirty = self
+            .app
+            .active_tab
+            .and_then(|idx| self.app.documents.get(idx))
+            .is_some_and(|doc| doc.state.provider.dirty_count() > 0);
         let settings_path = settings_path();
+        let persisted = load_settings_from(&settings_path);
 
         let save_port: hexedit::SavePort = Arc::new(|request: SaveRequest| {
             let SaveRequest { path, bytes } = request;
@@ -179,11 +210,12 @@ impl App {
 
         standalone_config(
             has_dirty,
-            doc.state.custom_encodings.clone(),
+            persisted.custom_encodings,
             Vec::new(),
             save_port,
             Some(on_write_mode_changed),
         )
+        .initial_write_mode(persisted.write_mode)
     }
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
@@ -291,6 +323,7 @@ impl App {
 mod tests {
     use super::*;
     use hexedit::ui::theme::{DARK_THEME, LIGHT_THEME};
+    use hexedit::{HexEditorDocument, HexEditorState};
 
     #[test]
     fn test_seed_for_variant_uses_that_palette() {
@@ -317,5 +350,143 @@ mod tests {
         app.app.active_tab = Some(0);
         app.app.documents[0].state.theme_variant = ThemeVariant::Light;
         assert_eq!(active_variant(&app), ThemeVariant::Light);
+    }
+
+    #[test]
+    fn test_files_picked_applies_persisted_settings() {
+        let settings_file = settings_path();
+        let previous = std::fs::read(&settings_file).ok();
+
+        let invented = PersistedSettings {
+            write_mode: WriteMode::Windows1250,
+            custom_encodings: vec![EncodingEntry {
+                label: "Mistvale Custom".to_string(),
+                encoding_name: "windows-1250".to_string(),
+            }],
+        };
+        std::fs::write(&settings_file, serde_json::to_string(&invented).unwrap()).unwrap();
+
+        let dir =
+            std::env::temp_dir().join(format!("hexedit_dialog_settings_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("GloomvalePadding.bin");
+        std::fs::write(&file, vec![0u8; 8]).unwrap();
+
+        let mut app = App {
+            app: HexEditorApp::new(),
+            status: String::new(),
+        };
+        let _task = app.update(Msg::FilesPicked(Some(vec![file.clone()])));
+
+        let actual = {
+            let state = &app.app.documents[0].state;
+            (state.write_mode, state.custom_encodings.clone())
+        };
+
+        std::fs::remove_file(&file).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+        match previous {
+            Some(bytes) => std::fs::write(&settings_file, bytes).unwrap(),
+            None => {
+                let _ = std::fs::remove_file(&settings_file);
+            }
+        }
+
+        assert_eq!(actual.0, WriteMode::Windows1250);
+        assert_eq!(actual.1, invented.custom_encodings);
+    }
+
+    #[test]
+    fn test_load_settings_drops_unsupported_custom_encodings() {
+        let dir =
+            std::env::temp_dir().join(format!("hexedit_sanitize_settings_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mixed = dir.join("InventedMixed.json");
+        let only_unsupported = dir.join("InventedUnsupported.json");
+
+        std::fs::write(
+            &mixed,
+            r#"{"write_mode":"Custom#1","custom_encodings":[{"label":"UTF-16LE","encoding_name":"UTF-16LE"},{"label":"Mistvale Valid","encoding_name":"windows-1250"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &only_unsupported,
+            r#"{"write_mode":"Custom#0","custom_encodings":[{"label":"UTF-16BE","encoding_name":"UTF-16BE"}]}"#,
+        )
+        .unwrap();
+
+        let loaded = load_settings_from(&mixed);
+        assert_eq!(
+            loaded.custom_encodings.len(),
+            1,
+            "the UTF-16 entry must be dropped on load"
+        );
+        assert_eq!(loaded.custom_encodings[0].label, "Mistvale Valid");
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Custom(0),
+            "the active custom mode must follow the surviving entry"
+        );
+
+        let loaded = load_settings_from(&only_unsupported);
+        assert!(loaded.custom_encodings.is_empty());
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Hex,
+            "a mode pointing at the dropped entry must not stay custom"
+        );
+
+        std::fs::remove_file(&mixed).unwrap();
+        std::fs::remove_file(&only_unsupported).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn test_load_settings_remaps_mode_after_multiple_removals() {
+        let dir = std::env::temp_dir().join(format!(
+            "hexedit_multi_removal_settings_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let surviving = dir.join("InventedSurviving.json");
+        let removed = dir.join("InventedRemoved.json");
+        let entries = r#"[{"label":"Mistvale UTF-16LE","encoding_name":"UTF-16LE"},{"label":"Duskhaven 1250","encoding_name":"windows-1250"},{"label":"Elderglen UTF-16BE","encoding_name":"UTF-16BE"},{"label":"Gloomvale 932","encoding_name":"Shift_JIS"}]"#;
+
+        std::fs::write(
+            &surviving,
+            format!(r#"{{"write_mode":"Custom#3","custom_encodings":{entries}}}"#),
+        )
+        .unwrap();
+        std::fs::write(
+            &removed,
+            format!(r#"{{"write_mode":"Custom#2","custom_encodings":{entries}}}"#),
+        )
+        .unwrap();
+
+        let loaded = load_settings_from(&surviving);
+        assert_eq!(
+            loaded
+                .custom_encodings
+                .iter()
+                .map(|e| e.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Duskhaven 1250", "Gloomvale 932"]
+        );
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Custom(1),
+            "the last surviving entry moves from index 3 to index 1"
+        );
+
+        let loaded = load_settings_from(&removed);
+        assert_eq!(
+            loaded.write_mode,
+            WriteMode::Hex,
+            "a mode pointing at a removed entry must not land on another encoding"
+        );
+
+        std::fs::remove_file(&surviving).unwrap();
+        std::fs::remove_file(&removed).unwrap();
+        let _ = std::fs::remove_dir(&dir);
     }
 }

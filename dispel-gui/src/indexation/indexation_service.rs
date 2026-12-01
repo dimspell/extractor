@@ -477,7 +477,9 @@ mod tests {
 
     #[test]
     fn test_scan_directory_with_files() {
-        let cache_manager = FileIndexCacheManager::new().unwrap();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let cache_manager =
+            FileIndexCacheManager::new_with_dir(cache_dir.path().to_path_buf()).unwrap();
         let service = IndexationService::new(cache_manager);
 
         let test_dir = tempfile::tempdir().unwrap();
@@ -504,7 +506,9 @@ mod tests {
 
     #[test]
     fn test_scan_empty_directory() {
-        let cache_manager = FileIndexCacheManager::new().unwrap();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let cache_manager =
+            FileIndexCacheManager::new_with_dir(cache_dir.path().to_path_buf()).unwrap();
         let service = IndexationService::new(cache_manager);
 
         let test_dir = tempfile::tempdir().unwrap();
@@ -527,7 +531,9 @@ mod tests {
     #[test]
     fn test_progress_tracking_basic() {
         // Test basic progress tracking functionality
-        let cache_manager = FileIndexCacheManager::new().unwrap();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let cache_manager =
+            FileIndexCacheManager::new_with_dir(cache_dir.path().to_path_buf()).unwrap();
         let service = IndexationService::new(cache_manager);
 
         // Create a channel for progress updates
@@ -634,7 +640,9 @@ mod tests {
     #[test]
     fn test_progress_history_methods() {
         // Test progress history methods
-        let cache_manager = FileIndexCacheManager::new().unwrap();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let cache_manager =
+            FileIndexCacheManager::new_with_dir(cache_dir.path().to_path_buf()).unwrap();
         let mut service = IndexationService::new(cache_manager);
 
         let rt = tokio::runtime::Runtime::new().unwrap();

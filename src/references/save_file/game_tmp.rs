@@ -233,7 +233,7 @@ pub(super) fn write_maps<W: Write>(maps: &[MapSectionData], writer: &mut W) -> s
 #[derive(Debug, Clone, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct MonsterRecord {
     /// Runtime state. Zero is alive, one appears to be patrolling, and eight is dead.
-    pub monster_state: u32,
+    pub ai_action_state: u32,
     /// Index of this monster in the map record list.
     pub record_index: u32,
     /// ID of the current sprite frame.
@@ -252,7 +252,7 @@ pub struct MonsterRecord {
     /// Maximum mana points.
     pub mp_maximum: u16,
     /// Movement speed.
-    pub walk_speed: u8,
+    pub attack_cooldown_ticks: u8,
     /// Hit rate.
     pub hit_rate: u8,
     /// Dodge rate.
@@ -329,8 +329,8 @@ pub struct MonsterRecord {
     pub cell_offset_x: u8,
     /// Screen-space Y offset while moving between cells.
     pub cell_offset_y: u8,
-    /// Spawn/group ID.
-    pub spawn_group_id: u16,
+    /// This entity's own id.
+    pub own_entity_id: u16,
     /// Constructor-initialized to `0xff`.
     pub constructor_marker: u8,
     /// Current frame within the active movement animation.
@@ -353,8 +353,8 @@ pub struct MonsterRecord {
     pub ground_effect_animation_active: u8,
     /// Current frame of the ground-effect animation.
     pub ground_effect_animation_frame: u32,
-    /// Runtime handle for the active ground effect; `-1` means none.
-    pub ground_effect_handle: i32,
+    /// Selected spell id; `-1` means none.
+    pub selected_spell_id: i32,
     /// Number of entries in the movement path buffer.
     pub path_buffer_length: u32,
     /// Current entry in the movement path buffer.
@@ -410,8 +410,8 @@ pub struct MonsterRecord {
     pub timed_overlay_active: u8,
     /// Remaining ticks for the timed overlay.
     pub timed_overlay_ticks_remaining: u32,
-    /// AI update/tick counter.
-    pub ai_tick_counter: u32,
+    /// Throttle countdown before the next flee check.
+    pub flee_throttle: u32,
     /// Backup of `detection_sight_size`.
     pub sight_backup: u8,
     /// Backup of `patrol_countdown`.
@@ -618,13 +618,10 @@ pub struct ExtraObjectRecord {
     pub is_quest_element: u32,
     pub post_activation_tile_flag: u32,
     pub post_activation_footprint_mode: u32,
-    pub preserve_final_sprite_frame: u32,
+    pub reset_to_base_sprite_frame: u32,
     pub alternate_render_mode: u32,
     /// Wave.ini open-SFX index (record `+0xAC`). See `ExtraRef`.
-    pub open_sfx_id: u8,
-    /// Reserved byte after [`Self::open_sfx_id`]. Preserve it verbatim.
-    pub open_sfx_reserved: u8,
-    pub open_sfx_padding: i16,
+    pub wave_index: u32,
     /// Active-object overlay: 0=disabled, non-zero=enabled.
     pub active_overlay_enabled: u32,
     /// Map-grid/update participation: 0=inactive, non-zero=active.
@@ -691,10 +688,12 @@ pub struct DrawItemMiscItem {
     pub name: String, // 30
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32, // 236
-    #[binary_record(size = 16)]
-    pub reserved_bytes: Vec<u8>, // 252
-    pub misc_item_id: u32, // 256
+    pub base_price: u32,       // 236
+    pub rune_mark_x: u32,      // 240
+    pub rune_mark_y: u32,      // 244
+    pub rune_mark_map_id: u32, // 248
+    pub unassigned_word: u32,  // 252
+    pub misc_item_id: u32,     // 256
     pub map_coordinate_x: u32, // 260 coord-X
     pub map_coordinate_y: u32, // 264 coord-Y
     /// One-based encoded object ID used by the map's ground-item grid.
@@ -726,26 +725,26 @@ pub struct DrawItemEditItem {
     pub name: String, // 30
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32,              // 236
-    pub edit_item_id: u32,            // 240
-    pub health_points: i16,           // 242
-    pub mana_points: i16,             // 244
-    pub strength: i16,                // 246
-    pub agility: i16,                 // 248
-    pub wisdom: i16,                  // 250
-    pub constitution: i16,            // 252
-    pub to_dodge: i16,                // 254
-    pub to_hit: i16,                  // 256
-    pub offense: i16,                 // 258
-    pub defense: i16,                 // 260
-    pub magical_power: i16,           // 262
-    pub modification_resistance: i16, // 264
+    pub base_price: u32,        // 236
+    pub edit_item_id: u32,      // 240
+    pub health_points: i16,     // 242
+    pub mana_points: i16,       // 244
+    pub strength: i16,          // 246
+    pub agility: i16,           // 248
+    pub wisdom: i16,            // 250
+    pub constitution: i16,      // 252
+    pub to_dodge: i16,          // 254
+    pub to_hit: i16,            // 256
+    pub offense: i16,           // 258
+    pub defense: i16,           // 260
+    pub magical_power: i16,     // 262
+    pub modification_cost: i16, // 264
     /// Reserved byte; observed as zero and not used by the game.
     pub reserved_byte: u8, // 265
-    pub modifies_item: u8,            // 266
-    pub additional_effect: i16,       // 268
-    pub map_coordinate_x: u32,        // 272
-    pub map_coordinate_y: u32,        // 276
+    pub modifies_item: u8,      // 266
+    pub additional_effect: i16, // 268
+    pub map_coordinate_x: u32,  // 272
+    pub map_coordinate_y: u32,  // 276
     /// One-based encoded object ID used by the map's ground-item grid.
     pub ground_item_object_id: u16,
     /// Preserved bytes following the ground-item object ID.
@@ -766,7 +765,7 @@ pub struct DrawItemHealItem {
     pub restore_full_health: u8, // 245
     pub restore_full_mana: u8,   // 246
     pub poison_heal: u8,         // 247
-    pub petrif_heal: u8,         // 248
+    pub cures_paralysis: u8,     // 248
     pub polimorph_heal: u8,      // 249
     /// Reserved trailer bytes; preserve them verbatim.
     pub reserved_trailer: [u8; 3], // 252
@@ -785,32 +784,33 @@ pub struct DrawItemWeaponItem {
     pub name: String,
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32,       // 236
-    pub weapon_item_id: u32,   // 240
-    pub health_points: i16,    // 242
-    pub mana_points: i16,      // 244
-    pub strength: i16,         // 246
-    pub agility: i16,          // 248
-    pub wisdom: i16,           // 250
-    pub constitution: i16,     // 252
-    pub to_dodge: i16,         // 254
-    pub to_hit: i16,           // 256
-    pub attack: i16,           // 258
-    pub defense: i16,          // 260
-    pub magical_strength: i16, // 262
-    pub durability: i16,       // 264
-    pub padding2: i16,         // 266
-    pub padding3: i16,         // 268
-    pub req_strength: i16,     // 270
-    pub padding4: i16,         // 272
-    pub req_agility: i16,      // 274
-    pub padding5: i16,         // 276
-    pub req_wisdom: i16,       // 278
-    pub padding6: i16,         // 280
-    pub padding7: i16,         // 282
-    pub padding8: i16,         // 284
-    pub map_coordinate_x: u32, // 288
-    pub map_coordinate_y: u32, // 292
+    pub base_price: u32,          // 236
+    pub weapon_item_id: u32,      // 240
+    pub health_points: i16,       // 242
+    pub mana_points: i16,         // 244
+    pub strength: i16,            // 246
+    pub agility: i16,             // 248
+    pub wisdom: i16,              // 250
+    pub constitution: i16,        // 252
+    pub to_dodge: i16,            // 254
+    pub to_hit: i16,              // 256
+    pub attack: i16,              // 258
+    pub defense: i16,             // 260
+    pub magical_strength: i16,    // 262
+    pub modification_budget: i16, // 264
+    /// Proc carried by the weapon; see [`crate::references::enums::WeaponProc`].
+    pub weapon_proc: i16, // 266
+    pub padding3: i16,            // 268
+    pub req_strength: i16,        // 270
+    pub padding4: i16,            // 272
+    pub req_agility: i16,         // 274
+    pub padding5: i16,            // 276
+    pub req_wisdom: i16,          // 278
+    pub padding6: i16,            // 280
+    pub padding7: i16,            // 282
+    pub padding8: i16,            // 284
+    pub map_coordinate_x: u32,    // 288
+    pub map_coordinate_y: u32,    // 292
     /// One-based encoded object ID used by the map's ground-item grid.
     pub ground_item_object_id: u16,
     /// Preserved bytes following the ground-item object ID.

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::cli::{ExtractArgs, PatchArgs};
 use crate::commands::Command;
 use crate::commands::registry::{self, DetectResult, FileType};
+use crate::commands::validate::strict_key_errors;
 
 impl Command for ExtractArgs {
     fn execute(&self) -> Result<(), Box<dyn Error>> {
@@ -78,6 +79,18 @@ impl Command for PatchArgs {
             .and_then(|m| m.get("file_type"))
             .and_then(|v| v.as_str());
         let file_type = resolve_type(&self.r#type, target_path, meta_hint)?;
+
+        if self.strict {
+            let errors = strict_key_errors(&patch_data, file_type);
+            if !errors.is_empty() {
+                return Err(format!(
+                    "Strict key validation failed ({} error(s)):\n{}",
+                    errors.len(),
+                    errors.join("\n")
+                )
+                .into());
+            }
+        }
 
         if self.dry_run {
             if let Some(validate_fn) = file_type.validate_fn {
@@ -273,6 +286,7 @@ mod tests {
             dry_run: false,
             in_place: false,
             no_backup: false,
+            strict: false,
         };
         let err = args.execute().unwrap_err().to_string();
         assert!(err.contains("--output"), "{err}");
@@ -281,5 +295,33 @@ mod tests {
         assert!(!target.exists());
 
         fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn test_strict_key_errors_reports_stale_keys_with_record_index() {
+        let file_type = registry::get_by_key("weapons").expect("weapons type is registered");
+        let canonical = file_type.field_names().next().unwrap().to_string();
+
+        let mut valid = serde_json::Map::new();
+        valid.insert(canonical, serde_json::json!(1));
+        let mut stale = serde_json::Map::new();
+        stale.insert("invented_field".to_string(), serde_json::json!(2));
+        let data = serde_json::Value::Array(vec![
+            serde_json::Value::Object(valid),
+            serde_json::Value::Object(stale),
+        ]);
+
+        let errors = strict_key_errors(&data, file_type);
+
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("record 1"), "{errors:?}");
+        assert!(errors[0].contains("invented_field"), "{errors:?}");
+        assert!(
+            strict_key_errors(
+                &serde_json::json!([{ "name": "invented weapon" }]),
+                registry::get_by_key("weapons").unwrap()
+            )
+            .is_empty()
+        );
     }
 }

@@ -22,19 +22,18 @@ use std::path::Path;
 // - byte_rate (i32): Byte rate (sample_rate * number_of_channels * bits_per_sample/8)
 // - block_align (i16): Block alignment (number_of_channels * bits_per_sample/8)
 // - bits_per_sample (i16): Bits per sample (typically 16)
-//
-// After the header, there are 2 bytes that typically contain the value 8.
-// The remainder of the file contains raw PCM audio data.
+// - format_size_word (i6): WAVEFORMATEX size
 
 #[derive(Debug, Clone)]
 pub struct SnfFile {
+    pub data_size: i32,
     pub pcmaudio_format: i16,
     pub number_of_channels: i16,
     pub sample_rate: i32,
     pub byte_rate: i32,
     pub block_align: i16,
     pub bits_per_sample: i16,
-    pub data_size: i32,
+    pub format_size_word: i16,
     pub pcm_data: Vec<u8>,
 }
 
@@ -191,6 +190,7 @@ impl SnfFile {
         })?;
 
         Ok(SnfFile {
+            format_size_word: 8,
             pcmaudio_format,
             number_of_channels,
             sample_rate,
@@ -214,8 +214,7 @@ impl SnfFile {
         out.extend_from_slice(&self.byte_rate.to_le_bytes());
         out.extend_from_slice(&self.block_align.to_le_bytes());
         out.extend_from_slice(&self.bits_per_sample.to_le_bytes());
-        // Unknown field (value 8)
-        out.extend_from_slice(&8i16.to_le_bytes());
+        out.extend_from_slice(&self.format_size_word.to_le_bytes());
         out.extend_from_slice(&self.pcm_data);
         out
     }
@@ -321,22 +320,21 @@ pub fn read(path: &Path) -> Result<SnfFile> {
     let byte_rate = file.read_i32::<LittleEndian>()?;
     let block_align = file.read_i16::<LittleEndian>()?;
     let bits_per_sample = file.read_i16::<LittleEndian>()?;
-
-    // Skip the unknown 2-byte field (typically contains value 8).
-    let _ = file.read_i16::<LittleEndian>()?;
+    let format_size_word = file.read_i16::<LittleEndian>()?;
 
     let capacity = data_size.max(0) as usize;
     let mut pcm_data = Vec::with_capacity(capacity);
     file.read_to_end(&mut pcm_data)?;
 
     Ok(SnfFile {
+        data_size,
         pcmaudio_format,
         number_of_channels,
         sample_rate,
         byte_rate,
         block_align,
         bits_per_sample,
-        data_size,
+        format_size_word,
         pcm_data,
     })
 }
@@ -379,13 +377,14 @@ mod tests {
     #[test]
     fn wav_sizes_follow_pcm_length_not_header_data_size() {
         let file = SnfFile {
+            data_size: 9999,
             pcmaudio_format: 1,
             number_of_channels: 1,
             sample_rate: 44100,
             byte_rate: 88200,
             block_align: 2,
             bits_per_sample: 16,
-            data_size: 9999,
+            format_size_word: 8,
             pcm_data: vec![0u8; 6],
         };
         let wav = file.to_wav_bytes();
@@ -403,13 +402,14 @@ mod tests {
     #[test]
     fn wav_round_trip() {
         let original = SnfFile {
+            data_size: 4,
             pcmaudio_format: 1,
             number_of_channels: 1,
             sample_rate: 44100,
             byte_rate: 88200,
             block_align: 2,
             bits_per_sample: 16,
-            data_size: 4,
+            format_size_word: 8,
             pcm_data: vec![0u8, 0, 0, 0],
         };
 
@@ -429,13 +429,14 @@ mod tests {
     #[test]
     fn snf_round_trip() {
         let original = SnfFile {
+            data_size: 6,
             pcmaudio_format: 1,
             number_of_channels: 1,
             sample_rate: 22050,
             byte_rate: 44100,
             block_align: 2,
             bits_per_sample: 16,
-            data_size: 6,
+            format_size_word: 8,
             pcm_data: vec![0u8, 0, 0, 0, 0, 0],
         };
 
@@ -456,8 +457,55 @@ mod tests {
     }
 
     #[test]
+    fn snf_format_size_word_survives_read_and_write() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&4i32.to_le_bytes());
+        bytes.extend_from_slice(&1i16.to_le_bytes());
+        bytes.extend_from_slice(&1i16.to_le_bytes());
+        bytes.extend_from_slice(&8000i32.to_le_bytes());
+        bytes.extend_from_slice(&8000i32.to_le_bytes());
+        bytes.extend_from_slice(&1i16.to_le_bytes());
+        bytes.extend_from_slice(&8i16.to_le_bytes());
+        bytes.extend_from_slice(&0x6164i16.to_le_bytes());
+        bytes.extend_from_slice(&[128, 129, 130, 131]);
+
+        let path = std::env::temp_dir().join("invented_cbsize.snf");
+        std::fs::write(&path, &bytes).unwrap();
+        let parsed = read(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+
+        assert_eq!(parsed.to_snf_bytes(), bytes);
+    }
+
+    #[test]
+    fn wav_import_defaults_format_size_word_to_eight() {
+        let source = SnfFile {
+            format_size_word: 0x6164,
+            pcmaudio_format: 1,
+            number_of_channels: 1,
+            sample_rate: 8000,
+            byte_rate: 8000,
+            block_align: 1,
+            bits_per_sample: 8,
+            data_size: 4,
+            pcm_data: vec![128, 129, 130, 131],
+        };
+        let wav_path = std::env::temp_dir().join("invented_default_cbsize.wav");
+        let snf_path = std::env::temp_dir().join("invented_default_cbsize.snf");
+        std::fs::write(&wav_path, source.to_wav_bytes()).unwrap();
+
+        import_wav(&wav_path, &snf_path).unwrap();
+        let encoded = std::fs::read(&snf_path).unwrap();
+        std::fs::remove_file(&wav_path).ok();
+        std::fs::remove_file(&snf_path).ok();
+
+        assert_eq!(encoded[20..22], 8i16.to_le_bytes());
+    }
+
+    #[test]
     fn import_wav_export_snf() {
         let original = SnfFile {
+            format_size_word: 8,
             pcmaudio_format: 1,
             number_of_channels: 2,
             sample_rate: 48000,

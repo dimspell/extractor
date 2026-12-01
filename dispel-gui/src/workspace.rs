@@ -242,17 +242,23 @@ impl Workspace {
     }
 
     pub fn open(&mut self, label: String, path: Option<PathBuf>) -> usize {
-        if let Some(idx) = self.tabs.iter().position(|t| t.path == path) {
+        let editor_type = path
+            .as_ref()
+            .map(|p| EditorType::from_path(p.as_path()))
+            .unwrap_or(EditorType::Unknown);
+        // Dedup on (path, editor type): a file already open as hex must not
+        // block opening it in its normal editor.
+        if let Some(idx) = self
+            .tabs
+            .iter()
+            .position(|t| t.path == path && t.editor_type == editor_type)
+        {
             self.active_tab = Some(idx);
             return idx;
         }
         let id = self.next_id;
         self.next_id += 1;
         let idx = self.tabs.len();
-        let editor_type = path
-            .as_ref()
-            .map(|p| EditorType::from_path(p.as_path()))
-            .unwrap_or(EditorType::Unknown);
         self.tabs.push(WorkspaceTab {
             id,
             label,

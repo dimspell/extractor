@@ -1008,3 +1008,73 @@ mod modified_flag_routing {
         );
     }
 }
+
+// ============================================================================
+// Renamed field labels and current stored keys
+// ============================================================================
+
+mod renamed_field_labels {
+    use crate::components::editable::{EditableRecordGenerated, FieldKind};
+
+    #[test]
+    fn test_magic_type_options_mark_elemental_schools_without_proficiency() {
+        let descriptor = MagicSpell::__editable_fields()
+            .iter()
+            .find(|field| field.name == "magic_type")
+            .expect("magic type must be exposed in the inspector");
+        let FieldKind::Enum { variants } = &descriptor.kind else {
+            panic!("magic type must be an enum");
+        };
+        for school in ["Fire", "Water", "Earth", "Air"] {
+            let label = format!("{school} (no proficiency)");
+            assert!(variants.contains(&label.as_str()), "missing option {label}");
+        }
+        for school in ["Magic", "HolyMagic", "DarkMagic"] {
+            assert!(variants.contains(&school), "missing option {school}");
+        }
+    }
+
+    use dispel_core::MagicSpell;
+}
+
+// ============================================================================
+// Structural edits must mark the tab dirty
+// ============================================================================
+
+mod structural_edit_tests {
+    use super::*;
+
+    #[test]
+    fn store_product_edit_marks_tab_modified_and_save_clears_it() {
+        use crate::editors::store::{EditableProduct, StoreEditorMessage, handle};
+        use std::path::PathBuf;
+
+        let mut app = App::test_new(Workspace::new());
+        app.state.workspace.open(
+            "MistvaleStore.DB".into(),
+            Some(PathBuf::from("CharacterInGame/STORE.DB")),
+        );
+        app.state.editors.store_editor.edit_products = vec![EditableProduct {
+            order: 0,
+            product_type: 1,
+            item_id: 0,
+        }];
+        assert!(!app.state.workspace.tabs[0].modified);
+
+        let _ = handle(
+            StoreEditorMessage::ProductFieldChanged(0, "item_id".into(), "42".into()),
+            &mut app,
+        );
+        assert_eq!(app.state.editors.store_editor.edit_products[0].item_id, 42);
+        assert!(
+            app.state.workspace.tabs[0].modified,
+            "editing a store product must mark the tab dirty"
+        );
+
+        let _ = handle(StoreEditorMessage::Saved(Ok(())), &mut app);
+        assert!(
+            !app.state.workspace.tabs[0].modified,
+            "a successful save must clear the dirty flag"
+        );
+    }
+}

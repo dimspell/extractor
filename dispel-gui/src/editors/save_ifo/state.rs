@@ -10,6 +10,12 @@ use crate::components::generic_editor::UndoRedo;
 use crate::components::loading_state::LoadingState;
 use dispel_core::{SaveIfo, SlotSummary};
 
+/// Read a stride index from the current field path.
+fn stride_index(path: &str) -> Option<usize> {
+    path.strip_prefix("tail.journal_strides.")
+        .and_then(|s| s.parse::<usize>().ok())
+}
+
 /// Loaded editor payload.
 #[derive(Debug, Clone)]
 pub struct EditorData {
@@ -25,7 +31,7 @@ pub struct TailBuffers {
     pub game_tmp_key: String,
     pub map_id: String,
     pub reserved: String,
-    pub payload_counts: [String; 4],
+    pub journal_strides: [String; 4],
 }
 
 #[derive(Debug, Clone)]
@@ -87,7 +93,7 @@ impl SaveIfoEditorState {
             game_tmp_key: ifo.game_tmp_key.to_string(),
             map_id: ifo.map_id.to_string(),
             reserved: ifo.reserved.to_string(),
-            payload_counts: ifo.payload_counts.map(|v| v.to_string()),
+            journal_strides: ifo.journal_strides.map(|v| v.to_string()),
         };
     }
 
@@ -99,11 +105,8 @@ impl SaveIfoEditorState {
             "tail.map_id" => Some(ifo.map_id.to_string()),
             "tail.reserved" => Some(ifo.reserved.to_string()),
             other => {
-                let index = other
-                    .strip_prefix("tail.payload_counts.")?
-                    .parse::<usize>()
-                    .ok()?;
-                ifo.payload_counts.get(index).map(|v| v.to_string())
+                let index = stride_index(other)?;
+                ifo.journal_strides.get(index).map(|v| v.to_string())
             }
         }
     }
@@ -122,14 +125,11 @@ impl SaveIfoEditorState {
             "tail.game_tmp_key" => Self::apply_u32(&mut ifo.game_tmp_key, value),
             "tail.map_id" => Self::apply_u32(&mut ifo.map_id, value),
             "tail.reserved" => Self::apply_u32(&mut ifo.reserved, value),
-            other => match other.strip_prefix("tail.payload_counts.") {
-                Some(index) => match index.parse::<usize>() {
-                    Ok(i) if i < ifo.payload_counts.len() => {
-                        Self::apply_u32(&mut ifo.payload_counts[i], value)
-                    }
-                    _ => false,
-                },
-                None => false,
+            other => match stride_index(other) {
+                Some(i) if i < ifo.journal_strides.len() => {
+                    Self::apply_u32(&mut ifo.journal_strides[i], value)
+                }
+                _ => false,
             },
         }
     }
@@ -177,11 +177,10 @@ impl SaveIfoEditorState {
             "tail.map_id" => self.tail_buffers.map_id = value,
             "tail.reserved" => self.tail_buffers.reserved = value,
             other => {
-                if let Some(index) = other.strip_prefix("tail.payload_counts.")
-                    && let Ok(i) = index.parse::<usize>()
-                    && i < self.tail_buffers.payload_counts.len()
+                if let Some(i) = stride_index(other)
+                    && i < self.tail_buffers.journal_strides.len()
                 {
-                    self.tail_buffers.payload_counts[i] = value;
+                    self.tail_buffers.journal_strides[i] = value;
                 }
             }
         }
@@ -286,11 +285,11 @@ mod tests {
     #[test]
     fn test_redo_reapplies_tail_field() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.payload_counts.0".into(), "350".into());
+        editor.update_field("tail.journal_strides.0".into(), "350".into());
         editor.undo();
         editor.redo();
-        assert_eq!(editor.data.as_ref().unwrap().ifo.payload_counts[0], 350);
-        assert_eq!(editor.tail_buffers.payload_counts[0], "350");
+        assert_eq!(editor.data.as_ref().unwrap().ifo.journal_strides[0], 350);
+        assert_eq!(editor.tail_buffers.journal_strides[0], "350");
     }
 
     #[test]

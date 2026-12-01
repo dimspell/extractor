@@ -313,7 +313,7 @@ mod tests {
     use std::path::Path;
 
     fn app_with_recording() -> App {
-        let mut app = App::new().0;
+        let mut app = App::test_app();
         app.state.shared_game_path = "/game/root".to_string();
         app.state.recording = Some(RecordingSession {
             workspace_root: PathBuf::from("/workspace"),

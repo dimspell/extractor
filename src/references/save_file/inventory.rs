@@ -341,7 +341,7 @@ pub struct InventoryEditItem {
     pub offense: i16,    // 258
     pub defense: i16,    // 260
     pub magical_power: i16, // 262
-    pub modification_resistance: i16, // 264
+    pub modification_cost: i16, // 264
     /// Reserved byte; observed as zero and not used by the game.
     pub reserved_byte: u8, // 265
     pub modifies_item: u8, // 266
@@ -368,7 +368,7 @@ pub struct InventoryHealItem {
     pub restore_full_health: u8, // 245
     pub restore_full_mana: u8,   // 246
     pub poison_heal: u8,         // 247
-    pub petrif_heal: u8,         // 248
+    pub cures_paralysis: u8,     // 248
     pub polimorph_heal: u8,      // 249
     /// First byte of the item definition's reserved trailer; normally zero.
     pub reserved_definition_byte: u8,
@@ -387,30 +387,31 @@ pub struct InventoryWeaponItem {
     pub name: String,
     #[binary_record(string(encoding = "WINDOWS-1250", size = 202))]
     pub description: String, // 232
-    pub base_price: u32,       // 236
-    pub weapon_item_id: u32,   // 240
-    pub health_points: i16,    // 242
-    pub mana_points: i16,      // 244
-    pub strength: i16,         // 246
-    pub agility: i16,          // 248
-    pub wisdom: i16,           // 250
-    pub constitution: i16,     // 252
-    pub to_dodge: i16,         // 254
-    pub to_hit: i16,           // 256
-    pub attack: i16,           // 258
-    pub defense: i16,          // 260
-    pub magical_strength: i16, // 262
-    pub durability: i16,       // 264
-    pub padding2: i16,         // 266
-    pub padding3: i16,         // 268
-    pub req_strength: i16,     // 270
-    pub padding4: i16,         // 272
-    pub req_agility: i16,      // 274
-    pub padding5: i16,         // 276
-    pub req_wisdom: i16,       // 278
-    pub padding6: i16,         // 280
-    pub padding7: i16,         // 282
-    pub padding8: i16,         // 284
+    pub base_price: u32,          // 236
+    pub weapon_item_id: u32,      // 240
+    pub health_points: i16,       // 242
+    pub mana_points: i16,         // 244
+    pub strength: i16,            // 246
+    pub agility: i16,             // 248
+    pub wisdom: i16,              // 250
+    pub constitution: i16,        // 252
+    pub to_dodge: i16,            // 254
+    pub to_hit: i16,              // 256
+    pub attack: i16,              // 258
+    pub defense: i16,             // 260
+    pub magical_strength: i16,    // 262
+    pub modification_budget: i16, // 264
+    /// Proc carried by the weapon; see [`crate::references::enums::WeaponProc`].
+    pub weapon_proc: i16, // 266
+    pub padding3: i16,            // 268
+    pub req_strength: i16,        // 270
+    pub padding4: i16,            // 272
+    pub req_agility: i16,         // 274
+    pub padding5: i16,            // 276
+    pub req_wisdom: i16,          // 278
+    pub padding6: i16,            // 280
+    pub padding7: i16,            // 282
+    pub padding8: i16,            // 284
     /// Zero-based inventory category: `0`=weapon, `1`=heal, `2`=edit, `3`=misc, `4`=event.
     pub item_category: u32,
     /// Per-save item identity referenced by equipped slots and inventory placement cells.

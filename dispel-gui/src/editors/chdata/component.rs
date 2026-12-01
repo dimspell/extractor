@@ -24,8 +24,8 @@ editable_record_fields!(ChData, {
     { reserved_stat = Integer / "Reserved:" },
     { warrior_offense_bonus = Integer / "Warrior Offense:" },
     { knight_defense_bonus = Integer / "Knight Defense:" },
+    { archer_hit_bonus = Integer / "Archer Accuracy:" },
     { archer_dodge_bonus = Integer / "Archer Dodge:" },
-    { archer_hit_bonus = Integer / "Archer Hit:" },
     { mage_magic_power_bonus = Integer / "Mage Magic Power:" },
 });
 

@@ -17,14 +17,9 @@ pub fn handle(message: TabBarMessage, app: &mut App) -> Task<crate::message::Mes
             if app.state.workspace.tabs.len() > tab_index {
                 let tab_id = app.state.workspace.tabs[tab_index].id;
                 app.state.editors.remove_tab(tab_id);
-                app.state.workspace.tabs.remove(tab_index);
-                if let Some(active) = app.state.workspace.active_tab {
-                    if app.state.workspace.tabs.is_empty() {
-                        app.state.workspace.active_tab = None;
-                    } else if active >= app.state.workspace.tabs.len() {
-                        app.state.workspace.active_tab = Some(app.state.workspace.tabs.len() - 1);
-                    }
-                }
+                // Workspace::close also shifts the active index down when a
+                // tab before it is closed.
+                app.state.workspace.close(tab_index);
             }
             Task::none()
         }
@@ -243,6 +238,36 @@ mod tests {
 
         let _ = handle(TabBarMessage::CloseTab(2), &mut app);
         assert_eq!(app.state.workspace.active_tab, Some(1));
+    }
+
+    #[test]
+    fn test_close_tab_before_active_keeps_active_tab() {
+        let mut workspace = Workspace::new();
+        for (i, name) in ["MistvaleMap", "DuskhavenMap", "ElderglenMap"]
+            .iter()
+            .enumerate()
+        {
+            workspace.tabs.push(WorkspaceTab {
+                id: i,
+                label: (*name).to_string(),
+                path: Some(std::path::PathBuf::from(format!("{name}.spr"))),
+                editor_type: EditorType::SpriteViewer,
+                modified: false,
+                pinned: false,
+            });
+        }
+        workspace.active_tab = Some(1);
+        let mut app = crate::app::App::test_new(workspace);
+
+        let _ = handle(TabBarMessage::CloseTab(0), &mut app);
+
+        assert_eq!(app.state.workspace.tabs.len(), 2);
+        assert_eq!(app.state.workspace.active_tab, Some(0));
+        assert_eq!(
+            app.state.workspace.active().unwrap().path.as_deref(),
+            Some(std::path::Path::new("DuskhavenMap.spr")),
+            "the tab that was active must stay active after an earlier one closed"
+        );
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

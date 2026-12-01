@@ -44,7 +44,6 @@ fn test_cache_serialization_deserialization() {
     });
 
     // Test serialization
-    let _cache_manager = FileIndexCacheManager::new().unwrap();
     let temp_dir = tempdir().unwrap();
     let _test_cache_path = temp_dir.path().join("test.cache");
 
@@ -84,8 +83,6 @@ fn test_cache_serialization_deserialization() {
 
 #[test]
 fn test_cache_validation() {
-    let _cache_manager = FileIndexCacheManager::new().unwrap();
-
     // Create test cache
     let cache = FileIndexCache {
         game_path: PathBuf::from("/test/game"),
@@ -108,8 +105,6 @@ fn test_cache_validation() {
 
 #[test]
 fn test_cache_invalidation_by_time() {
-    let _cache_manager = FileIndexCacheManager::new().unwrap();
-
     // Create cache that's 31 days old (should be invalid)
     let old_timestamp = FileIndexCacheManager::current_timestamp() - (31 * 24 * 60 * 60);
 
@@ -156,7 +151,8 @@ fn test_future_timestamp_does_not_underflow_cache_validator() {
 
 #[test]
 fn test_cache_directory_creation() {
-    let cache_manager = FileIndexCacheManager::new().unwrap();
+    let root = tempdir().unwrap();
+    let cache_manager = FileIndexCacheManager::new_with_dir(root.path().to_path_buf()).unwrap();
 
     // Verify cache directory was created
     assert!(cache_manager.cache_dir.exists());

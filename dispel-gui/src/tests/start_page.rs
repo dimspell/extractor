@@ -54,3 +54,37 @@ fn test_back_to_start_no_game_path_does_not_change_input() {
     assert_eq!(app.start_page_input, "existing");
     assert_eq!(task.units(), 0);
 }
+
+#[test]
+fn test_enter_editor_mode_new_game_path_clears_editors_and_tabs() {
+    use dispel_core::WeaponItem;
+
+    let previous_game = tempfile::tempdir().expect("temp dir");
+    let next_game = tempfile::tempdir().expect("temp dir");
+
+    let mut app = App::test_new(Workspace::new());
+    app.state.workspace.game_path = Some(previous_game.path().to_path_buf());
+    app.state.editors.weapon_editor.catalog = Some(vec![WeaponItem {
+        name: "Gloomvale Sabre".into(),
+        ..Default::default()
+    }]);
+    app.state.workspace.open(
+        "Gloomvale Sabre".to_string(),
+        Some(previous_game.path().join("GloomvaleWeaponItem.db")),
+    );
+
+    assert!(app.state.editors.weapon_editor.catalog.is_some());
+    assert_eq!(app.state.workspace.tabs.len(), 1);
+
+    app.start_page_input = next_game.path().to_string_lossy().to_string();
+    let _task = app.update(Message::StartPage(StartPageMessage::Continue));
+
+    assert!(
+        app.state.editors.weapon_editor.catalog.is_none(),
+        "catalog from the previous game must not survive a game switch"
+    );
+    assert!(
+        app.state.workspace.tabs.is_empty(),
+        "tabs from the previous game must not survive a game switch"
+    );
+}

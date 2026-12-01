@@ -36,7 +36,10 @@ use dispel_macros::{Extractor, Localizable, RecordLayout, RecordPatcher};
 /// | - name: 30 bytes (WINDOWS-1250)    |
 /// | - description: 202 bytes (WINDOWS...) |
 /// | - base_price: i32                    |
-/// | - reserved_bytes: 16 bytes           |
+/// | - rune_mark_x: u32                   |
+/// | - rune_mark_y: u32                   |
+/// | - rune_mark_map_id: u32              |
+/// | - unassigned_word: u32               |
 /// | - runtime_record_index_slot: i32     |
 /// +--------------------------------------+
 /// | [Record 2]                           |
@@ -72,9 +75,18 @@ pub struct MiscItem {
     /// Value retrieved when standard bartering.
     #[extractor(primitive(type = "i32"))]
     pub base_price: i32,
-    /// Unused bytes.
-    #[extractor(vec_u8(size = 16))]
-    pub reserved_bytes: Vec<u8>,
+    /// Rune mark X coordinate.
+    #[extractor(primitive(type = "u32"))]
+    pub rune_mark_x: u32,
+    /// Rune mark Y coordinate.
+    #[extractor(primitive(type = "u32"))]
+    pub rune_mark_y: u32,
+    /// Map id stored with the rune mark.
+    #[extractor(primitive(type = "u32"))]
+    pub rune_mark_map_id: u32,
+    /// Fourth tail word. No meaning is known for it.
+    #[extractor(primitive(type = "u32"))]
+    pub unassigned_word: u32,
     /// On-disk slot at offset `0xFC` for the runtime record index.
     ///
     /// During database loading, the game unconditionally replaces this value
@@ -98,7 +110,10 @@ pub fn save_misc_items(conn: &mut Connection, misc_items: &[MiscItem]) -> Result
                 item.name,
                 item.description,
                 item.base_price,
-                item.reserved_bytes,
+                item.rune_mark_x,
+                item.rune_mark_y,
+                item.rune_mark_map_id,
+                item.unassigned_word,
                 item.runtime_record_index_slot,
             ])?;
         }
@@ -135,8 +150,33 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].name, "Torch");
         assert_eq!(items[0].base_price, 15);
-        assert_eq!(items[0].reserved_bytes, vec![0xA5; 16]);
+        assert_eq!(items[0].rune_mark_x, u32::from_ne_bytes([0xA5; 4]));
+        assert_eq!(items[0].rune_mark_y, u32::from_ne_bytes([0xA5; 4]));
+        assert_eq!(items[0].rune_mark_map_id, u32::from_ne_bytes([0xA5; 4]));
+        assert_eq!(items[0].unassigned_word, u32::from_ne_bytes([0xA5; 4]));
         assert_eq!(items[0].runtime_record_index_slot, 0x1234_5678);
+    }
+
+    #[test]
+    fn test_misc_reserved_tail_exposes_four_words() {
+        let mut data = 1i32.to_le_bytes().to_vec();
+        let mut rec = item_bytes("Invented Charm", 7);
+        rec[236..240].copy_from_slice(&0x1111_2222u32.to_le_bytes());
+        rec[240..244].copy_from_slice(&0x3333_4444u32.to_le_bytes());
+        rec[244..248].copy_from_slice(&0x5555_6666u32.to_le_bytes());
+        rec[248..252].copy_from_slice(&0x7777_8888u32.to_le_bytes());
+        data.extend(rec);
+
+        let mut cursor = Cursor::new(&data[..]);
+        let items = MiscItem::parse(&mut cursor, data.len() as u64).unwrap();
+        let json = serde_json::to_value(&items[0]).unwrap();
+        let object = json.as_object().unwrap();
+
+        assert_eq!(object["rune_mark_x"], 0x1111_2222u32);
+        assert_eq!(object["rune_mark_y"], 0x3333_4444u32);
+        assert_eq!(object["rune_mark_map_id"], 0x5555_6666u32);
+        assert_eq!(object["unassigned_word"], 0x7777_8888u32);
+        assert!(!object.contains_key("reserved_bytes"));
     }
 
     #[test]

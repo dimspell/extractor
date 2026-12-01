@@ -164,6 +164,7 @@ pub fn handle(message: StoreEditorMessage, app: &mut App) -> Task<crate::message
                 .editors
                 .store_editor
                 .update_field(index, &field, value);
+            app.state.workspace.mark_modified();
             match captured {
                 Some((orig_idx, old_value)) if old_value != new_value => {
                     crate::editors::mod_packager::recording::observe_field_change(
@@ -185,10 +186,12 @@ pub fn handle(message: StoreEditorMessage, app: &mut App) -> Task<crate::message
         }
         StoreEditorMessage::AddProduct => {
             app.state.editors.store_editor.add_product();
+            app.state.workspace.mark_modified();
             Task::none()
         }
         StoreEditorMessage::RemoveProduct(index) => {
             app.state.editors.store_editor.remove_product(index);
+            app.state.workspace.mark_modified();
             Task::none()
         }
         StoreEditorMessage::ProductFieldChanged(product_idx, field, value) => {
@@ -196,6 +199,7 @@ pub fn handle(message: StoreEditorMessage, app: &mut App) -> Task<crate::message
                 .editors
                 .store_editor
                 .update_product(product_idx, &field, value);
+            app.state.workspace.mark_modified();
             Task::none()
         }
         StoreEditorMessage::Save => {
@@ -228,6 +232,7 @@ pub fn handle(message: StoreEditorMessage, app: &mut App) -> Task<crate::message
 
             match result {
                 Ok(_) => {
+                    app.state.workspace.clear_modified();
                     if let Some(ref catalog) = app.state.editors.store_editor.catalog {
                         app.state.editors.store_editor.status_msg =
                             format!("Successfully saved {} stores", catalog.len());

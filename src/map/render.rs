@@ -5,6 +5,7 @@ use std::io::{BufReader, Result, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::map::tileset::{TILE_HEIGHT, Tile, plot_tile, plot_tile_opaque};
+use crate::map::{OverlayMode, RoofBlitMode};
 use crate::sprite::{ImageInfo, rgb16_565_produce_color};
 use byteorder::{LittleEndian, ReadBytesExt};
 
@@ -166,8 +167,8 @@ pub fn render_map(config: MapRenderConfig) -> Result<()> {
         lights,
     } = config;
 
-    // The renderer reproduces the observed occluded viewport — the region
-    // the player actually sees — not the full map canvas.
+    // The renderer draws the occluded viewport — the region the player
+    // sees — not the full map canvas.
     let image_width = data.model.occluded_map_in_pixels_width;
     let image_height = data.model.occluded_map_in_pixels_height;
 
@@ -365,10 +366,10 @@ pub fn render_map(config: MapRenderConfig) -> Result<()> {
     }
 
     // ── Pass 3b: Shadows ─────────────────────────────────────────────────
-    // Reproduction of the observed lighting pass: on maps flagged
-    // Dark in AllMap.ini, level-0 tiles are blacked out and tiles with a
-    // light level are faded through the fogdata.dat tables. Drawn after
-    // world pixels so annotations added later stay fully visible.
+    // The lighting pass: on maps flagged Dark in AllMap.ini, level-0 tiles
+    // are blacked out and tiles with a light level are faded through the
+    // fogdata.dat tables. Drawn after world pixels so annotations added
+    // later stay fully visible.
     if toggles.show_shadows
         && let Some(fog) = prepare_shadow_pass(game_path, map_id)
     {
@@ -525,22 +526,25 @@ pub fn plot_roofs(
             if btl_tile_id > 0 {
                 let btl_tile_idx = btl_tile_id as usize;
                 if let Some(btl_tile) = btl_tileset.get(btl_tile_idx) {
-                    // Per-id mode from the map's overlay table: high byte is
-                    // the draw-enable flag (0 hides the overlay), low byte
-                    // selects the blit mode — 0 draws opaquely, any other
-                    // value skips black pixels.
+                    // Per-id mode from the map's overlay table: the draw-enable
+                    // byte gates the overlay, the blit-mode byte picks the
+                    // opaque or skip-black path.
                     let entry = overlay_modes.get(btl_tile_idx).copied().unwrap_or(0);
-                    if entry >> 8 == 0 {
+                    let mode = OverlayMode::from_raw(entry);
+                    if mode.draw_enable == 0 {
                         continue;
                     }
                     let (mut sx, mut sy) =
                         convert_map_coords_to_image_coords(x, y, map_diagonal_tiles);
                     sx -= model.map_non_occluded_start_x;
                     sy -= model.map_non_occluded_start_y;
-                    if entry & 0xFF == 0 {
-                        plot_tile_opaque(image, btl_tile.colors, sx, sy);
-                    } else {
-                        plot_tile(image, btl_tile.colors, sx, sy);
+                    match mode.blit_mode {
+                        RoofBlitMode::Opaque => {
+                            plot_tile_opaque(image, btl_tile.colors, sx, sy);
+                        }
+                        RoofBlitMode::SkipBlack => {
+                            plot_tile(image, btl_tile.colors, sx, sy);
+                        }
                     }
                 }
             }
@@ -549,25 +553,21 @@ pub fn plot_roofs(
 }
 
 // --------------------------------------------------------------------------
-// Shadow overlay – reproduction of the observed lighting pass
+// Shadow overlay – the lighting pass
 //
 // Applied near the end of the world render sequence. The pass only runs on
-// maps flagged Dark in AllMap.ini — an observed per-map-catalog flag,
-// toggleable at runtime via the "Turn off the light" / "Honey, It's too
-// dark" cheat codes.
+// maps flagged Dark in AllMap.ini, toggleable at runtime via the
+// "Turn off the light" / "Honey, It's too dark" cheat codes.
 //
 // Per tile, with level = (access_ref_word >> 15) & 0x7FFF:
-//   level ≥ 124    → untouched by the pass (124..=199 fit the level field
-//                    but read past the fade tables = undefined; levels
-//                    ≥ 200 are simply not darkened)
+//   level ≥ 124    → untouched by the pass (levels above the fade-table
+//                    range are not darkened)
 //   level == 0     → span diamond filled solid black (fog of war)
-//   level 1..=123  → per pixel pair, red, green and blue are scaled by f/32
-//                    where f = fogdata.dat[(level-1)*512 + pair]. The
-//                    all three channels are scaled by f/32. Flag bits
-//                    30–31 mark
-//                    tiles whose factor is blended with dynamic entity
-//                    lights via max(); statically we render the tile's own
-//                    pattern.
+//   level 1..=123  → each pixel pair's red, green and blue channels are
+//                    scaled by f/32, where f = fogdata.dat[(level-1)*512 +
+//                    pair]. Flag bits 30–31 mark tiles whose factor is
+//                    blended with dynamic entity lights via max(); the
+//                    static render uses the tile's own pattern.
 // --------------------------------------------------------------------------
 
 /// Per-row `(x_start, width)` spans of the shadow mask (32 rows). The rows
@@ -657,13 +657,12 @@ fn prepare_shadow_pass(game_path: Option<&Path>, map_id: &str) -> Option<FogData
     load_fog_if_dark(game_path, base_name)
 }
 
-/// Applies the observed per-tile lighting pass over the rendered world pixels.
+/// Applies the per-tile lighting pass over the rendered world pixels.
 ///
 /// Levels `1..=[super::fogdata::ROWS]` index the fade tables; levels above
-/// `ROWS` (including the accepted-but-undefined `124..=199` range,
-/// which would read past the 123-row file) are skipped — the tile is left
-/// untouched. Reading out of bounds there is undefined behavior;
-/// tooling must not. Level 0 tiles are blacked out outright.
+/// `ROWS` (including `124..=199`, which lies past the 123-row table) are
+/// skipped — the tile is left untouched, and the table is never read out
+/// of bounds. Level 0 tiles are blacked out outright.
 ///
 /// Tiles whose access-ref word carries the light-source flag bits (30–31)
 /// respond to [`EntityLight`]s: the effective level is
@@ -1007,8 +1006,7 @@ fn render_entity_sprite(
     diagonal: i32,
 ) {
     // Entities live in absolute canvas space; shift into the occluded
-    // viewport like every other layer by subtracting the map origin,
-    // matching the observed on-screen placement.
+    // viewport like every other layer by subtracting the map origin.
     let (px, py) = convert_map_coords_to_image_coords(entity.x, entity.y, diagonal);
     let cx = px - model.map_non_occluded_start_x + super::tileset::TILE_WIDTH as i32 / 2;
     let cy = py - model.map_non_occluded_start_y + TILE_HEIGHT as i32 / 2;
@@ -1599,6 +1597,57 @@ fn test_model() -> MapModel {
 }
 
 #[test]
+fn test_overlay_draw_enable_gates_roof_and_blit_mode_selects_path() {
+    use crate::decode::Color;
+
+    let model = test_model();
+    let black = Color { r: 0, g: 0, b: 0 };
+    let mut tile = Tile {
+        colors: [black; 1024],
+    };
+    tile.colors[0] = Color { r: 255, g: 0, b: 0 };
+    let btl_tiles = HashMap::from([((0, 0), 1)]);
+    // Overlay id 1 selects the second tile in the set.
+    let tileset = [
+        Tile {
+            colors: [black; 1024],
+        },
+        tile,
+    ];
+    const BACKGROUND: Rgb<u8> = Rgb([200, 100, 50]);
+
+    let render = |modes: &[u16]| {
+        let mut image = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_pixel(128, 128, BACKGROUND);
+        plot_roofs(&mut image, &model, &btl_tiles, &tileset, modes);
+        let red = image.pixels().filter(|p| p.0 == [255, 0, 0]).count();
+        let background = image.pixels().filter(|p| p.0 == BACKGROUND.0).count();
+        (red, background)
+    };
+
+    // The tile uses overlay id 1. A zero high byte skips the roof entirely.
+    let (red, background) = render(&[0, 0x0000]);
+    assert_eq!(red, 0, "zero draw-enable must skip drawing");
+    assert_eq!(background, 128 * 128, "canvas stays untouched");
+
+    // A non-zero high byte draws. A zero low byte copies black pixels too.
+    let (red, background) = render(&[0, 0x0100]);
+    assert_eq!(red, 1, "opaque mode draws the red pixel");
+    assert!(
+        background < 128 * 128,
+        "opaque mode overwrites black pixels"
+    );
+
+    // A non-zero low byte skips black pixels and keeps the background.
+    let (red, background) = render(&[0, 0x0102]);
+    assert_eq!(red, 1, "skip-black mode draws the red pixel");
+    assert_eq!(
+        background,
+        128 * 128 - 1,
+        "skip-black mode keeps every background pixel but one"
+    );
+}
+
+#[test]
 fn level_zero_tile_is_blacked_out_inside_spans_only() {
     let (mut img, px, py) = shadow_test_canvas();
     let fog = super::fogdata::FogData::from_raw(vec![31; super::fogdata::EXPECTED_LEN]);
@@ -1955,6 +2004,7 @@ fn test_select_sprite_frame_empty_and_clamped() {
     let frames: Vec<ImageInfo> = [11, 22, 33]
         .into_iter()
         .map(|height| ImageInfo {
+            header: crate::sprite::FrameHeader::default(),
             origin_x: 0,
             origin_y: 0,
             width: 1,

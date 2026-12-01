@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn edit_enum_from_i16_via_i64() {
         let p = EditItemPatcher;
-        let target = i16::from(EditItemEffect::ManaDrain);
+        let target = i16::from(EditItemEffect::HealthLeech);
         let out = p
             .apply_field(
                 &edit_blob(),
@@ -143,7 +143,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             parse_edit(&out)[0].additional_effect,
-            EditItemEffect::ManaDrain
+            EditItemEffect::HealthLeech
         );
     }
 
@@ -291,18 +291,6 @@ mod tests {
             .unwrap();
         let parsed = &parse_extra(&out)[0];
         assert_ne!(parsed.requires_key, BooleanFlag::default());
-    }
-
-    #[test]
-    fn extra_ref_wide_enum_wire_is_u8() {
-        // open_sfx_id is a plain u8 Wave.ini index (record +0xAC); the old
-        // ActivationEffectId enum collapsed unknown indices to 255.
-        let p = crate::modding::patchers::ExtraRefPatcher;
-        let out = p
-            .apply_field(&extra_ref_blob(), 0, "open_sfx_id", &Value::I64(1))
-            .unwrap();
-        // Round-trip should not panic; just verify parse succeeds.
-        assert!(!parse_extra(&out).is_empty());
     }
 
     #[test]

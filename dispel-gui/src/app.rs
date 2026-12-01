@@ -36,11 +36,16 @@ pub struct App {
     pub start_page_input: String,
     pub is_indexing: bool,
     pub error_dialog: Option<String>,
+    #[cfg(test)]
+    _test_root: Option<tempfile::TempDir>,
 }
 
 impl App {
     pub fn new() -> (Self, Task<Message>) {
-        let mut state = AppState::default();
+        Self::boot(AppState::default())
+    }
+
+    fn boot(mut state: AppState) -> (Self, Task<Message>) {
         if let Err(e) = state.load_workspace() {
             eprintln!("Failed to load workspace: {}", e);
         }
@@ -83,9 +88,10 @@ impl App {
         let init_task: Option<Task<Message>> =
             if game_path.is_some() && search_index.file_mappings.is_empty() {
                 game_path.map(|gp| {
+                    let gp_tag = gp.to_string_lossy().to_string();
                     Task::perform(
                         async move { crate::indexation::search_index::build_index(&gp).await },
-                        |index| Message::System(SystemMessage::IndexLoaded(Ok(index))),
+                        move |index| Message::System(SystemMessage::IndexLoaded(gp_tag, Ok(index))),
                     )
                 })
             } else {
@@ -133,9 +139,23 @@ impl App {
                 start_page_input,
                 is_indexing,
                 error_dialog: None,
+                #[cfg(test)]
+                _test_root: None,
             },
             final_init_task,
         )
+    }
+
+    #[cfg(test)]
+    pub fn test_app() -> Self {
+        let root = tempfile::tempdir().expect("temp dir");
+        let state = AppState {
+            paths: crate::paths::AppPaths::test_paths(root.path()),
+            ..AppState::default()
+        };
+        let (mut app, _) = Self::boot(state);
+        app._test_root = Some(root);
+        app
     }
 
     pub(crate) fn set_title(&self) -> String {
@@ -151,10 +171,12 @@ impl App {
     pub fn test_new(workspace: crate::workspace::Workspace) -> Self {
         use crate::state::AppState;
 
-        let state = AppState {
+        let root = tempfile::tempdir().expect("temp dir");
+        let mut state = AppState {
             workspace,
             ..Default::default()
         };
+        state.paths = crate::paths::AppPaths::test_paths(root.path());
 
         Self {
             state,
@@ -170,6 +192,7 @@ impl App {
             start_page_input: String::new(),
             is_indexing: false,
             error_dialog: None,
+            _test_root: Some(root),
         }
     }
 
@@ -410,7 +433,9 @@ impl App {
                     },
                     move |result| {
                         crate::message::Message::save_file_viewer(
-                            crate::editors::save_file_viewer::SaveFileViewerMessage::Loaded(result),
+                            crate::editors::save_file_viewer::SaveFileViewerMessage::Loaded(
+                                tab_id, result,
+                            ),
                         )
                     },
                 )

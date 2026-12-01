@@ -1,7 +1,4 @@
-# Magic.db — Spell Database
-
-> DISPEL® is a registered trademark. This project is not affiliated with,
-> endorsed by, or sponsored by the trademark owner.
+# Magic.db: spell database
 
 ## File Information
 
@@ -12,51 +9,50 @@
 
 ## Record Structure (88 bytes)
 
-All fields are little-endian `u32`; the record ID is its zero-based position.
+All fields are little-endian `u32` values. The record ID is its zero-based position.
 
 | Offset | Field                                            | Meaning                                                                                                                                             |
 |-------:|--------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-|      0 | `enabled`                                        | Spell availability flag                                                                                                                             |
+|      0 | `requires_target`                                | `0`=no target required, `1`=target required                                                                                                          |
 |      4 | `effect_visual_blends_with_background`           | `0`=Off, `1`=On — uses blended rendering for the initial spell visual instead of direct blitting                                                    |
 |      8 | `base_damage`                                    | Base damage used by the spell-damage calculation                                                                                                    |
 |     12 | `base_success_rate`                              | Base casting-success chance before skill adjustment                                                                                                 |
 |     16 | `mana_cost`                                      | Base mana cost before skill reduction; effective cost is at least 5                                                                                 |
 | 20, 24 | `reserved_0x14`, `reserved_0x18`                 | Reserved words; zero by default                                                                                                                     |
 |     28 | `effect_animation_repeats`                       | `0`=Off, `1`=On — repeats the target-effect animation while the target remains valid                                                                |
-|     32 | `range`                                          | Maximum target distance checked by casting code                                                                                                     |
+|     32 | `range`                                          | Maximum magic power a target may have for the spell to affect it                                                                                    |
 |     36 | `reserved_0x24`                                  | Reserved word; zero by default                                                                                                                      |
 |     40 | `cast_duration`                                  | Maximum casting/action progress counter                                                                                                             |
 |     44 | `animation_data_index`                           | Index into the animation data table, resolved to a pointer after file load                                                                          |
 |  48–56 | `effect_value`, `effect_type`, `effect_modifier` | Effect configuration; exact semantics are not yet established                                                                                       |
 |     60 | `reserved_0x3c`                                  | Reserved word; zero by default                                                                                                                      |
-|     64 | `magic_type`                                     | Magic type (0=Magic, 1=HolyMagic, 2=DarkMagic) — selects which character magic-skill attribute drives damage, success, and mana-cost calculations |
+|     64 | `magic_type`                                     | Magic type (0=Magic, 1=HolyMagic, 2=DarkMagic); only these three have proficiency. 3=Fire, 4=Water, 5=Earth, 6=Air have none.                    |
 |     68 | `target_animation_blends_with_background`        | `0`=Off, `1`=On — uses blended rendering for the target animation instead of direct blitting                                                        |
 |     72 | `animation_set_id`                               | Cast-animation set                                                                                                                                  |
 |     76 | `effect_visual_id`                               | Visual/projectile mapping selected when casting                                                                                                     |
 |     80 | `icon_id`                                        | UI icon ID (inferred from its use as a UI-facing ID)                                                                                                |
-|     84 | `targeting_mode`                                 | Targeting-mode configuration; exact value meanings need confirmation                                                                                |
+|     84 | `target_animation_cycles`                        | Number of times the stationary target animation cycles                                                                                              |
 
 ## Field semantics
 
-- Effective mana cost is derived from `mana_cost` and the caster's magic type skill, clamped to a minimum of 5.
-- Effective success chance is derived from `base_success_rate` and that same skill category.
+- The documented mana cost combines `mana_cost` with the magic type skill. The minimum is 5.
+- The documented success chance combines `base_success_rate` with the same skill category.
 - `cast_duration` controls the progress limit used by the casting/action state.
 - `effect_visual_id` selects the mapping used to create the spell visual or projectile.
-- The flags at offsets 4 and 68 select the renderer's palette-blending path; clear values use direct pixel copies.
+- The flags at offsets 4 and 68 select the renderer's palette-blending path. Clear values use direct pixel copies.
 - `effect_animation_repeats` keeps the target-effect animation alive after its last frame.
-- `animation_data_index` (offset 44) is resolved to a pointer after the file is loaded.
+- `animation_data_index` at offset 44 is an index into the animation data table.
 
 ## File Purpose
 
-Defines spell combat parameters, cast timing, and visual configuration. Effect-configuration words at offsets 48–56
-retain offset-based names because their purpose has not been established.
+The file holds spell parameters, cast timing and visual fields. The tool keeps offset-based names for the words at offsets 48 to 56.
 
 ## Implementation
 
 - **Rust Module**: `src/references/magic_db.rs`
 - **Extractor**: `MagicSpell` struct implementing `Extractor` trait
-- **Data Structure**: `MagicSpell` with comprehensive spell attributes
-- **Database**: Saved to SQLite via `save_magic_spells` function
+- **Data Structure**: `MagicSpell` with spell attributes
+- **Database**: saved to SQLite by the `save_magic_spells` function
 
 ## Example Usage
 
