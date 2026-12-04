@@ -306,11 +306,28 @@ impl App {
             }
             EditorType::BmpViewer => {
                 if let Some(tab_id) = self.active_tab_id() {
-                    self.state
+                    let viewer = self
+                        .state
                         .editors
                         .bmp_viewers
                         .entry(tab_id)
-                        .or_insert_with(|| BmpViewerState::load_from_path(path));
+                        .or_insert_with(|| BmpViewerState::new(path));
+                    if viewer.loading && viewer.handle.is_none() && viewer.error.is_none() {
+                        let path = viewer.path.clone();
+                        // Decode off the UI thread: reading and decompressing a
+                        // large image must not freeze the app.
+                        return Task::perform(
+                            async move { crate::editors::bmp_viewer::load_image_file(path).await },
+                            move |result| {
+                                Message::bmp_viewer(
+                                    crate::editors::bmp_viewer::BmpViewerMessage::ImageLoaded {
+                                        tab_id,
+                                        result,
+                                    },
+                                )
+                            },
+                        );
+                    }
                 }
                 Task::none()
             }

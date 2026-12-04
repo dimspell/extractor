@@ -428,7 +428,7 @@ define_editor_catalog! {
         extract: None,
         lifecycle: lc_hash_map!(audio_viewers),
     },
-    /// BMP image viewer (.bmp), read-only, one per tab.
+    /// Image viewer (.bmp/.png/.jpg), read-only, one per tab; decoded async.
     BmpViewer {
         view: Some(crate::editors::bmp_viewer::view as ViewFn),
         save: None,

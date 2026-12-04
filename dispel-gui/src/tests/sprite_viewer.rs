@@ -369,7 +369,8 @@ mod sprite_viewer_tests {
 mod bmp_viewer_tests {
     use crate::app::App;
     use crate::editors::bmp_viewer::{
-        self, BmpViewerMessage, BmpViewerState, MAX_ZOOM, MIN_ZOOM, fit_scale, rendered_size,
+        self, BmpViewerMessage, BmpViewerState, MAX_IMAGE_PIXELS, MAX_ZOOM, MIN_ZOOM,
+        decode_image_bytes, ensure_dimensions, fit_scale, rendered_size,
     };
     use crate::workspace::{EditorType, Workspace, WorkspaceTab};
     use iced::Size;
@@ -507,6 +508,88 @@ mod bmp_viewer_tests {
         let zoomed = rendered_size(viewport, image, true, 2.0);
         assert_eq!(zoomed.width, content.width * 2.0);
         assert_eq!(zoomed.height, content.height * 2.0);
+    }
+
+    /// A minimal valid 3x2 PNG produced with the image crate encoder.
+    fn synthetic_png() -> Vec<u8> {
+        use image::ImageEncoder;
+        let img = image::RgbaImage::from_pixel(3, 2, image::Rgba([255, 0, 0, 255]));
+        let mut buf = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut buf)
+            .write_image(img.as_raw(), 3, 2, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        buf
+    }
+
+    #[test]
+    fn test_png_and_jpeg_route_to_image_viewer() {
+        assert_eq!(
+            EditorType::from_path(Path::new("pic.png")),
+            EditorType::BmpViewer
+        );
+        assert_eq!(
+            EditorType::from_path(Path::new("pic.JPG")),
+            EditorType::BmpViewer
+        );
+        assert_eq!(
+            EditorType::from_path(Path::new("pic.jpeg")),
+            EditorType::BmpViewer
+        );
+    }
+
+    #[test]
+    fn test_decode_image_bytes_sniffs_png_and_reports_dimensions() {
+        let (rgba, w, h) = decode_image_bytes(&synthetic_png()).unwrap();
+        assert_eq!((w, h), (3, 2));
+        assert_eq!(rgba.len(), 3 * 2 * 4);
+        assert!(decode_image_bytes(b"not an image").is_err());
+    }
+
+    #[test]
+    fn test_ensure_dimensions_rejects_decompression_bombs() {
+        assert!(ensure_dimensions(65535, 65535).is_err());
+        assert!(
+            ensure_dimensions(6000, 6000).is_err(),
+            "36M pixels > 32M cap"
+        );
+        assert!(
+            ensure_dimensions(5000, 5000).is_ok(),
+            "25M pixels < 32M cap"
+        );
+        let err = ensure_dimensions((MAX_IMAGE_PIXELS as u32) + 1, 1).unwrap_err();
+        assert!(err.contains("pixel limit"), "{err}");
+    }
+
+    #[test]
+    fn test_image_loaded_message_applies_to_its_own_tab() {
+        let state = BmpViewerState::new(Path::new("invented_pixel.png"));
+        assert!(state.loading && state.handle.is_none());
+        let mut app = app_with_bmp_viewer(state, 1);
+
+        let rgba = vec![255u8, 0, 0, 255];
+        let _ = bmp_viewer::handle(
+            BmpViewerMessage::ImageLoaded {
+                tab_id: 1,
+                result: Ok((rgba, 1, 1)),
+            },
+            &mut app,
+        );
+        let viewer = &app.state.editors.bmp_viewers[&1];
+        assert!(!viewer.loading);
+        assert!(viewer.handle.is_some() && viewer.error.is_none());
+        assert_eq!((viewer.width, viewer.height), (1, 1));
+
+        let _ = bmp_viewer::handle(
+            BmpViewerMessage::ImageLoaded {
+                tab_id: 1,
+                result: Err("boom".into()),
+            },
+            &mut app,
+        );
+        let viewer = &app.state.editors.bmp_viewers[&1];
+        assert!(!viewer.loading);
+        assert!(viewer.handle.is_none());
+        assert_eq!(viewer.error.as_deref(), Some("boom"));
     }
 
     #[test]
