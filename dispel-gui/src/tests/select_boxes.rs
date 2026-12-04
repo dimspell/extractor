@@ -474,7 +474,7 @@ fn test_every_enum_field_round_trips_through_both_views() {
     }
     audit_enum::<EditItem, EditItemModification, u8, _>("modifies_item", DebugFormat);
     audit_enum::<EditItem, EditItemEffect, i16, _>("additional_effect", DebugFormat);
-    audit_enum::<WeaponItem, WeaponProc, u8, _>("proc_effect", DebugFormat);
+    audit_enum::<WeaponItem, WeaponProc, i32, _>("proc_effect", DebugFormat);
     audit_enum::<MagicSpell, MagicType, u32, _>("magic_type", MagicSchoolFormat);
     audit_enum::<MagicSpell, TargetSelectionFlag, u32, _>("requires_target", DebugFormat);
 }

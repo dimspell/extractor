@@ -1,4 +1,6 @@
-# Magic.db: spell database
+# Magic.db
+
+The file holds spell parameters, cast timing and visual fields. The tool keeps offset-based names for the words at offsets 48 to 56.
 
 ## File Information
 
@@ -11,27 +13,28 @@
 
 All fields are little-endian `u32` values. The record ID is its zero-based position.
 
-| Offset | Field                                            | Meaning                                                                                                                                             |
-|-------:|--------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-|      0 | `requires_target`                                | `0`=no target required, `1`=target required                                                                                                          |
-|      4 | `effect_visual_blends_with_background`           | `0`=Off, `1`=On — uses blended rendering for the initial spell visual instead of direct blitting                                                    |
-|      8 | `base_damage`                                    | Base damage used by the spell-damage calculation                                                                                                    |
-|     12 | `base_success_rate`                              | Base casting-success chance before skill adjustment                                                                                                 |
-|     16 | `mana_cost`                                      | Base mana cost before skill reduction; effective cost is at least 5                                                                                 |
-| 20, 24 | `reserved_0x14`, `reserved_0x18`                 | Reserved words; zero by default                                                                                                                     |
-|     28 | `effect_animation_repeats`                       | `0`=Off, `1`=On — repeats the target-effect animation while the target remains valid                                                                |
-|     32 | `range`                                          | Maximum magic power a target may have for the spell to affect it                                                                                    |
-|     36 | `reserved_0x24`                                  | Reserved word; zero by default                                                                                                                      |
-|     40 | `cast_duration`                                  | Maximum casting/action progress counter                                                                                                             |
-|     44 | `animation_data_index`                           | Index into the animation data table, resolved to a pointer after file load                                                                          |
-|  48–56 | `effect_value`, `effect_type`, `effect_modifier` | Effect configuration; exact semantics are not yet established                                                                                       |
-|     60 | `reserved_0x3c`                                  | Reserved word; zero by default                                                                                                                      |
-|     64 | `magic_type`                                     | Magic type (0=Magic, 1=HolyMagic, 2=DarkMagic); only these three have proficiency. 3=Fire, 4=Water, 5=Earth, 6=Air have none.                    |
-|     68 | `target_animation_blends_with_background`        | `0`=Off, `1`=On — uses blended rendering for the target animation instead of direct blitting                                                        |
-|     72 | `animation_set_id`                               | Cast-animation set                                                                                                                                  |
-|     76 | `effect_visual_id`                               | Visual/projectile mapping selected when casting                                                                                                     |
-|     80 | `icon_id`                                        | UI icon ID (inferred from its use as a UI-facing ID)                                                                                                |
-|     84 | `target_animation_cycles`                        | Number of times the stationary target animation cycles                                                                                              |
+| Offset | Field                                            | Meaning                                                                                                                               |
+| -----: | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+|      0 | `requires_target`                                | `0`=no target required, `1`=target required                                                                                           |
+|      4 | `effect_visual_blends_with_background`           | `0`=Off, `1`=On — uses blended rendering for the initial spell visual instead of direct blitting                                      |
+|      8 | `base_damage`                                    | Base damage used by the spell-damage calculation                                                                                      |
+|     12 | `base_success_rate`                              | Base casting-success chance before skill adjustment                                                                                   |
+|     16 | `mana_cost`                                      | Base mana cost before skill reduction; effective cost is at least 5                                                                   |
+|     20 | `reserved_0x14`                                  | Inert constant; zero in the file and preserved verbatim                                                                               |
+|     24 | `reserved_0x18`                                  | Signed karma threshold. A positive value refuses evil spells below it. A negative value refuses good spells above it. Zero is silent. |
+|     28 | `effect_animation_repeats`                       | `0`=Off, `1`=On — repeats the target-effect animation while the target remains valid                                                  |
+|     32 | `range`                                          | Maximum magic power a target may have for the spell to affect it                                                                      |
+|     36 | `reserved_0x24`                                  | Projectile impact phase                                                                                                               |
+|     40 | `cast_duration`                                  | Maximum casting/action progress counter                                                                                               |
+|     44 | `animation_data_index`                           | Inert constant; preserved verbatim.                                                                                                   |
+|  48–56 | `effect_value`, `effect_type`, `effect_modifier` | `effect_type` holds a status id. `effect_modifier` contributes the status duration.                                                   |
+|     60 | `reserved_0x3c`                                  | Inert constant; zero in the file and preserved verbatim                                                                               |
+|     64 | `magic_type`                                     | Magic type (0=Magic, 1=HolyMagic, 2=DarkMagic); only these three have proficiency. 3=Fire, 4=Water, 5=Earth, 6=Air have none.         |
+|     68 | `target_animation_blends_with_background`        | `0`=Off, `1`=On — uses blended rendering for the target animation instead of direct blitting                                          |
+|     72 | `animation_set_id`                               | Cast-animation set                                                                                                                    |
+|     76 | `effect_visual_id`                               | Visual/projectile mapping selected when casting                                                                                       |
+|     80 | `icon_id`                                        | UI icon ID for the spell                                                                                                              |
+|     84 | `target_animation_cycles`                        | Number of times the stationary target animation cycles                                                                                |
 
 ## Field semantics
 
@@ -41,43 +44,4 @@ All fields are little-endian `u32` values. The record ID is its zero-based posit
 - `effect_visual_id` selects the mapping used to create the spell visual or projectile.
 - The flags at offsets 4 and 68 select the renderer's palette-blending path. Clear values use direct pixel copies.
 - `effect_animation_repeats` keeps the target-effect animation alive after its last frame.
-- `animation_data_index` at offset 44 is an index into the animation data table.
-
-## File Purpose
-
-The file holds spell parameters, cast timing and visual fields. The tool keeps offset-based names for the words at offsets 48 to 56.
-
-## Implementation
-
-- **Rust Module**: `src/references/magic_db.rs`
-- **Extractor**: `MagicSpell` struct implementing `Extractor` trait
-- **Data Structure**: `MagicSpell` with spell attributes
-- **Database**: saved to SQLite by the `save_magic_spells` function
-
-## Example Usage
-
-### Extract and display spells:
-
-```bash
-cargo run -- extract -i "Dispel/MagicInGame/Magic.db"
-```
-
-### Import to database:
-
-```bash
-cargo run -- database import "Dispel/"
-```
-
-## Extractor
-
-An extractor is available in `src/references/magic_db.rs` to parse this file format.
-
-### How to Run
-
-```bash
-# Extract Magic.db to JSON
-cargo run -- extract -i "fixtures/Dispel/MagicInGame/Magic.db"
-
-# Import to SQLite database
-cargo run -- database import "fixtures/Dispel/" "database.sqlite"
-```
+- The words at offsets 20, 44 and 60 are inert constants. The tool keeps their stored values.

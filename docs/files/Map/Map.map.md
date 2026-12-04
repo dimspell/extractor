@@ -5,7 +5,7 @@ The tool reads overworld, catacomb and dungeon maps with one binary format. Samp
 ## Quick Facts
 
 | Property      | Value                                         |
-|---------------|-----------------------------------------------|
+| ------------- | --------------------------------------------- |
 | Location      | `Map/*.map`                                   |
 | Endianness    | Little-endian throughout                      |
 | Grid unit     | Tile, stored row-major (`y` outer, `x` inner) |
@@ -20,7 +20,7 @@ Blocks appear strictly in this order:
 ```
 ┌─────────────────────────────────────────────┐
 │ Header                       12 bytes       │
-│ First block                  variable       │  skipped by our parser
+│ First block                  variable       │  tiled-object ref records (both words constant: 0 and 1)
 │ Second block                 variable       │  kept: referenced by Access-Ref
 │ Sprite block                 variable       │  embedded sprite sequences
 │ Sprite Info block            variable       │  where to place them
@@ -41,12 +41,12 @@ entries each, so a reader can seek to them from the end of the file.
 ### Header (12 bytes)
 
 | Field              | Type | Meaning                       |
-|--------------------|------|-------------------------------|
+| ------------------ | ---- | ----------------------------- |
 | `width_in_chunks`  | i32  | Map width in 25-tile chunks   |
 | `height_in_chunks` | i32  | Map height in 25-tile chunks  |
 | `border_count`     | i32  | Border chunk count (always 2) |
 
-### First Block *(unused)*
+### First Block _(unused)_
 
 ```
 count: i32
@@ -55,7 +55,7 @@ records: (count − 1) × 8 bytes   -- each record: word0: i32, word1: i32
 
 The block holds `(count − 1)` records of 2 × i32. Both words are constant (`word0 == 0`, `word1 == 1`); the format gives them no further role.
 
-### Second Block *(u16 lookup table)*
+### Second Block _(u16 lookup table)_
 
 ```
 size: i32
@@ -65,9 +65,9 @@ data: size × 2 bytes             -- table of u16 entries
 The Access-Ref block indexes into this table. Each u16 entry is
 `{low byte: blit mode (0 = opaque copy, non-zero = skip black pixels),
 high byte: draw-enable flag}` (0 = the roof tile is not drawn). Non-zero
-ref ids always stay inside the table bounds.
+ref ids index into the Second Block table (bits 0–14).
 
-### Sprite Block *(embedded sprites)*
+### Sprite Block _(embedded sprites)_
 
 ```
 sprite_count: i32
@@ -81,7 +81,7 @@ for each sprite:
 
 Any other `image_stamp` is a parse error. These sprites use pixel coordinates rather than tile grid coordinates.
 
-### Sprite Info Block *(placements)*
+### Sprite Info Block _(placements)_
 
 ```
 placement_count: i32
@@ -96,9 +96,9 @@ for each placement:
     frame_skip: (frame_count − 1) × 6 × 4 bytes
 ```
 
-The seven i32 values after `sprite_id` hold frame 0 of a per-frame record. Each record has 24 bytes: a `{left, top, right, bottom}` box and a duplicated `{x, y}` anchor. The format stores these values in separate per-frame arrays. `right − left` and `bottom − top` equal the frame pixel `width × height`. Placements sort by `bottom` on the Y axis.
+The six i32 values after `sprite_id` hold frame 0 of a per-frame record. Each record has 24 bytes: a `{left, top, right, bottom}` box and a duplicated `{x, y}` anchor. The format stores these values in separate per-frame arrays. `right − left` and `bottom − top` equal the frame pixel `width × height`. Placements sort by `bottom` on the Y axis.
 
-### Tiled Objects Block *(buildings)*: fully typed
+### Tiled Objects Block _(buildings)_: fully typed
 
 This block is a three-level tree: bundle, record, item and entry. The structure below follows the on-disk data.
 
@@ -135,8 +135,9 @@ for each bundle:
 There is no end-of-block sentinel. The three end grids follow the last bundle's level flags immediately.
 
 Entries use this layout:
+
 - `anchor_x` and `anchor_y` give the stack anchor `(x, y)` in map-local pixels. The entry's `ids` u16 array is its BTL tile stack. The renderer-facing `TiledObjectInfo` comes from the bundle's first entry (first record, first item, first entry).
-- The 43,554 entries follow the bounding-box relations above.
+- Each entry stores `bound_right = bound_x + 64` and `bound_bottom = bound_y + grid_height × 32`.
 - An entry's `grid_height` sizes the per-bundle flag arrays that follow.
 
 Each bundle holds one record, each record eight items and each item at most one entry. `type_flag` and `field_14` are zero.
@@ -174,19 +175,18 @@ remaining high bits have no documented meaning.
 
 One packed u32 per tile, row-major:
 
-| Bits  | Meaning                                                      |
-|-------|--------------------------------------------------------------|
-| 0     | Collision flag (tile blocked)                                |
-| 1–9   | Object slot id (0–511); non-zero marks an interactive object |
-| 10–24 | GTL ground-tile index — bits 10–24 of the word               |
-| 25–31 | Unused (always 0) |
+| Bits  | Meaning                                            |
+| ----- | -------------------------------------------------- |
+| 0–9   | Collision id (0–1023); zero means the tile is free |
+| 10–24 | GTL ground-tile index — bits 10–24 of the word     |
+| 25–31 | Unused (always 0)                                  |
 
 The index points straight into the `.gtl` pixel data: the renderer blits from
 `gtl_base + index × 2048` (one 32×32 RGB565 tile). The maximum index matches the `.gtl` tile capacity minus one.
 
-Bits 0 to 9 form one access field. The tool can rewrite that field without changing the tile index. The map data sets bit 0 only; bits 1 to 9 are set at runtime.
+Bits 0 to 9 form one access field. The tool can rewrite that field without changing the tile index. The map data sets bit 0 only; bits 1 to 9 are set at runtime. A tile blocks an entity when the collision id is not zero and is not the entity's own id.
 
-### Access-Ref Block *(a.k.a. "roof" block)*
+### Access-Ref Block _(a.k.a. "roof" block)_
 
 One record per tile, row-major:
 
@@ -199,7 +199,7 @@ shadow_and_flags: i16            -- bits 15–29 of the u32: shadow level 0–19
 This grid packs **two layers** in one u32:
 
 1. BTL overlay ref (bits 0 to 14): when the referenced Second Block entry has its high byte set, the renderer blits BTL pixels from
-   `btl_base + ref_id × 2048` (entry *low* byte selects skip-black vs opaque
+   `btl_base + ref_id × 2048` (entry _low_ byte selects skip-black vs opaque
    blit). So the Second Block is `{blit_mode, draw_enable}` per overlay id.
 2. Shadow and fog level (bits 15 to 29): the value spans 0 to 199. The documented rule raises the value for light sources. The highest value wins.
 
@@ -222,9 +222,9 @@ pixel_x = (x + y) × 32
 pixel_y = (y − x) × 16 + (map_diagonal / 2) × 16
 ```
 
-Here `map_diagonal = tiled_width + tiled_height`. A step of +1 in `x` moves the tile by (−32, −16) on screen. A step of +1 in `y` moves it by (+32, +16).
+Here `map_diagonal = tiled_width + tiled_height`. A step of +1 in `x` moves the tile by (+32, −16) on screen. A step of +1 in `y` moves it by (+32, +16).
 
-Sprite and building placements in the file use map-local coordinates. Subtract `map_non_occluded_start_x/y`, computed in `src/map/model.rs`, to convert them to world pixels.
+Sprite and building placements in the file use map-local coordinates. Add `map_non_occluded_start_x/y`, computed in `src/map/model.rs`, to convert them to world pixels.
 
 ## File Size Calculation
 
@@ -236,29 +236,8 @@ total      = header + variable blocks + fixed_tail
 ## Related Files
 
 | File                     | Role                                               |
-|--------------------------|----------------------------------------------------|
+| ------------------------ | -------------------------------------------------- |
 | `*.gtl`                  | Ground tileset (raw 32×32 RGB565 tiles, no header) |
 | `*.btl`                  | Building/roof tileset (same raw format)            |
 | `AllMap.ini` / `Map.ini` | Map metadata, per-map monster/NPC/extra ref files  |
 | `Mon*/Npc*/Ext*.ref`     | External entities placed on the map                |
-
-## Implementation & Usage
-
-- Parser: `read_map_data()` in `src/map/mod.rs`, block readers in `src/map/reader.rs`
-- Renderer: `render_map()` in `src/map/render.rs`. The GUI canvas is in
-  `dispel-gui/src/components/map_render/`
-
-```bash
-# Render a map to PNG
-cargo run -- map render \
-  --map "fixtures/Dispel/Map/cat1.map" \
-  --btl "fixtures/Dispel/Map/cat1.btl" \
-  --gtl "fixtures/Dispel/Map/cat1.gtl" \
-  --output cat1.png
-
-# Extract embedded sprites
-cargo run -- map sprites "fixtures/Dispel/Map/cat1.map"
-
-# Import map data to SQLite
-cargo run -- map to-db --database "database.sqlite" --map "fixtures/Dispel/Map/cat1.map"
-```

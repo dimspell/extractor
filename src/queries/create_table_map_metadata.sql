@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS map_metadata
 (
-    map_id          TEXT PRIMARY KEY,
+    map_id          TEXT    PRIMARY KEY,
     tiled_width     INTEGER,
     tiled_height    INTEGER,
     width_pixels    INTEGER,

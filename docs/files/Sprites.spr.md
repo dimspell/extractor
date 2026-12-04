@@ -1,23 +1,20 @@
-# *.spr: sprite file format
+# \*.spr: 
 
-## Scope
-
-The tool reads and writes `.spr` files with this layout. All integer values use
-little-endian byte order.
+Sprite file format.
 
 ## File Summary
 
 - **Extension:** `.spr`
 - **Data:** counted sequence records
 - **Pixel data:** one or two bytes per pixel
-- **Two-byte format:** RGB565 for shipped assets; RGB555 is a legacy compatibility option
+- **Two-byte format:** RGB565 in the game's sprite files; RGB555 is a legacy compatibility option
 
 ## File Layout
 
-| Offset | Size | Description |
-|---|---:|---|
-| `0` | 4 bytes | Sequence-record count (`i32`) |
-| `4` | Variable | Sequence records |
+| Offset |     Size | Description                   |
+| ------ | -------: | ----------------------------- |
+| `0`    |  4 bytes | Sequence-record count (`i32`) |
+| `4`    | Variable | Sequence records              |
 
 The file has no footer.
 
@@ -25,11 +22,11 @@ The file has no footer.
 
 Each sequence record starts with a 268-byte header.
 
-| Offset | Size | Description |
-|---|---:|---|
-| `0` | 4 bytes | Sequence identifier (`i32`) |
-| `4` | 260 bytes | Name or reserved data |
-| `264` | 4 bytes | Group count (`i32`) |
+| Offset |      Size | Description                 |
+| ------ | --------: | --------------------------- |
+| `0`    |   4 bytes | Sequence identifier (`i32`) |
+| `4`    | 260 bytes | Name or reserved data       |
+| `264`  |   4 bytes | Group count (`i32`)         |
 
 The group data follows this header.
 
@@ -37,11 +34,11 @@ The group data follows this header.
 
 Each group starts with a 12-byte header.
 
-| Offset | Size | Description |
-|---|---:|---|
-| `0` | 4 bytes | Variant (`i32`) |
-| `4` | 4 bytes | Frame count (`i32`) |
-| `8` | 4 bytes | Reserved data (`i32`) |
+| Offset |    Size | Description           |
+| ------ | ------: | --------------------- |
+| `0`    | 4 bytes | Variant (`i32`)       |
+| `4`    | 4 bytes | Frame count (`i32`)   |
+| `8`    | 4 bytes | Reserved data (`i32`) |
 
 The frames for this group follow the group header.
 
@@ -53,19 +50,19 @@ palette for them.
 
 Each frame has a 44-byte header followed by its pixel data.
 
-| Offset | Size | Description |
-|---|---:|---|
-| `0` | 4 bytes | Rectangle left edge (`i32`) |
-| `4` | 4 bytes | Rectangle top edge (`i32`) |
-| `8` | 4 bytes | Rectangle right edge (`i32`) |
-| `12` | 4 bytes | Rectangle bottom edge (`i32`) |
-| `16` | 4 bytes | Frame offset X (`i32`) |
-| `20` | 4 bytes | Frame offset Y (`i32`) |
-| `24` | 4 bytes | Origin X (`i32`) |
-| `28` | 4 bytes | Origin Y (`i32`) |
-| `32` | 4 bytes | Width in pixels (`i32`) |
-| `36` | 4 bytes | Height in pixels (`i32`) |
-| `40` | 4 bytes | Pixel count (`u32`) |
+| Offset |    Size | Description                   |
+| ------ | ------: | ----------------------------- |
+| `0`    | 4 bytes | Rectangle left edge (`i32`)   |
+| `4`    | 4 bytes | Rectangle top edge (`i32`)    |
+| `8`    | 4 bytes | Rectangle right edge (`i32`)  |
+| `12`   | 4 bytes | Rectangle bottom edge (`i32`) |
+| `16`   | 4 bytes | Frame offset X (`i32`)        |
+| `20`   | 4 bytes | Frame offset Y (`i32`)        |
+| `24`   | 4 bytes | Origin X (`i32`)              |
+| `28`   | 4 bytes | Origin Y (`i32`)              |
+| `32`   | 4 bytes | Width in pixels (`i32`)       |
+| `36`   | 4 bytes | Height in pixels (`i32`)      |
+| `40`   | 4 bytes | Pixel count (`u32`)           |
 
 The right edge is the left edge plus the frame width. The bottom edge is the
 top edge plus the frame height. The tool reads these edges and the offset
@@ -81,12 +78,12 @@ pixel_data_size = pixel_count × bytes_per_pixel
 
 ## Two-Byte Pixel Data
 
-Shipped assets use RGB565 packing. RGB555 is a legacy compatibility option and is not used by shipped assets.
+The game's sprite files use RGB565 packing. RGB555 is a legacy compatibility option and is not used.
 
-| Format | Red | Green | Blue |
-|---|---|---|---|
+| Format | Red        | Green     | Blue     |
+| ------ | ---------- | --------- | -------- |
 | RGB565 | bits 15–11 | bits 10–5 | bits 4–0 |
-| RGB555 | bits 14–10 | bits 9–5 | bits 4–0 |
+| RGB555 | bits 14–10 | bits 9–5  | bits 4–0 |
 
 Pixels use row-major order. The first pixel is at the top-left corner.
 
@@ -95,8 +92,8 @@ to export this value as opaque `#000000`.
 
 ### Format Selection
 
-The layout has no field that selects RGB555 or RGB565. Shipped assets use
-RGB565, so that is the expected format for every two-byte archive.
+The layout has no field that selects RGB555 or RGB565. The game's sprite files
+use RGB565, so that is the expected format for every two-byte archive.
 
 The bit-15 classifier is a legacy compatibility option only:
 
@@ -105,7 +102,7 @@ The bit-15 classifier is a legacy compatibility option only:
 3. If all pixels are zero, use RGB565.
 
 The classifier cannot identify an RGB565 archive that never sets bit 15. It is
-retained for compatibility and does not change how shipped assets are encoded.
+retained for compatibility and does not change how the game's assets are encoded.
 
 ## Frame Position
 
@@ -153,19 +150,3 @@ cargo run -- sprite "path/to/file.spr" --preserve-black
 # Print metadata as JSON.
 cargo run -- sprite "path/to/file.spr" --info
 ```
-
-## Library API
-
-```rust
-use dispel_core::sprite::{
-    get_sequence_pngs_by_index,
-    get_sprite_info,
-    get_sprite_metadata,
-};
-
-let frame_counts = get_sprite_metadata(Path::new("file.spr"))?;
-let info = get_sprite_info(Path::new("file.spr"))?;
-let pngs = get_sequence_pngs_by_index(Path::new("file.spr"), 0)?;
-```
-
-`get_sequence_pngs_by_index` returns one PNG buffer for each frame.

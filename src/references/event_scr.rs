@@ -131,9 +131,12 @@ impl SpriteDefinition {
     /// Parse a sprite definition line like "Pope(PopeBlessing.spr)"
     pub fn parse(line: &str) -> Self {
         let trimmed = line.trim();
-        // Check if the line has the format: alias(filename)
+        // Check if the line has the format: alias(filename). The closing ')'
+        // must come after the '('; reversed parens fall through to the plain
+        // alias form instead of slicing a negative byte range.
         if let Some(start) = trimmed.find('(')
             && let Some(end) = trimmed.rfind(')')
+            && end > start
         {
             let alias = trimmed[..start].trim();
             let file = trimmed[start + 1..end].trim();
@@ -219,10 +222,15 @@ impl ActionFunction {
             (None, trimmed.to_string())
         };
 
-        // Parse function name and parameters
-        if let Some(open_paren) = rest.find('(') {
+        // Parse function name and parameters. A closing ')' must come after
+        // the '('; anything else (unterminated call, multibyte tail) is kept
+        // verbatim instead of slicing at a bad byte range.
+        if let Some(open_paren) = rest.find('(')
+            && let Some(close_paren) = rest.rfind(')')
+            && close_paren > open_paren
+        {
             let function_name = rest[..open_paren].to_string();
-            let params_str = &rest[open_paren + 1..rest.len() - 1]; // Remove parentheses
+            let params_str = &rest[open_paren + 1..close_paren];
 
             // Split parameters by comma and trim whitespace
             let parameters: Vec<String> = params_str
@@ -235,6 +243,14 @@ impl ActionFunction {
                 function_name,
                 parameters,
                 raw_content: None,
+            }
+        } else if rest.contains('(') {
+            // Malformed call: keep the original line so it round-trips.
+            ActionFunction {
+                prefix: None,
+                function_name: String::new(),
+                parameters: Vec::new(),
+                raw_content: Some(trimmed.to_string()),
             }
         } else {
             // Simple function call without parameters
@@ -712,5 +728,45 @@ mod tests {
         assert_eq!(records[0].variables.len(), records2[0].variables.len());
         assert_eq!(records[0].variables[0].name, records2[0].variables[0].name);
         assert_eq!(records[0].actions, records2[0].actions);
+    }
+
+    #[test]
+    fn test_action_parse_unterminated_paren_kept_verbatim() {
+        let af = ActionFunction::parse("foo(");
+        assert_eq!(af.to_string(), "foo(");
+    }
+
+    #[test]
+    fn test_action_parse_multibyte_unterminated_paren_does_not_panic() {
+        let af = ActionFunction::parse("call(가");
+        assert_eq!(af.to_string(), "call(가");
+    }
+
+    #[test]
+    fn test_action_parse_missing_close_paren_preserves_arguments() {
+        let af = ActionFunction::parse("call(1");
+        assert_eq!(af.to_string(), "call(1");
+    }
+
+    #[test]
+    fn test_action_parse_wellformed_still_structured() {
+        let af = ActionFunction::parse("do_action(1, 2)");
+        assert_eq!(af.function_name, "do_action");
+        assert_eq!(af.parameters, vec!["1".to_string(), "2".to_string()]);
+        assert_eq!(af.to_string(), "do_action(1,2)");
+    }
+
+    #[test]
+    fn test_sprite_definition_parse_reversed_parens_does_not_panic() {
+        let sd = SpriteDefinition::parse(")x(");
+        assert_eq!(sd.to_string(), ")x(");
+    }
+
+    #[test]
+    fn test_sprite_definition_parse_wellformed_still_structured() {
+        let sd = SpriteDefinition::parse("Pope(PopeBlessing.spr)");
+        assert_eq!(sd.sprite_alias, "Pope");
+        assert_eq!(sd.sprite_file, "PopeBlessing.spr");
+        assert_eq!(sd.to_string(), "Pope(PopeBlessing.spr)");
     }
 }

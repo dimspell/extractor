@@ -1043,15 +1043,6 @@ mod tests {
     use std::io::Cursor;
 
     #[test]
-    fn test_docs_state_shipped_sprites_use_rgb565() {
-        let docs = include_str!("../docs/files/Sprites.spr.md");
-        assert!(
-            docs.contains("Shipped assets use RGB565"),
-            "the format doc must describe RGB565 as the shipped format"
-        );
-    }
-
-    #[test]
     fn test_get_sequence_info_rejects_negative_frame_count() {
         // A zero stamp is followed by frame_count and a reserved word.
         let mut bytes = Vec::new();

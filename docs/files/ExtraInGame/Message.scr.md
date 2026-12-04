@@ -1,4 +1,12 @@
-# Message.scr: UI text messages
+# Message.scr
+
+Stores multi-line text messages for UI elements such as:
+
+- Signposts and plaques
+- System notifications
+- Environmental storytelling
+- Player guidance and hints
+- Object descriptions
 
 ## File Information
 
@@ -33,9 +41,8 @@
 ### line1, line2, line3
 
 - Three lines of text for UI display
-- Each line can be up to 255 characters
 - The three lines appear in vertical order.
-- Empty lines use "null" literal
+- Empty lines use the "null" literal
 
 ## Special Values
 
@@ -43,75 +50,3 @@
 - Lines starting with `;` are comments
 - Pipe (`|`) delimiter between fields
 - Maximum 3 lines per message
-
-## File Purpose
-
-Stores multi-line text messages for UI elements such as:
-
-- Signposts and plaques
-- System notifications
-- Environmental storytelling
-- Player guidance and hints
-- Object descriptions
-
-## Message Types
-
-### Signposts
-
-- Location descriptions
-- Area names and information
-
-## Implementation
-
-- **Rust Module**: `src/references/message_scr.rs`
-- **Extractor**: `Message` struct implementing `Extractor` trait
-- **Data Structure**: `Message` with ID and three text lines
-- **Database**: saved to SQLite by the `save_messages` function
-
-## Example Usage
-
-### Extract and display messages:
-
-```bash
-cargo run -- extract -i "Dispel/ExtraInGame/Message.scr"
-```
-
-### Format Example
-
-```
-; Welcome message
-1|Welcome|to the|town
-; Danger warning
-2|Danger|Ahead|!
-; Quest hint
-3|Find the|hidden|treasure
-; Empty middle line
-4|Top line||Bottom line
-```
-
-## Display System
-
-- The tool shows messages in UI panels.
-- Three-line vertical layout
-- Centered or aligned based on context
-- WINDOWS-1250 character encoding support
-
-## Related Files
-
-- `Quest.scr` - Quest journal entries
-- `Extra.ini` - Object definitions referencing messages
-- Game scripts triggering message display
-
-## Extractor
-
-An extractor is available in `src/references/message_scr.rs` to parse this file format.
-
-### How to Run
-
-```bash
-# Extract Message.scr to JSON
-cargo run -- extract -i "fixtures/Dispel/ExtraInGame/Message.scr"
-
-# Import to SQLite database
-cargo run -- database import "fixtures/Dispel/" "database.sqlite"
-```

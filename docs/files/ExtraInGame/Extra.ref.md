@@ -1,4 +1,4 @@
-# ExtraInGame/Ext*.ref Documentation
+# ExtraInGame/Ext\*.ref Documentation
 
 ## File Information
 
@@ -9,166 +9,75 @@ items) on specific maps. Each map has its own `Ext*.ref` file containing all int
 
 ### File Structure
 
-**Location**: `ExtraInGame/Ext*.ref` (e.g., `Extmap01.ref`, `Extdun01.ref`)
+**Location**: `ExtraInGame/Ext*.ref`
 **Encoding**: Binary (Little-Endian)
 **Text Encoding**: WINDOWS-1250 (for name fields)
 **Header**: 4-byte record count (i32)
 **Record Size**: 184 bytes per record
 
-### Format Specification
+## Record layout
 
-```
-[Header]
-- record_count: i32 (number of records)
-
-[Record 1]
-- map_object_id: u16 (map-local ID; exposed as `700 + map_object_id` in the tile/object system)
-- unknown1: u8 (padding, always 0)
-- extra_definition_id: u8 (links to Extra.ini)
-- object_name: 32 bytes (WINDOWS-1250, null-padded)
-- object_type: u8
-- map_x: i32
-- map_y: i32
-- direction: u8 (sprite-facing/frame index)
-- direction_padding: 3 bytes (padding, normally [205, 205, 205])
-- interaction_state: i32 (mutable state: 0 before interaction, 1 after activation/opening)
-- requires_key: i32 (enables key/requirement checks; not the open/closed state)
-- required_item_id: u8 (lower key bound)
-- required_item_type_id: u8
-- requirement_range_1_padding: i16 (padding, normally 0)
-- required_item_id2: u8 (upper key bound)
-- required_item_type_id2: u8
-- unknown5: i16 (padding, always 0)
-- requirement_range_2_start: i32 (inclusive start of the second accepted key/item range; 9999 = unused)
-- requirement_range_2_end: i32 (inclusive end of the second accepted key/item range)
-- requirement_range_3_start: i32 (inclusive start of the third accepted key/item range; 9999 = unused)
-- requirement_range_3_end: i32 (inclusive end of the third accepted key/item range)
-- gold_amount: i32
-- loot_item_id: u8
-- loot_item_type_id: u8
-- loot_item_padding: i16 (padding, normally 0)
-- loot_item_count: i32
-- additional_loot_1: i32 (second loot item identifier; 9999 = unused)
-- additional_loot_1_count: i32 (quantity of the second loot item)
-- additional_loot_2: i32 (third loot item identifier; 9999 = unused)
-- additional_loot_2_count: i32
-- loot_delivery_mode: i32 (0 = deterministic, 1 = roll-gated)
-- is_trapped: i32 (trap arming flag)
-- trap_spell_id: i32 (Magic.db index used when a trap triggers)
-- interaction_config_reserved_1: i32 (unknown; preserve verbatim)
-- interaction_config_reserved_2: i32 (unknown; preserve verbatim)
-- use_counter: i32 (record +0x80; remaining uses, default 999)
-- interaction_event_id: i32 (links to Event.ini)
-- interaction_message_id: i32 (links to Message.scr)
-- footprint_width: i32 (occupied map-cell width)
-- footprint_height: i32 (occupied map-cell height)
-- footprint_orientation: u8 (normal/reversed footprint traversal)
-- interaction_range: u8 (maximum activation distance)
-- interaction_range_padding: 2 bytes (padding, normally [205, 205])
-- is_quest_element: i32 (gates an event link or quest refresh)
-- post_activation_tile_flag: i32 (enables a post-activation map-grid tile flag)
-- post_activation_footprint_mode: i32 (selects the post-activation map-grid footprint update mode)
-- reset_to_base_sprite_frame: i32 (non-zero resets to the base frame after interaction)
-- alternate_render_mode: i32 (selects the alternative object renderer)
-- wave_index: u32 (links to Wave.ini; 0 = none)
-- active_overlay_enabled: i32 (enables the active-object overlay render path)
-- map_object_active: i32 (marks the object active in the map-object grid and update loop)
-
-[Record 2]
-... (same structure) ...
-```
-
-### Field Definitions
+| Offset | Size | Field                            | Meaning                                                                                                 |
+| -----: | ---: | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+|      0 |    2 | `map_object_id`                  | Map-local object ID.                                                                                    |
+|      2 |    1 | `extra_definition_id`            | ID of the visual/behavior definition in `Extra.ini`.                                                    |
+|      3 |   32 | `object_name`                    | Author-facing, null-terminated object label.                                                            |
+|     35 |    1 | `object_type`                    | Object type (chest, door, sign, etc.).                                                                  |
+|     36 |    4 | `map_x`                          | Object X coordinate in the map's tile grid.                                                             |
+|     40 |    4 | `map_y`                          | Object Y coordinate in the map's tile grid.                                                             |
+|     44 |    1 | `direction`                      | Sprite-facing/frame index; chest rendering uses it with `interaction_state`                             |
+|     45 |    3 | `direction_padding`              | Padding after `direction`.                                                                              |
+|     48 |    4 | `interaction_state`              | Mutable interaction state: `0` before use and `1` after activation/opening.                             |
+|     52 |    4 | `requires_key`                   | Enables the key/requirement check for chest and door-like interactions.                                 |
+|     56 |    2 | `required_item`                  | First accepted key/item identifier (inclusive).                                                         |
+|     58 |    2 | `requirement_range_1_padding`    | Padding after the packed first requirement item identifier.                                             |
+|     60 |    4 | `required_item2`                 | Last accepted key/item identifier for the first requirement range (inclusive).                          |
+|     64 |    4 | `requirement_range_2_start`      | First accepted identifier in the second requirement range (inclusive). `9999` marks an unused range.    |
+|     68 |    4 | `requirement_range_2_end`        | Last accepted identifier in the second requirement range (inclusive).                                   |
+|     72 |    4 | `requirement_range_3_start`      | First accepted identifier in the third requirement range (inclusive).                                   |
+|     76 |    4 | `requirement_range_3_end`        | Last accepted identifier in the third requirement range (inclusive).                                    |
+|     80 |    4 | `gold_amount`                    | Gold awarded when the object is successfully opened or activated.                                       |
+|     84 |    2 | `loot_item`                      | First static loot item.                                                                                 |
+|     86 |    2 | `loot_item_padding`              | Padding after the packed first loot item identifier.                                                    |
+|     88 |    4 | `loot_item_count`                | Quantity of `loot_item`.                                                                                |
+|     92 |    4 | `additional_loot_1`              | Second loot item identifier. `9999` marks an unused slot.                                               |
+|     96 |    4 | `additional_loot_1_count`        | Quantity of `additional_loot_1`.                                                                        |
+|    100 |    4 | `additional_loot_2`              | Third loot item identifier. `9999` marks an unused slot.                                                |
+|    104 |    4 | `additional_loot_2_count`        | Quantity of `additional_loot_2`.                                                                        |
+|    108 |    4 | `loot_delivery_mode`             | Loot delivery mode: `0` = deterministic (gold, then each loot pair), `1` = roll-gated.                  |
+|    112 |    4 | `is_trapped`                     | Trap arming flag.                                                                                       |
+|    116 |    4 | `trap_spell_id`                  | `Magic.db` spell index used when a trap triggers.                                                       |
+|    120 |    4 | `padding_0x78`                   | Padding word at record offset `+0x78`; zero by default, preserved verbatim.                             |
+|    124 |    4 | `padding_0x7c`                   | Padding word at record offset `+0x7C`; zero by default, preserved verbatim.                             |
+|    128 |    4 | `use_counter`                    | Remaining interaction uses for levers and buttons. Defaults to `999` when the placement data is loaded. |
+|    132 |    4 | `interaction_event_id`           | `Event.ini` logic ID executed after interaction; zero means none.                                       |
+|    136 |    4 | `interaction_message_id`         | `Message.scr` entry displayed by message/sign-style objects; zero means none.                           |
+|    140 |    4 | `footprint_width`                | Occupied-footprint width in map cells.                                                                  |
+|    144 |    4 | `footprint_height`               | Occupied-footprint height in map cells.                                                                 |
+|    148 |    1 | `footprint_orientation`          | Footprint traversal orientation. Zero selects the normal direction.                                     |
+|    149 |    1 | `interaction_range`              | Maximum distance at which the object can be activated.                                                  |
+|    150 |    2 | `interaction_range_padding`      | Padding after `interaction_range`.                                                                      |
+|    152 |    4 | `is_quest_element`               | Gates an event link or quest refresh.                                                                   |
+|    156 |    4 | `post_activation_tile_flag`      | Enables the post-activation tile flag used by the map-object grid.                                      |
+|    160 |    4 | `post_activation_footprint_mode` | Selects the post-activation footprint update mode in the map-object grid.                               |
+|    164 |    4 | `reset_to_base_sprite_frame`     | Non-zero resets the object to its base sprite frame after interaction.                                  |
+|    168 |    4 | `alternate_render_mode`          | Selects the alternate renderer used for this object.                                                    |
+|    172 |    4 | `wave_index`                     | Wave.ini sound index played when an object is activated successfully. `0` means no sound.               |
+|    176 |    4 | `active_overlay_enabled`         | Enables the active-object overlay render path.                                                          |
+|    180 |    4 | `map_object_active`              | Whether this object is active in the map-object grid and update loop.                                   |
 
 ### Field semantics
-
-- The tool exposes `map_object_id` to the tile and object system as `700 + map_object_id`.
-- The tool preserves `interaction_state` across reloads. It selects the closed or open sprite sequence for chest-type objects.
-- `requires_key` enables validation of three inclusive requirement ranges. The tool disables a range that starts with `9999`.
-- `gold_amount` holds the gold value. The tool reads three `(item, count)` loot pairs: `loot_item` with `loot_item_count`, then the two `additional_loot_*` pairs.
-- `footprint_width`, `footprint_height` and `footprint_orientation` describe the map cells the object occupies. `interaction_range` limits activation distance.
-
-The seven words from `additional_loot_2_count` through `use_counter` hold the trap flag, trap spell index and related configuration. Both trap fields are zero in every sample placement. They are separate from `wave_index`.
-
-#### Core Identification
-
-| Field               | Type              | Description                                                                    |
-|---------------------|-------------------|--------------------------------------------------------------------------------|
-| record_index        | i32               | Zero-based parser-derived record position; not stored in the file              |
-| map_object_id       | u16               | Map-local object ID. The engine refers to the object as `700 + map_object_id`. |
-| extra_definition_id | u8                | ID of the visual/behavior definition in `Extra.ini`.                           |
-| object_name         | String (32 bytes) | Author-facing object label, WINDOWS-1250 encoded and null-padded.              |
-
-#### Position and Orientation
-
-| Field     | Type | Description                                                                  |
-|-----------|------|------------------------------------------------------------------------------|
-| map_x     | i32  | Horizontal tile-grid coordinate.                                             |
-| map_y     | i32  | Vertical tile-grid coordinate.                                               |
-| direction | u8   | Sprite-facing/frame index; chest rendering uses it with `interaction_state`. |
-
-#### Object Classification
-
-| Field                | Type | Description                                                               |
-|----------------------|------|---------------------------------------------------------------------------|
-| object_type          | u8   | Object category enum                                                      |
-| wave_index           | u32  | Wave.ini index played on activation.    |
-| interaction_range    | u8   | Maximum tile distance at which the engine allows activation.              |
-| is_quest_element     | i32  | Gates an event link or quest refresh. The key flag role is unconfirmed.   |
-
-#### Runtime and Rendering Controls
-
-| Field                          | Type        | Description                                                           |
-|--------------------------------|-------------|-----------------------------------------------------------------------|
-| post_activation_tile_flag      | BooleanFlag | Enables the post-activation tile flag written to the map-object grid. |
-| post_activation_footprint_mode | BooleanFlag | Selects the footprint update mode after activation.                   |
-| reset_to_base_sprite_frame     | i32         | Non-zero resets to the base frame after interaction.                  |
-| alternate_render_mode          | BooleanFlag | Selects the alternate renderer.                                       |
-| active_overlay_enabled         | BooleanFlag | Enables the active-object overlay render path.                        |
-| map_object_active              | BooleanFlag | Makes the object participate in the map-object grid and update loop.  |
-
-#### Container State
-
-| Field             | Type | Description                                                  |
-|-------------------|------|--------------------------------------------------------------|
-| interaction_state | i32  | Current activation/open state (0 before use, 1 after use)    |
-| requires_key      | i32  | Whether interaction validates the configured key/item ranges |
-
-#### Key Requirements
-
-| Field                  | Type | Description                    |
-|------------------------|------|--------------------------------|
-| required_item_id       | u8   | Lower bound key ID to interact |
-| required_item_type_id  | u8   | Category of lower bound key    |
-| required_item_id2      | u8   | Upper bound key ID to interact |
-| required_item_type_id2 | u8   | Category of upper bound key    |
-
-#### Contents
-
-| Field                                 | Type       | Description                                                             |
-|---------------------------------------|------------|-------------------------------------------------------------------------|
-| gold_amount                           | i32        | Gold awarded by the normal loot path.                                   |
-| loot_item                             | packed u16 | First static loot item (`low byte = item ID`, `high byte = item type`). |
-| loot_item_count                       | i32        | Quantity of `loot_item`.                                                |
-| additional_loot_1 / additional_loot_2 | i32        | Further loot item IDs; `9999` means unused.                             |
-
-#### Event Triggers
-
-| Field                  | Type | Description                                                              |
-|------------------------|------|--------------------------------------------------------------------------|
-| interaction_event_id   | i32  | `Event.ini` logic executed after interaction; zero means none.           |
-| interaction_message_id | i32  | `Message.scr` entry used by message/sign-style objects; zero means none. |
 
 ### Enumerations
 
 #### Object Type (object_type)
 
 | Value | Name        | Description                 |
-|-------|-------------|-----------------------------|
+| ----- | ----------- | --------------------------- |
 | 0     | Chest       | Treasure container          |
 | 2     | Door        | Passage barrier             |
 | 4     | Sign        | Text display object         |
-| 5     | Altar       | Religious/ritual object     |
+| 5     | Altar       | Altar object                |
 | 6     | Interactive | General interactive element |
 | 7     | Magic       | Magical object              |
 
@@ -178,49 +87,25 @@ The seven words from `additional_loot_2_count` through `use_counter` hold the tr
 
 #### Item Type ID (required_item_type_id, loot_item_type_id)
 
-The signed value is `-1` for no item, stored on disk as the byte `0xFF`.
-SQL columns and GUI numeric keys keep the on-disk byte value, so no item reads as `255` there.
-
 | Value (signed) | On-disk byte | Name    | Description                 |
-|----------------|--------------|---------|-----------------------------|
-| 1              | 0x01         | Weapon  | Weapon category             |
-| 2              | 0x02         | Healing | Healing item category       |
-| 3              | 0x03         | Edit    | Edit item category          |
-| 4              | 0x04         | Event   | Event item category         |
-| 5              | 0x05         | Misc    | Miscellaneous item category |
-| -1             | 0xFF         | NoItem  | No item                     |
-
-### Interactive Element Types
-
-| Value | Description                       |
-|-------|-----------------------------------|
-| 0     | Pillars (e.g., Gods garden)       |
-| 1     | Standard interactive              |
-| 2     | Unknown variant                   |
-| 3     | Special altars (e.g., Vara altar) |
-
-### File Purpose
-
-The tool reads these files as interactive object placements. Each placement holds coordinates, requirements, contents and state values. Each map has its own `Ext*.ref` file.
+| -------------: | ------------ | ------- | --------------------------- |
+|             -1 | 0xFF         | NoItem  | No item                     |
+|              1 | 0x01         | Weapon  | Weapon category             |
+|              2 | 0x02         | Healing | Healing item category       |
+|              3 | 0x03         | Edit    | Edit item category          |
+|              4 | 0x04         | Event   | Event item category         |
+|              5 | 0x05         | Misc    | Miscellaneous item category |
 
 ### Cross-References
 
 | Field                  | References                               |
-|------------------------|------------------------------------------|
+| ---------------------- | ---------------------------------------- |
 | extra_definition_id    | `Extra.ini` (visual/behavior definition) |
 | interaction_event_id   | `Event.ini` (event logic)                |
 | interaction_message_id | `Message.scr` (text display)             |
 | required_item_type_id  | Item type enumeration                    |
 | loot_item_type_id      | Item type enumeration                    |
 
-### Technical Details
-
-- **Endianness**: little-endian throughout
-- **Record count**: the first 4 bytes, as i32
-- **Record size**: 184 bytes, or 46 i32 words
-- **File size**: 4 + (record_count × 184) bytes
-- **Text encoding**: WINDOWS-1250 for name fields
-- **Padding**: zeros and 205 bytes
 
 ### How to Run
 

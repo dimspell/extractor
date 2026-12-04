@@ -5,54 +5,11 @@ use dispel_macros::{Localizable, TextExtractor, TextRecordPatcher};
 use rusqlite::{Connection, Result, params};
 use serde::{Deserialize, Serialize};
 
-/// PartyRef.ref - Party Characters
+/// PartyRef.ref
 ///
 /// Stores character definitions and references for the party.
 ///
 /// Reads file: `Ref/PartyRef.ref`
-///
-/// # ASCII Structure
-///
-/// ```text
-/// +--------------------------------------+
-/// | PartyRef.ref - Party Characters     |
-/// +--------------------------------------+
-/// | Encoding: WINDOWS-1250              |
-/// | Format: CSV with comments            |
-/// | Record Size: Variable (text)        |
-/// +--------------------------------------+
-/// | ; Comment line                      |
-/// | id,name,job,map_id,npc_id,dlg_out,dlg_in,in_party|
-/// | 1,Hero,null,1,1,100,101,1           |
-/// | 2,Warrior,Fighter,1,2,102,103,0     |
-/// | ...                                 |
-/// +--------------------------------------+
-/// ```
-///
-/// # Field Definitions
-///
-/// - `id`: Unique character identifier
-/// - `full_name`: Character display name or "null" (shown as `name` in file)
-/// - `job_name`: Character class/job or "null" (shown as `job` in file)
-/// - `root_map_id`: Origin map ID where character is found (shown as `map_id` in file)
-/// - `npc_id`: Linked NPC record ID
-/// - `dlg_when_not_in_party`: Dialog ID when not in party (shown as `dlg_out` in file)
-/// - `dlg_when_in_party`: Dialog ID when in party (shown as `dlg_in` in file)
-/// - `is_in_party`: Boolean flag (0/1) marking the character as currently in the party
-///   (shown as `in_party` in file). The game reads this as a single byte and uses it to
-///   highlight the character's name in the party member list when non-zero.
-///
-/// # Special Values
-///
-/// - `"null"` literal for missing `full_name`/`job_name` fields
-/// - Lines starting with `;` are comments
-/// - CSV format with comma delimiter
-///
-/// # File Purpose
-///
-/// Defines all party characters with their names, classes, origin locations,
-/// dialog references, and visual representations. Used for party management,
-/// recruitment, and character interaction systems.
 #[derive(
     Debug, Clone, Default, Serialize, Deserialize, TextExtractor, TextRecordPatcher, Localizable,
 )]

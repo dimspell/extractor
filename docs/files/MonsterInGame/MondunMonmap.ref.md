@@ -1,94 +1,45 @@
-# Mondun and Monmap files: monster placement references
+# Mon*.ref
+
+Monster placement references.
 
 ## File Information
 
 - **Location**: `MonsterInGame/` directory
 - **Encoding**: Binary (Little-Endian)
 - **Record Size**: 56 bytes per monster entry
+- **Header**: 4-byte record count (i32)
 
 The tool reads these files as monster placements. Each record holds coordinates, an event ID and loot slots.
 
 ## File Types
 
-| File Pattern  | Map Type  | Description                                                                    |
-|---------------|-----------|--------------------------------------------------------------------------------|
-| `Mondun*.ref` | Dungeon   | Monster placements for dungeon maps (e.g., Mondun01.ref, Mondun02.ref)         |
-| `Monmap*.ref` | Overworld | Monster placements for regular/overworld maps (e.g., Monmap1.ref, Monmap2.ref) |
+| File Pattern  | Map Type  | Description                                                                          |
+| ------------- | --------- | ------------------------------------------------------------------------------------ |
+| `Mondun*.ref` | Dungeon   | Monster placements for dungeon maps (for example Mondun01.ref, Mondun02.ref)         |
+| `Monmap*.ref` | Overworld | Monster placements for regular/overworld maps (for example Monmap1.ref, Monmap2.ref) |
 
 ## Binary Format
 
-```
-[Header: 4 bytes]
-- record_count: i32 (number of monster entries)
-
-[Records: 56 bytes each: 14 little-endian i32 values]
-
-| Offset | Field | Meaning |
-|---:|---|---|
-| 0 | placement_id | Map-local monster-placement identifier. |
-| 4 | monster_db_id | One-based monster ID, used by `Monster.db` and `Monster.ini`. |
-| 8 | map_x | Spawn tile X coordinate. |
-| 12 | map_y | Spawn tile Y coordinate. |
-| 16 | initial_patrol_countdown | Initial patrol/scan countdown. |
-| 20 | skip_ai_action | When set, skips an AI action branch. |
-| 24 | initial_active_flag | Initial active/awake runtime flag. Original map files observed so far use zero. |
-| 28 | ai_type_override | `-1` uses the `Monster.db` AI type; 0 or 1 overrides it. |
-| 32 | event_id_on_kill | Event ID triggered after this monster dies. |
-| 36 | loot_item_1 | First packed `InventoryItem` loot slot. |
-| 40 | loot_item_2 | Second packed `InventoryItem` loot slot. |
-| 44 | loot_item_3 | Third packed `InventoryItem` loot slot. |
-| 48 | drop_all_loot | `1` drops all populated loot slots; other observed values select a slot. |
-| 52 | force_ai_update | `1` runs the AI update path even when the normal active flag is clear. |
-```
-
-## Example Files
-
-**Dungeon Maps (Mondun*.ref):**
-
-- Mondun01.ref through Mondun25.ref
-
-**Overworld Maps (Monmap*.ref):**
-
-- Monmap1.ref, Monmap2.ref, Monmap3.ref
+| Offset | Size | Field                      | Meaning                                                                |
+| -----: | ---: | -------------------------- | ---------------------------------------------------------------------- |
+|      0 |    4 | `placement_id`             | Map-local monster-placement identifier.                                |
+|      4 |    4 | `monster_db_id`            | One-based monster ID, used by `Monster.db` and `Monster.ini`.          |
+|      8 |    4 | `map_x`                    | Spawn tile X coordinate.                                               |
+|     12 |    4 | `map_y`                    | Spawn tile Y coordinate.                                               |
+|     16 |    4 | `initial_patrol_countdown` | Initial patrol/scan countdown.                                         |
+|     20 |    4 | `skip_ai_action`           | When set, skips an AI action branch.                                   |
+|     24 |    4 | `initial_active_flag`      | Initial active/awake runtime flag. Map files store zero.               |
+|     28 |    4 | `ai_type_override`         | `-1` uses the `Monster.db` AI type; 0 or 1 overrides it.               |
+|     32 |    4 | `event_id_on_kill`         | Event ID triggered after this monster dies.                            |
+|     36 |    4 | `loot_item_1`              | First packed `InventoryItem` loot slot.                                |
+|     40 |    4 | `loot_item_2`              | Second packed `InventoryItem` loot slot.                               |
+|     44 |    4 | `loot_item_3`              | Third packed `InventoryItem` loot slot.                                |
+|     48 |    4 | `drop_all_loot`            | `1` drops all populated loot slots; other values select a slot.        |
+|     52 |    4 | `force_ai_update`          | `1` runs the AI update path even when the normal active flag is clear. |
 
 ## Map.ini Integration
 
-`Ref/Map.ini` names these files for each map:
-
-```
-; Map ID, X, Y, Width, Height, MonsterFile, NPCFile, ExitFile, MapType
-1,150,181,424,0,monmap1.ref,npcmap2.ref,Extmap1.ref,3
-2,149,136,413,1,monmap2.ref,npcmap2.ref,Extmap2.ref,5
-14,0,145,25,8,mondun01.ref,null,Extdun01.ref,8
-16,0,148,25,9,mondun02.ref,null,Extdun02.ref,9
-```
-
-## Field Details
-
-**monster_db_id**: refers to a record in `Monster.db`.
-
-**map_x, map_y**: Tile coordinates where the monster spawns on the map.
-
-**event_id_on_kill**: Links to the event triggered when the monster dies.
-
-**loot_item_1..3**: packed 32-bit `InventoryItem` values. The low bytes hold the item ID and type. The tool preserves the upper bits.
-
-## Loot System
-
-### Loot Slots
-
-- 3 loot slots per monster
-- Each slot has item ID and type
-- The slots hold item IDs and types.
-
-### Item Types
-
-- `Weapon` (1): Weapons and combat items
-- `Healing` (2): Health restoration items
-- `Edit` (3): Modifiable equipment
-- `Event` (4): Quest-related objects
-- `Misc` (5): Various utility items
-- `NoItem` (-1, `0xFF` on disk. SQL and GUI numeric keys use 255): No item
+`Ref/Map.ini` names these files for each map. Its columns are `id, event_id_on_camera_move, start_pos_x, start_pos_y, map_id, monsters_filename, npc_filename, extra_filename, cd_music_track_number`:
 
 ## Related Files
 
@@ -97,70 +48,3 @@ The tool reads these files as monster placements. Each record holds coordinates,
 - `Event.ini` - Event definitions referenced by `event_id_on_kill`
 - `*.map` files - Map geometry and tiles
 - `AllMap.ini` - Map metadata and associations
-
-## Implementation
-
-- **Rust Module**: `src/references/monster_ref.rs`
-- **Editor**: `src/references/monster_ref_editor.rs` (EditableRecord impl)
-- **Extractor**: `MonsterRef` struct implementing `Extractor` trait
-- **Data Structure**: `MonsterRef` with position, event, and loot data
-- **Database**: saved to SQLite by the `save_monster_refs` function
-
-## Example Usage
-
-### Extract monster placements (new CLI):
-
-```bash
-cargo run -- extract -i fixtures/Dispel/MonsterInGame/Mondun01.ref
-```
-
-### Extract monster placements (legacy):
-
-```bash
-cargo run -- extract -i "fixtures/Dispel/MonsterInGame/Mondun01.ref"
-```
-
-### Import to database:
-
-```bash
-cargo run -- database import "fixtures/Dispel/"
-```
-
-## Coordinate System
-
-- Tile-based coordinates
-- Y-axis increases downward
-
-## Technical Notes
-
-- Both file types use the same binary format.
-- Distinction is organizational (dungeon vs overworld)
-- The padding fields use constrained value ranges. See Binary Format above.
-- The `MonsterRef` struct processes these files.
-
-## Extractor
-
-An extractor and GUI editor are available for this file format.
-
-### CLI Commands
-
-```bash
-# Extract to JSON (auto-detects type by filename)
-cargo run -- extract -i fixtures/Dispel/MonsterInGame/Mondun01.ref
-
-# Extract with type override
-cargo run -- extract -i unknown_file.ref --type monster_ref
-
-# Validate extracted JSON
-cargo run -- validate -i monsteref.json --type monster_ref
-```
-
-### GUI Editor
-
-The MonsterRef editor provides a 3-panel interface:
-
-1. File list: Mondun* and Monmap* `.ref` files found by the tool
-2. Record list: monster placements in the selected file
-3. Record editor: editable fields with a monster name dropdown loaded from `Monster.ini`
-
-All saves create a timestamped `.bak` backup automatically.

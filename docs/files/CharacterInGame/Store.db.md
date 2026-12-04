@@ -34,123 +34,26 @@ The tool reads `Store.db` as shop and inn records. Each record holds a name, a c
 
 ### Field Definitions
 
-| Field          | Size | Type   | Description                                    |
-|----------------|------|--------|------------------------------------------------|
-| index          | N/A  | i32    | Record index (assigned during parsing)         |
-| store_name     | 32   | string | Shop/Inn name (WINDOWS-1250 encoded)           |
-| inn_night_cost | 4    | i32    | Night cost (>0 = lodging offered)              |
-| price_modifier | 2    | i16    | Percentage applied to item prices              |
-| products       | 60   | array  | Product list (up to 15 slots)                  |
-| padding        | 82   | bytes  | Always zero                                    |
-| invitation     | 512  | string | Merchant greeting (WINDOWS-1250)               |
-| haggle_success | 128  | string | Successful haggle response                     |
-| haggle_fail    | 128  | string | Failed haggle response                         |
-
-### Store Types
-
-**Lodging offered (inn_night_cost > 0):**
-
-- Up to 15 product slots, like any other record
-- A nightly cost value and a price modifier
-- Text fields
-
-**Shop (inn_night_cost = 0):**
-
-- Up to 15 product slots
-- A price modifier
-- Text fields
-
-### Product Structure
-
-**ProductType Enum:**
-
-- **1**: Weapon - Weapons and armor
-- **2**: potions and other healing items
-- **3**: EditItem - Editable/modifiable equipment
-- **4**: MiscItem - Miscellaneous items
-
-**Product Format:**
-
-- `(type: i16, item_id: i16)` per slot (4 bytes each)
-- Terminated by `type = 0`
-- Max 15 products per shop
-- Slot index is the display order
+| Field          | Size | Type   | Description                          |
+| -------------- | ---- | ------ | ------------------------------------ |
+| store_name     | 32   | string | Shop/Inn name (WINDOWS-1250 encoded) |
+| inn_night_cost | 4    | i32    | Night cost (>0 = lodging offered)    |
+| price_modifier | 2    | i16    | Percentage applied to item prices    |
+| products       | 60   | array  | Product list (up to 15 slots)        |
+| padding        | 82   | bytes  | Always zero                          |
+| invitation     | 512  | string | Merchant greeting (WINDOWS-1250)     |
+| haggle_success | 128  | string | Successful haggle response           |
+| haggle_fail    | 128  | string | Failed haggle response               |
 
 ### Price Modifier & Pricing Formulas
 
-The tool reads `price_modifier` as a signed percentage. The documented pricing equations are:
-
 ```
-buy_price  = base_price + (price_modifier * base_price) / 100
+buy_price = base_price + (price_modifier * base_price) / 100
 sell_price = base_price/2 + (price_modifier * (base_price/2)) / 100
 ```
 
-- Buy price: `base_price * (1 + price_modifier/100)`.
-- Sell price: `(base_price/2) * (1 + price_modifier/100)`. The tool halves the base price before it applies the modifier.
-- A positive modifier raises prices, for example `10` for +10%. A negative modifier lowers them.
-- A value of `0` means the shop sells at the item's unmodified base price.
+Where:
 
-### Data Structure
-
-The codebase defines the store structure as:
-
-```rust
-pub struct Store {
-    index: i32,                    // Record index
-    store_name: String,            // Shop name (32 chars max)
-    inn_night_cost: i32,           // >0 = inn, 0 = shop
-    price_modifier: i16,           // Price modifier (shops)
-    products: Vec<StoreProduct>,   // Product inventory
-    invitation: String,            // Greeting text (512 chars)
-    haggle_success: String,        // Success text (128 chars)
-    haggle_fail: String,           // Failure text (128 chars)
-}
-
-pub type StoreProduct = (i16, ProductType, i16); // order, type, item_id
-```
-
-### Binary Record Layout
-
-```
-Offset | Size | Field | Description
--------|------|-------|-------------
-0      | 32   | name  | Null-padded WINDOWS-1250 string
-32     | 4    | cost  | inn_night_cost (i32)
-36     | 2    | mod   | price_modifier (i16, shops only)
-38     | 60   | prods | 15 × (type, item_id) slots (shops only)
-98     | 82   | pad   | Always zero
-180    | 512  | invit | Invitation text (WINDOWS-1250)
-692    | 128  | succ  | Haggle success text
-820    | 128  | fail  | Haggle fail text
-```
-
-### Special Values
-
-- **inn_night_cost > 0**: lodging offered; products are still present
-- **inn_night_cost = 0**: shop record
-
-### Example Structures
-
-**Inn Record:**
-
-```
-name: "Tavern Name" (32 bytes)
-inn_night_cost: 50 (i32)
-144 bytes padding
-invitation: "Welcome to our tavern!" (512 bytes)
-haggle_success: "Pleasure doing business!" (128 bytes)
-haggle_fail: "That's my best price!" (128 bytes)
-```
-
-**Shop Record:**
-
-```
-name: "Weapon Shop" (32 bytes)
-inn_night_cost: 0 (i32)
-price_modifier: 10 (i16)
-products: [(Weapon, 101), (Healing, 205), ...]
-82 bytes padding
-invitation: "Welcome to my shop!" (512 bytes)
-haggle_success: "Great deal!" (128 bytes)
-haggle_fail: "No discounts!" (128 bytes)
-```
+- `base_price` = the item's base price from its database (WeaponItem.db, HealItem.db, EditItem.db, or MiscItem.db)
+- `price_modifier` = signed percentage from the store's record (Store.db)
+- Items always sell at **half their base price** before the modifier is applied

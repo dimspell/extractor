@@ -19,7 +19,7 @@ This Cargo workspace has six crates. The workspace uses Rust 2024 and version `0
 | `dispel-extractor` (root) | lib + bin  | Core library (`dispel_core`) + CLI binary                       |
 | `dispel-encodings`        | lib        | Shared text-encoding registry used by macros and core           |
 | `dispel-gui`              | bin        | Iced desktop GUI with 46 editor types                           |
-| `dispel-macros`           | proc-macro | 7 derive macros (Extractor, Localizable, RecordPatcher, etc.)   |
+| `dispel-macros`           | proc-macro | 7 derive macros (Extractor, Localizable, RecordPatcher, and more) |
 | `gui-widgets`             | lib        | Reusable Iced widgets (ContextMenu, modal, ParagraphCache)      |
 | `hexedit`                 | lib + bin  | Full hex editor                                                 |
 
@@ -27,7 +27,7 @@ This Cargo workspace has six crates. The workspace uses Rust 2024 and version `0
 
 | Directory             | Contents                                                            |
 | --------------------- | ------------------------------------------------------------------- |
-| `src/references/`     | 51 source files with parsers for `.db`, `.ini` and `.ref` files      |
+| `src/references/`     | 52 source files with parsers for `.db`, `.ini` and `.ref` files      |
 | `src/map/`            | `.map` parser + isometric tile/sprite/event renderer                |
 | `src/sprite.rs`       | `.spr` sprite and animation parser (RGB 565)                        |
 | `src/snf.rs`          | `.snf` audio parser (PCM to WAV conversion)                         |
@@ -35,7 +35,7 @@ This Cargo workspace has six crates. The workspace uses Rust 2024 and version `0
 | `src/commands/`       | CLI command implementations (11 subcommands)                        |
 | `src/queries/`        | 118 SQL files (59 schema DDL + 59 parameterized INSERTs)            |
 | `src/localization.rs` | Text export and import for translations                             |
-| `src/database.rs`     | SQLite schema bootstrap                                             |
+| `src/database/`     | SQLite schema bootstrap                                             |
 
 ## Supported file formats
 
@@ -66,7 +66,6 @@ This Cargo workspace has six crates. The workspace uses Rust 2024 and version `0
 | `Event.ini`   | Event definitions          |
 | `Extra.ini`   | Extra entity data          |
 | `Wave.ini`    | Wave definitions           |
-| `Npc.ini`     | NPC data                   |
 
 ### Reference files (`.ref`)
 
@@ -219,7 +218,7 @@ dispel-extractor/
 │   ├── sprite.rs             # .spr parser
 │   ├── snf.rs                # .snf audio parser
 │   ├── localization.rs       # Text export/import
-│   ├── database.rs           # SQLite schema bootstrap
+│   ├── database/             # SQLite schema bootstrap
 │   ├── cli.rs                # clap subcommand definitions
 │   └── main.rs               # CLI entry point
 ├── dispel-encodings/         # Shared text-encoding registry

@@ -2,6 +2,12 @@
 
 This toolkit reads and writes DISPEL® game files. It is a Rust workspace with six crates. The workspace has a CLI for extraction and patching, a desktop GUI for editing game data and a hex editor. The tools write edits into the game files. They do not keep a separate database.
 
+## Scope and notice
+
+This project reads and writes data files for DISPEL®. It ships no game content. You choose the files you edit.
+
+DISPEL® is a registered trademark. This project is not affiliated with, endorsed by, or sponsored by the trademark owner. See the README for the full scope and license notice.
+
 ## Project structure
 
 The workspace has six crates:
@@ -11,7 +17,7 @@ The workspace has six crates:
 | `dispel-extractor` (root) | lib + bin | Core library (`dispel_core`) + CLI binary |
 | `dispel-encodings` | lib | Single source of truth for text-encoding spellings and labels |
 | `dispel-gui` | bin | Iced 0.15 desktop GUI with 46 editor types, built on the `dimspell/iced` fork pinned at rev `c0ffdd8e7352df9283496f3db334731c00ef6d0d` |
-| `dispel-macros` | proc-macro | 7 derive macros (Extractor, Localizable, RecordPatcher, etc.) |
+| `dispel-macros` | proc-macro | 7 derive macros (Extractor, Localizable, RecordPatcher, and more) |
 | `gui-widgets` | lib | Reusable Iced widgets (ContextMenu, modal, ParagraphCache) |
 | `hexedit` | lib + bin | Hex editor |
 
@@ -19,9 +25,9 @@ The workspace has six crates:
 
 - `src/main.rs`: CLI entry point with `clap`
 - `src/cli.rs`: subcommand definitions
-- `src/database.rs`: SQLite schema bootstrap
+- `src/database/`: SQLite schema bootstrap
 - `src/localization.rs`: text export and import for translations
-- `src/references/`: 51 game data file parsers (`.db`, `.ini`, `.ref`)
+- `src/references/`: 52 game data file parsers (`.db`, `.ini`, `.ref`)
 - `src/map/`: `.map` parser and isometric renderer for tiles, sprites and events
 - `src/modding/`: mod authoring pipeline (apply, patch, package, resolve conflicts)
 - `src/commands/`: CLI command implementations

@@ -12,22 +12,6 @@ The `src/map/` module parses and renders `.MAP`, `.GTL` and `.BTL` files. It als
 - **Database import and export** with SQLite
 - **Sprite loading** from `.SPR` files for entity rendering
 
-### Module Files
-
-| File               | Purpose                                                            |
-|--------------------|--------------------------------------------------------------------|
-| `mod.rs`           | Public API, top-level `.MAP` parser, CLI commands, extraction      |
-| `../database/map_persistence.rs` | SQLite map writers (owned by the database layer, re-exported here) |
-| `types.rs`         | Coordinate types, constants, data structs, shared depth sort keys  |
-| `model.rs`         | Map geometry computation from chunk dimensions                     |
-| `reader.rs`        | Binary block readers for each `.MAP` section                       |
-| `writer.rs`        | `.MAP` binary writer (round-trip serialization)                    |
-| `tmx.rs`           | TMX (Tiled) map export                                             |
-| `render.rs`        | Isometric rendering pipeline (ground → objects → roofs)            |
-| `tileset.rs`       | `.GTL`/`.BTL` tileset extraction and atlas generation              |
-| `database.rs`      | Render from SQLite + external entity (NPC/monster/extra) rendering |
-| `sprite_loader.rs` | `.SPR` file frame loading and sprite plotting                      |
-
 ---
 
 ## File Formats
@@ -45,13 +29,12 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 |   chunk_height:  i32  ← number of 25×25 chunks on Y |
 |   border_count:  i32  ← always 2              |
 +-----------------------------------------------+
-| OBJECT-REF RECORDS (skipped by the parser)    |
+| OBJECT-REF RECORDS                            |
 |   count: i32                                  |
 |   records: (count-1) × {value1, value2} i32   |
-|     value2 = linear tile index into the three |
-|     end grids (y × stride + x)                |
+|     both words constant (0, 1)                |
 +-----------------------------------------------+
-| OVERLAY-ID TABLE (skipped by the parser)      |
+| OVERLAY-ID TABLE                              |
 |   size: i32                                   |
 |   entries: size × u16                         |
 |     {low byte: blit mode,                     |
@@ -82,20 +65,21 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 |     remaining frames: (frame_count-1) × 24 B  |
 +-----------------------------------------------+
 | TILED OBJECTS BLOCK (buildings)               |
-|   bundles_count:      i32                     |
-|   sub_record_count:   i32                     |
+|   bundles_count: i32                          |
 |   For each bundle:                            |
-|     metadata:            264 bytes            |
-|     control_0..3:        i32 × 4  ← (8,0,1,0) |
-|     param_0..3:          i32 × 4  ← reserved  |
-|     anchor_x, anchor_y:  i32     ← map px     |
-|     param_4..5:          i32 × 2  ← reserved  |
-|     extra_count_a/b:     i32 × 2              |
-|     tile_stack_len:      i32                  |
-|     tile_ids:            i16 × tile_stack_len |
-|       ← BTL tiles stacked top → bottom        |
-|     trailing: 84 bytes + (counts sum) × 4     |
-|   Sentinel alignment (20-byte scan for byte 1)|
+|     record_count: i32                         |
+|     For each record:                          |
+|       field_04: i32, body: 260 bytes          |
+|       item_count: i32                         |
+|       For each item:                          |
+|         type_flag: i32, entry_count: i32,     |
+|         field_14: i32                         |
+|         For each entry: typed bundle entry    |
+|           (anchor, tile stack, bbox)          |
+|     level flags: grid_height × {flag_a,       |
+|       flag_b} i32 pairs                       |
+|   The three end grids follow the last         |
+|   bundle's flags. No end-of-block sentinel.   |
 +-----------------------------------------------+
 | EVENT GRID (end of file)                      |
 |   For each tile: packed u32                   |
@@ -105,8 +89,7 @@ The file holds geometry, embedded sprites, tiled objects, event triggers, ground
 +-----------------------------------------------+
 | TILE & ACCESS GRID                            |
 |   For each tile: packed u32                   |
-|     bit 0      collision                      |
-|     bits 1-9   object slot id                 |
+|     bits 0-9   collision id (0 = free)        |
 |     bits 10-24 GTL ground-tile index          |
 +-----------------------------------------------+
 | ACCESS-REF GRID ("roof")                      |
@@ -143,10 +126,10 @@ occluded_map_in_pixels_height = map_height_in_pixels - 2 × map_non_occluded_sta
 - **Tile size**: 32×32 pixels
 - **Isometric projection**: diamond-shaped tiles
 - **Constants**:
-    - `TILE_HORIZONTAL_OFFSET_HALF = 32`
-    - `TILE_HEIGHT_HALF = 16`
-    - `TILE_WIDTH_HALF = 31`
-    - `TILE_PIXEL_NUMBER = 1024`
+  - `TILE_HORIZONTAL_OFFSET_HALF = 32`
+  - `TILE_HEIGHT_HALF = 16`
+  - `TILE_WIDTH_HALF = 31`
+  - `TILE_PIXEL_NUMBER = 1024`
 
 **Tile → Pixel conversion:**
 
@@ -251,9 +234,13 @@ struct EventBlock {
 }
 
 struct SpriteInfoBlock {
-    sprite_id: usize,   // index into internal_sprites
-    sprite_x: i32,      // pixel X position
-    sprite_y: i32,      // pixel Y position
+    sprite_id: usize,          // index into internal_sprites
+    sprite_x: i32,             // pixel X position
+    sprite_y: i32,             // pixel Y position
+    sprite_bottom_right_y: i32,
+    bbox_left: i32,
+    bbox_top: i32,
+    bbox_right: i32,
 }
 
 struct TiledObjectInfo {
@@ -285,10 +272,15 @@ struct MapData {
     model: MapModel,                                    // computed geometry
     gtl_tiles: HashMap<Coords, i32>,                    // ground tile ID per coordinate
     btl_tiles: HashMap<Coords, i32>,                    // roof tile ID per coordinate
-    collisions: HashMap<Coords, bool>,                  // collision flag per coordinate
+    collisions: HashMap<Coords, i32>,                    // collision id per coordinate
     events: HashMap<Coords, EventBlock>,                // event trigger per coordinate
     tiled_infos: Vec<TiledObjectInfo>,                  // building/object definitions
     internal_sprites: Vec<SequenceInfo>,                // embedded sprite sequences
+    overlay_modes: Vec<u16>,                            // per-overlay {blit mode, draw-enable}
+    access_ref_words: Vec<u32>,                         // per-tile packed access/ref word
+    internal_sprite_stamps: Vec<i32>,                   // image stamp per embedded sprite
+    tiled_object_refs: Vec<TiledObjectRef>,             // constant (0, 1) ref records
+    tiled_bundles: Vec<TiledBundle>,                    // full bundle tree per building
     sprite_blocks: Vec<SpriteInfoBlock>,                // sprite placements
 }
 ```
@@ -317,64 +309,24 @@ struct LoadedSpriteFrame {
 }
 ```
 
----
-
-## Public API
-
-### Parsing
-
-| Function                                  | Input               | Output                           | Description                       |
-|-------------------------------------------|---------------------|----------------------------------|-----------------------------------|
-| `read_map_data(reader)`                   | `BufReader<File>`   | `MapData`                        | Parse complete `.MAP` file        |
-| `read_map_model(reader)`                  | `BufReader<File>`   | `MapModel`                       | Parse header + compute geometry   |
-| `tileset::extract(path)`                  | `&Path` (.gtl/.btl) | `Vec<Tile>`                      | Extract all tiles from tileset    |
-| `sprite_loader::load_sprite_frames(path)` | `&Path` (.spr)      | `Option<Vec<LoadedSpriteFrame>>` | Load first frame of each sequence |
-
-### Rendering
-
-| Function                                                                             | Description                         |
-|--------------------------------------------------------------------------------------|-------------------------------------|
-| `extract(map, btl, gtl, output, save_sprites)`                                       | Render `.MAP` + tilesets to PNG     |
-| `extract_sprites(map, output_dir)`                                                   | Extract embedded sprites to PNGs    |
-
-### Database
-
-These functions live in `src/database/map_persistence.rs`. The `map` module re-exports them. Existing `dispel_core::map::save_to_db` paths keep working.
-
-| Function                                        | Description                        |
-|-------------------------------------------------|------------------------------------|
-| `import_to_database(db_path, map_path)`         | Parse `.MAP` and save to SQLite    |
-| `save_to_db(conn, map_id, data)`                | Write `MapData` to database tables |
-| `save_map_tiles(params)`                        | Save tile/collision/event records  |
-| `save_map_objects(conn, map_id, tiled_infos)`   | Save building object records       |
-| `save_map_sprites(conn, map_id, sprite_blocks)` | Save sprite placement records      |
-| `save_map_metadata(conn, map_id, model)`        | Save map dimension metadata        |
-
-### Utilities
-
-| Function                                             | Description                                     |
-|------------------------------------------------------|-------------------------------------------------|
-| `convert_map_coords_to_image_coords(x, y, diagonal)` | Convert tile coords to pixel coords             |
-| `plot_entity_sprite(dest, sprite, x, y, flip)`       | Plot sprite frame with optional horizontal flip |
-
----
-
 ## Rendering Pipeline
 
 ### Pass Order (from `render.rs`)
 
 ```
-1. plot_base()     — Ground tiles (GTL) with event/collision coloring
-2. plot_objects()  — Sprites + tiled objects, sorted by ground_y for proper depth
-3. plot_roofs()    — Roof/building tiles (BTL)
+1. plot_base()        — Ground tiles (GTL) with event/collision coloring
+2. One interleaved pass — buildings, internal sprites and external
+   entities in one list, sorted by Y-depth
+3. plot_roofs()       — Roof/building tiles (BTL)
 ```
 
 ### Depth Sorting
 
-The renderer sorts sprites and tiled objects by `ground_y`.
+The renderer sorts the interleaved list by Y-depth (`src/map/types.rs`):
 
-- **Sprites**: `ground_y = sprite_y + frame_height`
-- **Tiled objects**: `ground_y = tile_y + (stack_height × 32)`
+- **Tiled objects**: `anchor_y + stack_size × 32`
+- **Internal sprites**: `sprite_bottom_right_y − 16`
+- **External entities**: their tile position, with a category tiebreaker
 
 This gives isometric depth order through the painter's algorithm.
 
@@ -384,19 +336,19 @@ This gives isometric depth order through the painter's algorithm.
 
 ### Tables Created by Map Import
 
-| Table          | Columns                                                                                                                                         | Description                               |
-|----------------|-------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------|
-| `map_metadata` | `map_id`, `tiled_width`, `tiled_height`, `pixel_width`, `pixel_height`, `non_occluded_x`, `non_occluded_y`, `occluded_width`, `occluded_height` | Map dimensions and offsets                |
-| `map_tiles`    | `map_id`, `x`, `y`, `gtl_tile_id`, `btl_tile_id`, `collision`, `event_id`, `event_word`, `marked`, `btl_pass_suppressed`, `no_combat_zone` | Per-tile ground, roof, collision, and event data. Both derived flags use `(event_word & 0x0FC00000) == 0x00400000`. |
-| `map_objects`  | `map_id`, `object_index`, `x`, `y`, `btl_tile_id`, `stack_order`                                                                                | Building tile stacks                      |
-| `map_sprites`  | `map_id`, `sprite_index`, `x`, `y`, `sprite_id`                                                                                                 | Embedded sprite placements                |
+| Table          | Columns                                                                                                                                           | Description                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `map_metadata` | `map_id`, `tiled_width`, `tiled_height`, `width_pixels`, `height_pixels`, `non_occluded_x`, `non_occluded_y`, `occluded_width`, `occluded_height` | Map dimensions and offsets                                                                                          |
+| `map_tiles`    | `map_id`, `x`, `y`, `gtl_tile_id`, `btl_tile_id`, `collision`, `event_id`, `event_word`, `marked`, `under_roof_marker`, `no_spell_cast_zone`      | Per-tile ground, roof, collision, and event data. Both derived flags use `(event_word & 0x0FC00000) == 0x00400000`. |
+| `map_objects`  | `map_id`, `object_index`, `x`, `y`, `btl_tile_id`, `stack_order`                                                                                  | Building tile stacks                                                                                                |
+| `map_sprites`  | `map_id`, `sprite_index`, `x`, `y`, `sprite_id`                                                                                                   | Embedded sprite placements                                                                                          |
 
 ### Tables Used by External Entity Rendering
 
 | Table          | Source                      | Description                             |
-|----------------|-----------------------------|-----------------------------------------|
+| -------------- | --------------------------- | --------------------------------------- |
 | `map_inis`     | `references/map_ini.rs`     | Map config with ref filenames           |
-| `maps`         | `database.rs`               | Map file → map_id mapping               |
+| `maps`         | `references/all_map_ini.rs` | Map file → map_id mapping               |
 | `monster_refs` | `references/monster_ref.rs` | Monster placements                      |
 | `monster_inis` | `references/monster_ini.rs` | Monster visual config (sprite filename) |
 | `npc_refs`     | `references/npc_ref.rs`     | NPC placements                          |
@@ -406,451 +358,27 @@ This gives isometric depth order through the painter's algorithm.
 
 ---
 
-## JSON Schema for Map Data Export
-
-This JSON schema describes exported `.MAP` data:
-
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "DispelMapData",
-  "description": "Complete parsed representation of a Dispel game .MAP file",
-  "type": "object",
-  "required": [
-    "metadata",
-    "gtl_tiles",
-    "btl_tiles",
-    "collisions",
-    "events",
-    "tiled_objects",
-    "sprites"
-  ],
-  "properties": {
-    "metadata": {
-      "type": "object",
-      "required": [
-        "chunk_width",
-        "chunk_height",
-        "tiled_width",
-        "tiled_height"
-      ],
-      "properties": {
-        "chunk_width": {
-          "type": "integer",
-          "description": "Number of 25-tile chunks on X axis"
-        },
-        "chunk_height": {
-          "type": "integer",
-          "description": "Number of 25-tile chunks on Y axis"
-        },
-        "tiled_width": {
-          "type": "integer",
-          "description": "Total tile count on X axis (chunk_width * 25 - 1)"
-        },
-        "tiled_height": {
-          "type": "integer",
-          "description": "Total tile count on Y axis (chunk_height * 25 - 1)"
-        },
-        "map_width_in_pixels": {
-          "type": "integer",
-          "description": "Full rendered image width in pixels"
-        },
-        "map_height_in_pixels": {
-          "type": "integer",
-          "description": "Full rendered image height in pixels"
-        },
-        "non_occluded_start_x": {
-          "type": "integer",
-          "description": "Visible viewport X offset"
-        },
-        "non_occluded_start_y": {
-          "type": "integer",
-          "description": "Visible viewport Y offset"
-        },
-        "occluded_width": {
-          "type": "integer",
-          "description": "Cropped image width"
-        },
-        "occluded_height": {
-          "type": "integer",
-          "description": "Cropped image height"
-        }
-      }
-    },
-    "gtl_tiles": {
-      "type": "array",
-      "description": "Ground tile assignments per coordinate",
-      "items": {
-        "type": "object",
-        "required": [
-          "x",
-          "y",
-          "tile_id"
-        ],
-        "properties": {
-          "x": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "tile_id": {
-            "type": "integer",
-            "description": "Index into the .GTL tileset"
-          }
-        }
-      }
-    },
-    "btl_tiles": {
-      "type": "array",
-      "description": "Roof/building tile assignments per coordinate",
-      "items": {
-        "type": "object",
-        "required": [
-          "x",
-          "y",
-          "tile_id"
-        ],
-        "properties": {
-          "x": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "tile_id": {
-            "type": "integer",
-            "description": "Index into the .BTL tileset"
-          }
-        }
-      }
-    },
-    "collisions": {
-      "type": "array",
-      "description": "Collision flags per coordinate",
-      "items": {
-        "type": "object",
-        "required": [
-          "x",
-          "y",
-          "blocked"
-        ],
-        "properties": {
-          "x": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "blocked": {
-            "type": "boolean",
-            "description": "Whether this tile blocks movement"
-          }
-        }
-      }
-    },
-    "events": {
-      "type": "array",
-      "description": "Event triggers per coordinate",
-      "items": {
-        "type": "object",
-        "required": [
-          "x",
-          "y",
-          "event_id"
-        ],
-        "properties": {
-          "x": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "event_id": {
-            "type": "integer",
-            "description": "Event trigger ID (0 = no event)"
-          }
-        }
-      }
-    },
-    "tiled_objects": {
-      "type": "array",
-      "description": "Buildings and objects made of stacked BTL tiles",
-      "items": {
-        "type": "object",
-        "required": [
-          "index",
-          "x",
-          "y",
-          "tile_ids"
-        ],
-        "properties": {
-          "index": {
-            "type": "integer",
-            "description": "Object index (0-based)"
-          },
-          "x": {
-            "type": "integer",
-            "description": "Tile X coordinate"
-          },
-          "y": {
-            "type": "integer",
-            "description": "Tile Y coordinate"
-          },
-          "tile_ids": {
-            "type": "array",
-            "items": {
-              "type": "integer"
-            },
-            "description": "BTL tile IDs stacked bottom-to-top"
-          }
-        }
-      }
-    },
-    "sprites": {
-      "type": "array",
-      "description": "Embedded sprite placements",
-      "items": {
-        "type": "object",
-        "required": [
-          "index",
-          "sprite_id",
-          "x",
-          "y"
-        ],
-        "properties": {
-          "index": {
-            "type": "integer",
-            "description": "Placement index (0-based)"
-          },
-          "sprite_id": {
-            "type": "integer",
-            "description": "Index into internal_sprites array"
-          },
-          "x": {
-            "type": "integer",
-            "description": "Pixel X position on map"
-          },
-          "y": {
-            "type": "integer",
-            "description": "Pixel Y position on map"
-          }
-        }
-      }
-    },
-    "internal_sprites": {
-      "type": "array",
-      "description": "Embedded sprite sequence definitions",
-      "items": {
-        "type": "object",
-        "required": [
-          "index",
-          "image_stamp",
-          "frame_count",
-          "frames"
-        ],
-        "properties": {
-          "index": {
-            "type": "integer",
-            "description": "Sprite index (0-based)"
-          },
-          "image_stamp": {
-            "type": "integer",
-            "enum": [
-              6,
-              9
-            ],
-            "description": "Data layout variant"
-          },
-          "frame_count": {
-            "type": "integer",
-            "description": "Number of animation frames"
-          },
-          "frames": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "width",
-                "height",
-                "origin_x",
-                "origin_y"
-              ],
-              "properties": {
-                "width": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "height": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "origin_x": {
-                  "type": "integer",
-                  "description": "Anchor offset X"
-                },
-                "origin_y": {
-                  "type": "integer",
-                  "description": "Anchor offset Y"
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-```
-
----
-
-## Tileset JSON Schema
-
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "DispelTileset",
-  "description": "Extracted tileset from .GTL or .BTL file",
-  "type": "object",
-  "required": [
-    "tile_count",
-    "tile_width",
-    "tile_height",
-    "color_format",
-    "tiles"
-  ],
-  "properties": {
-    "tile_count": {
-      "type": "integer",
-      "description": "Total number of tiles"
-    },
-    "tile_width": {
-      "type": "integer",
-      "const": 32,
-      "description": "Tile pixel width"
-    },
-    "tile_height": {
-      "type": "integer",
-      "const": 32,
-      "description": "Tile pixel height"
-    },
-    "rendered_width": {
-      "type": "integer",
-      "const": 62,
-      "description": "Isometric diamond width"
-    },
-    "rendered_height": {
-      "type": "integer",
-      "const": 32,
-      "description": "Isometric diamond height"
-    },
-    "color_format": {
-      "type": "string",
-      "const": "RGB565",
-      "description": "Source color encoding"
-    },
-    "file_type": {
-      "type": "string",
-      "enum": [
-        "gtl",
-        "btl"
-      ],
-      "description": "Ground or building tile layer"
-    },
-    "tiles": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "index",
-          "pixels"
-        ],
-        "properties": {
-          "index": {
-            "type": "integer",
-            "description": "Tile index (0-based, used as tile_id in map)"
-          },
-          "pixels": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "x",
-                "y",
-                "r",
-                "g",
-                "b"
-              ],
-              "properties": {
-                "x": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 31
-                },
-                "y": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 31
-                },
-                "r": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 255
-                },
-                "g": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 255
-                },
-                "b": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 255
-                }
-              }
-            },
-            "minItems": 1024,
-            "maxItems": 1024
-          }
-        }
-      }
-    }
-  }
-}
-```
-
----
-
 ## Quick Reference: Byte Offsets in `.MAP` File
 
-| Offset       | Size  | Field                    | Notes                                                  |
-|--------------|-------|--------------------------|--------------------------------------------------------|
-| 0            | 4     | `chunk_width`            | i32 LE                                                 |
-| 4            | 4     | `chunk_height`           | i32 LE                                                 |
-| 8            | 4     | `border_count`           | i32 LE (always 2)                                      |
-| 12           | 4     | `object_ref_count`       | i32 LE                                                 |
-| 16           | var   | `object_ref_records`     | Skip `(count − 1) × 8` bytes; each record's `value2` is a linear tile index into the end grids |
-| var          | 4     | `overlay_table_size`     | i32 LE                                                 |
-| var          | var   | `overlay_table`          | `size × 2` bytes; u16 entries `{blit_mode, draw_enable}` indexed by Access-Ref ids |
-| var          | 4     | `sprite_count`           | i32 LE                                                 |
-| var          | var   | `sprite entries`         | Each: stamp(4) + meta(264) + sequence_info + padding   |
-| var          | 4     | `sprite_placement_count` | i32 LE                                                 |
-| var          | var   | `sprite placements`      | Each: sprite_id(4) + frame-0 bbox {left,top,right,bottom} + dup anchor {x,y}, then `(frame_count − 1) × 24` bytes |
-| var          | 4     | `tiled_object_count`     | i32 LE                                                 |
-| var          | 4     | `tiled_object_subrecords`| i32 LE                                                 |
-| var          | var   | `tiled objects`          | Each: 264 + control(4×i32) + params(6×i32) + anchor(x,y) + counts(3×i32) + tile_stack(c3×i16) + 84 + (c1+c2+c3)×4 |
-| EOF-(w×h×12) | w×h×4 | `event grid`             | Each packed u32: low 14 bits = event id, high half = flags (bit 22 = tile marked) |
-| EOF-(w×h×8)  | w×h×4 | `tile & access`          | Each packed u32: bit 0 collision, bits 1–9 object slot, bits 10–24 GTL tile index |
-| EOF-(w×h×4)  | w×h×4 | `access-ref ("roof")`    | Each packed u32: bits 0–14 overlay id → overlay_table, bits 15–29 shadow level 0–199, bits 30–31 light flags |
+| Offset       | Size  | Field                     | Notes                                                                                                                              |
+| ------------ | ----- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 0            | 4     | `chunk_width`             | i32 LE                                                                                                                             |
+| 4            | 4     | `chunk_height`            | i32 LE                                                                                                                             |
+| 8            | 4     | `border_count`            | i32 LE (always 2)                                                                                                                  |
+| 12           | 4     | `object_ref_count`        | i32 LE                                                                                                                             |
+| 16           | var   | `object_ref_records`      | Skip `(count − 1) × 8` bytes; each record's `value2` is a linear tile index into the end grids                                     |
+| var          | 4     | `overlay_table_size`      | i32 LE                                                                                                                             |
+| var          | var   | `overlay_table`           | `size × 2` bytes; u16 entries `{blit_mode, draw_enable}` indexed by Access-Ref ids                                                 |
+| var          | 4     | `sprite_count`            | i32 LE                                                                                                                             |
+| var          | var   | `sprite entries`          | Each: stamp(4) + meta(264) + sequence_info + padding                                                                               |
+| var          | 4     | `sprite_placement_count`  | i32 LE                                                                                                                             |
+| var          | var   | `sprite placements`       | Each: sprite_id(4) + frame-0 bbox {left,top,right,bottom} + dup anchor {x,y}, then `(frame_count − 1) × 24` bytes                  |
+| var          | 4     | `tiled_object_count`      | i32 LE                                                                                                                             |
+| var          | 4     | `tiled_object_subrecords` | i32 LE                                                                                                                             |
+| var          | var   | `tiled objects`           | bundles_count, then per bundle: record_count, records (field_04 + 260-byte body + items), and grid_height flag pairs. No sentinel. |
+| EOF-(w×h×12) | w×h×4 | `event grid`              | Each packed u32: low 14 bits = event id, high half = flags (bit 22 = tile marked)                                                  |
+| EOF-(w×h×8)  | w×h×4 | `tile & access`           | Each packed u32: bits 0–9 collision id, bits 10–24 GTL tile index                                                                  |
+| EOF-(w×h×4)  | w×h×4 | `access-ref ("roof")`     | Each packed u32: bits 0–14 overlay id → overlay_table, bits 15–29 shadow level 0–199, bits 30–31 light flags                       |
 
 Where `w = tiled_map_width`, `h = tiled_map_height`.
 
@@ -860,20 +388,20 @@ Where `w = tiled_map_width`, `h = tiled_map_height`.
 
 The tool draws entities as colored diamond markers when `game_path` is absent or sprite files are missing.
 
-| Entity Type | Color (RGBA)                     | Sprite Directory |
-|-------------|----------------------------------|------------------|
-| Monsters    | `rgba(255, 60, 60, 255)` — red   | `MonsterInGame/` |
-| NPCs        | `rgba(60, 255, 60, 255)` — green | `NpcInGame/`     |
-| Extras      | `rgba(80, 120, 255, 255)` — blue | `ExtraInGame/`   |
+| Entity Type | Color (RGBA)                 | Sprite Directory |
+| ----------- | ---------------------------- | ---------------- |
+| Monsters    | `rgb(220, 50, 50)` — red     | `MonsterInGame/` |
+| NPCs        | `rgb(50, 100, 220)` — blue   | `NpcInGame/`     |
+| Extras      | `rgb(200, 180, 30)` — yellow | `ExtraInGame/`   |
 
 ---
 
 ## Notes
 
-1. The tool skips the first two blocks; their fields are constant and carry no data.
+1. The tool parses the first two blocks; the first block's words are constant (0, 1), and the second (overlay table) drives roof rendering.
 2. Image stamp 6 uses 1904 bytes of padding after sprite sequence data. Image stamp 9 uses 2996 bytes.
-3. The tool finds the end of the tiled objects block with a 20-byte backwards scan for byte value 1.
+3. The three end grids follow the last bundle's level flags; the tiled objects block has no sentinel.
 4. The tool parses the roof block only when enough bytes remain.
-5. The collision flag comes from bit 0 of the packed tile value. The tile index uses bits 10 to 24.
+5. The collision id comes from bits 0 to 9 of the packed tile value. The tile index uses bits 10 to 24.
 6. All integers are little-endian.
 7. Sprite sequences in the map file hold embedded pixel data. The file does not reference external sprite data.

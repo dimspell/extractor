@@ -15,7 +15,7 @@ This skill enables an AI agent to execute, debug, and validate the **Dispel Game
 - Validate file parsing, extraction, and output generation.
 - Patch (modify) game files from JSON for modding purposes.
 - Provide debugging support for format compliance and error handling.
-- Ensure adherence to the project's [legal guidelines](AGENTS.md).
+- Ensure adherence to the project's [legal guidelines](../../../AGENTS.md).
 
 ---
 
@@ -62,15 +62,19 @@ cargo run -- template --type weapons [--pretty]
 cargo run -- map tiles <input.gtl> [--output <dir>]
 cargo run -- map atlas <input.gtl> <output.png>
 cargo run -- map render --map <map> --btl <btl> --gtl <gtl> --output <output>
-cargo run -- map from-db --map-id <id> --gtl-atlas <path> --btl-atlas <path> --output <out>
 cargo run -- map to-db --database <db> --map <map.file>
 cargo run -- map to-json --input <map.file> [--output <out.json>] [--pretty]
 cargo run -- map sprites <input.map> [--output <dir>]
+cargo run -- map tmx --map <map> --gtl <gtl> --btl <btl> --output <dir>
 
 # Database operations
 cargo run -- database import <game_path> <db_path>
 cargo run -- database dialog-texts <game_path> <db_path>
 cargo run -- database maps <game_path> <db_path>
+cargo run -- database databases <game_path> <db_path>
+cargo run -- database refs <game_path> <db_path>
+cargo run -- database rest <game_path> <db_path>
+cargo run -- database sprites <game_path> <db_path>
 
 # Sprite extraction
 cargo run -- sprite <input.spr>
@@ -81,23 +85,9 @@ cargo run -- sprite <input.spr> --info
 cargo run -- extract -i <input.spr> [--pretty]
 
 # Audio conversion
-cargo run -- sound <input.snf> <output.wav>
-
-# Test
-cargo run -- test --message "hello"
+cargo run -- sound to-wav <input.snf> <output.wav>
+cargo run -- sound from-wav <input.wav> <output.snf>
 ```
-
-### Deprecated Commands
-The `ref` command is deprecated but still works with a migration hint:
-```bash
-# Old (deprecated, shows hint)
-cargo run -- ref weapons fixtures/Dispel/CharacterInGame/weaponItem.db
-
-# New (preferred)
-cargo run -- extract -i fixtures/Dispel/CharacterInGame/weaponItem.db --type weapons
-```
-
----
 
 ## Architecture
 
@@ -119,8 +109,11 @@ A `CommandFactory` provides dependency injection for creating commands.
 |--------|---------|
 | `src/commands/mod.rs` | Command trait and factory |
 | `src/commands/unified.rs` | Extract and Patch commands (unified reference file handling) |
-| `src/commands/registry.rs` | File type registry with auto-detection (filename-based) |
-| `src/commands/info.rs` | List, Validate, Schema, Template commands |
+| `src/commands/registry/` | File type catalog (`entries.rs`) and auto-detection (`detect.rs`) |
+| `src/commands/list.rs` | List command |
+| `src/commands/validate.rs` | Validate command |
+| `src/commands/schema.rs` | Schema command |
+| `src/commands/template.rs` | Template command |
 | `src/commands/map.rs` | Map parsing, rendering, and JSON export (`MapSubcommand` enum) |
 | `src/commands/database.rs` | SQLite import/export (`DatabaseSubcommand` enum) |
 | `src/commands/sprite.rs` | SPR sprite parsing |
@@ -136,7 +129,7 @@ A `CommandFactory` provides dependency injection for creating commands.
 **Audio:** `.snf` (raw PCM)
 **Reference Files:** `.ini`, `.db`, `.ref`, `.dlg`, `.pgp`, `.scr`
 
-### Supported Reference File Types (31 total)
+### Supported Reference File Types (39 total)
 
 | Type Key | Extensions | Description | Patchable |
 |----------|-----------|-------------|-----------|
@@ -164,6 +157,13 @@ A `CommandFactory` provides dependency injection for creating commands.
 | `monster_ref` | .ref | Monster placements | Yes |
 | `extra_ref` | .ref | Special object placements | Yes |
 | `event_npc_ref` | .ref | Event-specific NPC placements | Yes |
+| `event_scr` | .scr | Event script files | Yes |
+| `chest_spawn` | .cst | Multiplayer chest spawn list | Yes |
+| `monster_spawn` | .mon | Multiplayer monster spawn list | Yes |
+| `map_info_multi` | .ifm | Multiplayer map info/linkage | **No** |
+| `tile_grid` | .dat | Multiplayer per-tile grid | **No** |
+| `save_file` | .sav | Game save files (0.sav..5.sav) | **No** |
+| `save_ifo` | .ifo | Save-slot metadata index (Save.ifo) | Yes |
 | `dialog` | .dlg | Dialogue scripts | Yes |
 | `dialog_text` | .pgp | Dialogue text packages | Yes |
 | `quest` | .scr | Quest definitions | Yes |
@@ -192,18 +192,18 @@ Use `--type <key>` to override auto-detection.
 ### Adding a new reference parser
 1. Create parser struct in `src/references/` implementing `Extractor` trait (`read_file` + `save_file`)
 2. Add `Deserialize` derive to the struct (required for patch support)
-3. Add entry to `FILE_TYPES` in `src/commands/registry.rs` with `DetectKind` for auto-detection
+3. Add an entry in `src/commands/registry/entries.rs` with a `DetectKind` for auto-detection
 4. Add SQL templates in `src/queries/` (optional, for database import)
 5. No changes needed in `main.rs` — the registry handles routing automatically
 
 ### Adding a new map subcommand
-1. Add variant to `MapCommands` enum in `src/main.rs`
-2. Add variant to `MapSubcommand` in `src/commands/map.rs`
-3. Implement in `src/map/` modules
-4. Wire up in `main.rs` match statement
+1. Add a variant to the `MapCommands` enum in `src/cli.rs`
+2. Implement it in `src/commands/map.rs`
+3. Implement the logic in `src/map/` modules
+4. Wire up the match arm in `src/main.rs`
 
 ### Adding a new extract-only file type (no patch)
-1. Add entry to `FILE_TYPES` in `src/commands/registry.rs`
+1. Add an entry in `src/commands/registry/entries.rs`
 2. Use `patch_not_supported` as the `patch_fn`
 3. Implement a custom `extract_fn` that returns `serde_json::Value`
 
@@ -226,62 +226,62 @@ cargo test
 | Database error | Check SQL syntax in `src/queries/` |
 | JSON validation error | Check field types against schema |
 | Patch file type mismatch | Use `--type` flag to override auto-detection |
-| Patch not supported | File type is extract-only (e.g., `.map`, `.gtl`, `.btl`) |
+| Patch not supported | File type is extract-only (for example `.map`, `.gtl`, `.btl`) |
 
 ---
 
 ## References
 - **Extractor CLI**: `cargo run -- --help`
-- **File Formats**: `docs/file_formats.md`
-- **Cross-Reference Guide**: [CROSS_REFERENCES.md](docs/files/CROSS_REFERENCES.md)
+- **File Formats**: `../../../docs/file_formats.md`
+- **Cross-Reference Guide**: [CROSS_REFERENCES.md](../../../docs/files/CROSS_REFERENCES.md)
 - **INI Files**:
-  - [AllMap.ini.md](docs/files/AllMap.ini.md)
-  - [Event.ini.md](docs/files/Event.ini.md)
-  - [Extra.ini.md](docs/files/Extra.ini.md)
-  - [Npc.ini.md](docs/files/Npc.ini.md)
-  - [Wave.ini.md](docs/files/Wave.ini.md)
+  - [AllMap.ini.md](../../../docs/files/AllMap.ini.md)
+  - [Event.ini.md](../../../docs/files/Event.ini.md)
+  - [Extra.ini.md](../../../docs/files/Extra.ini.md)
+  - [Npc.ini.md](../../../docs/files/Npc.ini.md)
+  - [Wave.ini.md](../../../docs/files/Wave.ini.md)
 - **Database Files**:
-  - [CharacterInGame/](docs/files/CharacterInGame/)
-    - [ChData.db.md](docs/files/CharacterInGame/ChData.db.md)
-    - [EditItem.db.md](docs/files/CharacterInGame/EditItem.db.md)
-    - [EventItem.db.md](docs/files/CharacterInGame/EventItem.db.md)
-    - [HealItem.db.md](docs/files/CharacterInGame/HealItem.db.md)
-    - [MiscItem.db.md](docs/files/CharacterInGame/MiscItem.db.md)
-    - [Monster.ini.md](docs/files/CharacterInGame/Monster.ini.md)
-    - [Store.db.md](docs/files/CharacterInGame/Store.db.md)
-    - [WeaponItem.db.md](docs/files/CharacterInGame/WeaponItem.db.md)
-  - [Ref/](docs/files/Ref/)
-    - [DrawItem.db.md](docs/files/Ref/DrawItem.db.md)
-    - [Magic.db.md](docs/files/Ref/Magic.db.md)
-    - [Map.ini.md](docs/files/Ref/Map.ini.md)
-    - [PartyRef.ref.md](docs/files/Ref/PartyRef.ref.md)
-  - [MonsterInGame/](docs/files/MonsterInGame/)
-    - [MondunMonmap.ref.md](docs/files/MonsterInGame/MondunMonmap.ref.md)
-    - [Monster.db.md](docs/files/MonsterInGame/Monster.db.md)
-  - [NpcInGame/](docs/files/NpcInGame/)
-    - [DlgMapFiles.dlg.md](docs/files/NpcInGame/DlgMapFiles.dlg.md)
-    - [Eventnpc.ref.md](docs/files/NpcInGame/Eventnpc.ref.md)
-    - [NpcMapFiles.ref.md](docs/files/NpcInGame/NpcMapFiles.ref.md)
-    - [PgpMapFiles.pgp.md](docs/files/NpcInGame/PgpMapFiles.pgp.md)
-    - [PrtLevel.db.md](docs/files/NpcInGame/PrtLevel.db.md)
-  - [ExtraInGame/](docs/files/ExtraInGame/)
-    - [Extra.ref.md](docs/files/ExtraInGame/Extra.ref.md)
-    - [Message.scr.md](docs/files/ExtraInGame/Message.scr.md)
-    - [Quest.scr.md](docs/files/ExtraInGame/Quest.scr.md)
-  - [Map/](docs/files/Map/)
-    - [Map.btl.md](docs/files/Map/Map.btl.md)
-    - [Map.gtl.md](docs/files/Map/Map.gtl.md)
-    - [Map.map.md](docs/files/Map/Map.map.md)
-    - [MapModule.md](docs/files/Map/MapModule.md)
-    - [Sprites.spr.md](docs/files/Map/Sprites.spr.md)
+  - [CharacterInGame/](../../../docs/files/CharacterInGame/)
+    - [ChData.db.md](../../../docs/files/CharacterInGame/ChData.db.md)
+    - [EditItem.db.md](../../../docs/files/CharacterInGame/EditItem.db.md)
+    - [EventItem.db.md](../../../docs/files/CharacterInGame/EventItem.db.md)
+    - [HealItem.db.md](../../../docs/files/CharacterInGame/HealItem.db.md)
+    - [MiscItem.db.md](../../../docs/files/CharacterInGame/MiscItem.db.md)
+    - [Monster.ini.md](../../../docs/files/CharacterInGame/Monster.ini.md)
+    - [Store.db.md](../../../docs/files/CharacterInGame/Store.db.md)
+    - [WeaponItem.db.md](../../../docs/files/CharacterInGame/WeaponItem.db.md)
+  - [Ref/](../../../docs/files/Ref/)
+    - [DrawItem.db.md](../../../docs/files/Ref/DrawItem.db.md)
+    - [Magic.db.md](../../../docs/files/Ref/Magic.db.md)
+    - [Map.ini.md](../../../docs/files/Ref/Map.ini.md)
+    - [PartyRef.ref.md](../../../docs/files/Ref/PartyRef.ref.md)
+  - [MonsterInGame/](../../../docs/files/MonsterInGame/)
+    - [MondunMonmap.ref.md](../../../docs/files/MonsterInGame/MondunMonmap.ref.md)
+    - [Monster.db.md](../../../docs/files/MonsterInGame/Monster.db.md)
+  - [NpcInGame/](../../../docs/files/NpcInGame/)
+    - [DlgMapFiles.dlg.md](../../../docs/files/NpcInGame/DlgMapFiles.dlg.md)
+    - [Eventnpc.ref.md](../../../docs/files/NpcInGame/Eventnpc.ref.md)
+    - [NpcMapFiles.ref.md](../../../docs/files/NpcInGame/NpcMapFiles.ref.md)
+    - [PgpMapFiles.pgp.md](../../../docs/files/NpcInGame/PgpMapFiles.pgp.md)
+    - [PrtLevel.db.md](../../../docs/files/NpcInGame/PrtLevel.db.md)
+  - [ExtraInGame/](../../../docs/files/ExtraInGame/)
+    - [Extra.ref.md](../../../docs/files/ExtraInGame/Extra.ref.md)
+    - [Message.scr.md](../../../docs/files/ExtraInGame/Message.scr.md)
+    - [Quest.scr.md](../../../docs/files/ExtraInGame/Quest.scr.md)
+  - [Map/](../../../docs/files/Map/)
+    - [Map.btl.md](../../../docs/files/Map/Map.btl.md)
+    - [Map.gtl.md](../../../docs/files/Map/Map.gtl.md)
+    - [Map.map.md](../../../docs/files/Map/Map.map.md)
+    - [MapModule.md](../../../docs/files/Map/MapModule.md)
+    - [Sprites.spr.md](../../../docs/files/Map/Sprites.spr.md)
 
 ---
 
 ## Legal Compliance Checklist
 - [ ] Test files are synthetic or documented
-- [ ] Outputs use generic identifiers (e.g., `monster_id` not `"Goblin"`)
+- [ ] Outputs use generic identifiers (for example `monster_id` not `"Goblin"`)
 - [ ] No copyrighted content in outputs
 - [ ] Focus on technical specs, not creative works
 - [ ] Patch operations only modify game files for personal modding — no distribution of modified assets
 
-See [AGENTS.md](AGENTS.md) for full guidelines.
+See [AGENTS.md](../../../AGENTS.md) for full guidelines.

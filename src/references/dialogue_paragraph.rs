@@ -91,10 +91,9 @@ impl Extractor for DialogueParagraph {
         let mut last_was_comment = false;
 
         for line in buf_reader.lines() {
-            let line = match line {
-                Ok(l) => l,
-                Err(_) => continue,
-            };
+            // Propagate read errors: `lines()` retries a failed read, so
+            // skipping `Err` would loop forever on a persistent I/O error.
+            let line = line?;
 
             let trimmed = line.trim();
             if trimmed.is_empty() {
@@ -258,5 +257,37 @@ mod tests {
         assert_eq!(paras[0].text, "annulled");
         assert_eq!(paras[1].text, "nullified null");
         assert_eq!(paras[2].text, "");
+    }
+
+    /// A reader that keeps returning an I/O error once its data is exhausted
+    /// (instead of `Ok(0)`). `BufRead::lines()` retries a failed read, so a
+    /// parser that skips `Err` lines loops forever on this input.
+    struct ErrAtEof {
+        inner: Cursor<Vec<u8>>,
+    }
+
+    impl Read for ErrAtEof {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.inner.position() as usize >= self.inner.get_ref().len() {
+                return Err(std::io::Error::other("simulated persistent I/O error"));
+            }
+            self.inner.read(buf)
+        }
+    }
+
+    impl Seek for ErrAtEof {
+        fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    #[test]
+    fn test_parse_propagates_persistent_line_io_error() {
+        let reader = ErrAtEof {
+            inner: Cursor::new(b"1|Hello|0|0\n".to_vec()),
+        };
+        let err = DialogueParagraph::parse(&mut { reader }, 10)
+            .expect_err("a persistent read error must abort the parse, not hang");
+        assert_eq!(err.kind(), std::io::ErrorKind::Other);
     }
 }

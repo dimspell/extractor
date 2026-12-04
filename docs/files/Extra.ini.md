@@ -34,7 +34,7 @@ id,sprite_filename,activation_sprite_frame_mode,description
 
 ### Activation-frame mode
 
-The placement records in `Ext*.ref` carry a copy of this value. For object handlers 5, 6 and 8, values greater than `1` select sprite frame `1`. Values `0` and `1` select frame `0`. Observed files contain `0`, `1` and `2`.
+The placement records in `Ext*.ref` carry a copy of this value. For object handlers 5, 6 and 8, values greater than `1` select sprite frame `1`. Values `0` and `1` select frame `0`. The file contains values `0`, `1` and `2`.
 
 ### Text-format details
 

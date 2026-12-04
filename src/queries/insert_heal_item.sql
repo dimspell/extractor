@@ -10,7 +10,8 @@ INSERT OR REPLACE INTO heal_items(id,
                        cures_poison,
                        cures_paralysis,
                        cures_polymorph,
-                       reserved_trailer)
+                       reserved_0xf9,
+                       stock_instance_count)
 VALUES (?1,
         ?2,
         ?3,
@@ -23,4 +24,5 @@ VALUES (?1,
         ?10,
         ?11,
         ?12,
-        ?13)
+        ?13,
+        ?14)

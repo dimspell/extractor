@@ -32,7 +32,7 @@ dispel-extractor/
 │   ├── lib.rs                # Public re-exports
 │   ├── main.rs               # CLI binary entry
 │   ├── cli.rs                # clap subcommand definitions
-│   ├── database.rs           # SQLite schema bootstrap
+│   ├── database/             # SQLite schema bootstrap and import
 │   ├── localization.rs       # Text export/import, Localizable trait
 │   ├── sprite.rs             # .spr parser
 │   ├── snf.rs                # .snf audio parser
@@ -134,7 +134,7 @@ Check the encoding before you read a file. `Event.ini`, `Npc.ini` and `Monster.d
 - All integers use little-endian byte order.
 - Colors use 16-bit RGB 565. Helpers: `sprite::Color::from_rgb565()` and `to_rgb565()`.
 - The parser seeks map tiles from EOF for the event, GTL and BTL layers.
-- Sprite data starts at byte 268. Validation uses `ints[11] * ints[12] == ints[13]`.
+- Sprite files start with a 4-byte sequence count. Each sequence has a 268-byte header (4-byte stamp + 260-byte name + 4-byte count) followed by frame groups.
 - Tilesets hold contiguous 32×32 tiles in RGB 565, with 2 bytes per pixel.
 - Map rendering uses an isometric projection at 62×32 pixels. The tool draws walls and objects in Y-sorted order. A full map takes about 300MB. The GUI uses a viewport and an LRU cache of at most 50MB from `lru` 0.12.
 - `map::tmx::export_tmx()` converts a `.map` file and tilesets to Tiled TMX XML. The XML uses isometric projection and CSV tile data.
@@ -176,10 +176,10 @@ Core modules: `apply`, `bsdiff`, `change`, `changelog`, `conflicts`, `manifest`,
 - `references/enums.rs::WireValue::from_wire` holds the enum wire-value fallback `from_X(v).unwrap_or_default()`. The derive macros call it. Parse and patch then agree.
 
 ### SQLite schema (`src/queries/`)
-The directory holds 118 SQL files: 59 `create_table_*.sql` files for schema DDL and 59 parameterized `insert_*.sql` files. `database.rs` runs them to drop and recreate the schema. The schema has no foreign keys. Code enforces relationships.
+The directory holds 118 SQL files: 59 `create_table_*.sql` files for schema DDL and 59 parameterized `insert_*.sql` files. `database/` runs them to drop and recreate the schema. The schema has no foreign keys. Code enforces relationships.
 
 ### Tests
-The root crate has **96 `#[cfg(test)]` blocks across 88 `.rs` files**. Parsers use hardcoded byte-slice unit tests. Save-file round-trip checking lives in `examples/check_save_roundtrip.rs`.
+The root crate has **98 `#[cfg(test)]` blocks across 90 `.rs` files**. Parsers use hardcoded byte-slice unit tests. Save-file round-trip checking lives in `examples/check_save_roundtrip.rs`.
 
 ---
 
@@ -208,9 +208,9 @@ Attributes: `#[extractor(id, string, primitive, enum_from_*, padding, array, ski
 | Widget | Location | Purpose |
 |---|---|---|
 | `ContextMenu<M>` | `components/context_menu/` | Right-click overlay; uses native AppKit/Win32 menus where possible (mac/Windows) |
-| `modal()` + `Modal<M,T,R>` | `components/modal.rs` | Backdrop overlay with escape/click-outside dismiss, 7 unit tests |
-| `ParagraphCache` | `components/paragraph_cache.rs` | LRU-cached Iced `Paragraph` (16K entries, ~16MB), 12 unit tests |
-| Popover | `components/popover/` | Anchored floating panels (e.g. map layer visibility) |
+| `modal()` + `Modal<M,T,R>` | `components/modal.rs` | Backdrop overlay with escape/click-outside dismiss, 3 unit tests |
+| `ParagraphCache` | `components/paragraph_cache.rs` | LRU-cached Iced `Paragraph` (16K entries, ~16MB), 10 unit tests |
+| Popover | `components/popover/` | Anchored floating panels (for example map layer visibility) |
 | Toast | `components/toast/` | Transient notifications (replacing status-bar messaging in some editors) |
 | Tab bar / Table widget | `components/tab_bar/`, `components/table_widget/` | Reusable tab strip; accessible table (full accesskit node support) |
 | Others | `collapsible_tree/`, `text_area` | Collapsible tree view, enhanced text input |
@@ -398,7 +398,7 @@ pub struct Workspace {
 6. Add a handler in `update/editor/`. Route it through `dispatch_table.rs` and `update/editor/mod.rs`.
 7. Wire `EditorType::from_path()` for file extension detection (in `workspace.rs`)
 8. Wire `view/mod.rs` dispatch (the `view_editor` match)
-9. Wire `EditorRegistry` lifecycle methods (`remove_tab`, `undo_active`, etc.)
+9. Wire `EditorRegistry` lifecycle methods (`remove_tab`, `undo_active`, and the other lifecycle hooks)
 10. Delete old editor code. Never keep both.
 
 ### Glossary
@@ -421,7 +421,7 @@ pub struct Workspace {
 - **Messages**: use `define_message_ext!` macro for shorthand constructors.
 - Scan and Browse: Scan loads from `shared_game_path`. Browse opens a file picker.
 - **Game files**: editors read/write game files directly.
-- **Enums over booleans**: e.g. `LoadingState<T> { Idle, Loading, Loaded(T), Failed(String) }`
+- **Enums over booleans**: for example `LoadingState<T> { Idle, Loading, Loaded(T), Failed(String) }`
 - **Editor state lives on `EditorRegistry`, not `AppState`**.
 - **Iced (fork)**: `container(...).center_x(width)` is a convenience setter for `container(...).width(width).align_x(alignment::Horizontal::Center)`.
 
@@ -495,10 +495,10 @@ Read the relevant `docs/files/*.md` before you change a parser.
 ### Testing
 Effective tests: find real bugs. Compilation alone is not enough. Prefer `iced_test` integration tests that simulate user flows. They catch behavioural regressions, state corruption and edge cases.
 
-- **dispel-core**: unit test every new parser with hardcoded byte slices (96 `#[cfg(test)]` blocks across 88 `.rs` files)
+- **dispel-core**: unit test every new parser with hardcoded byte slices (98 `#[cfg(test)]` blocks across 90 `.rs` files)
 - dispel-gui: write iced_test integration tests that simulate user flows, such as tab opens, data edits, undo, redo and saves. Test state transitions and behaviour, not visuals. The dedicated suite is in `dispel-gui/src/tests/` (30 files), with co-located `#[cfg(test)]` blocks.
 - **Round-trip checks**: `examples/check_save_roundtrip.rs` (parse → write → compare)
-- **Test naming**: `test_${scenario}_${condition}` e.g. `test_undo_weapon_editor_empty_history`
+- **Test naming**: `test_${scenario}_${condition}`, for example `test_undo_weapon_editor_empty_history`
 - **Test helpers**: tests in `$module/tests.rs` (co-located), separate `recording_tests.rs` for recording
 - **Property tests**: use `proptest` for invariants
 - Run before every commit: `make cargo_test` (see [Quick Commands](#quick-commands))

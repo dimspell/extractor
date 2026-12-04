@@ -618,6 +618,26 @@ impl WeaponProc {
         }
     }
 
+    /// Strict conversion from the on-disk 16-bit word.
+    pub fn from_i16(value: i16) -> Option<Self> {
+        match value {
+            0 => Some(Self::None),
+            1 => Some(Self::Burn),
+            2 => Some(Self::HealthLeech),
+            _ => None,
+        }
+    }
+
+    /// Strict conversion from the on-disk 32-bit word.
+    pub fn from_i32(value: i32) -> Option<Self> {
+        match value {
+            0 => Some(Self::None),
+            1 => Some(Self::Burn),
+            2 => Some(Self::HealthLeech),
+            _ => None,
+        }
+    }
+
     /// On-disk byte for this proc.
     pub fn value(self) -> u8 {
         self as u8
@@ -640,7 +660,21 @@ impl From<WeaponProc> for u8 {
     }
 }
 
+impl From<WeaponProc> for i16 {
+    fn from(proc: WeaponProc) -> Self {
+        proc as i16
+    }
+}
+
+impl From<WeaponProc> for i32 {
+    fn from(proc: WeaponProc) -> Self {
+        proc as i32
+    }
+}
+
 impl_wire_value!(WeaponProc, u8, from_u8);
+impl_wire_value!(WeaponProc, i16, from_i16);
+impl_wire_value!(WeaponProc, i32, from_i32);
 
 /// Extra object types for interactive map objects
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -19,7 +19,8 @@ editable_record_fields!(HealItem, {
     { cures_poison = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Poison:" },
     { cures_paralysis = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Paralysis:" },
     { cures_polymorph = Enum(HealItemFlag, Shared(FLAGS)) / "Cures Polymorph:" },
-    { reserved_trailer = HexString / "Reserved Trailer:" },
+    { reserved_0xf9 = Integer / "Reserved (0xF9):" },
+    { stock_instance_count = Integer / "Stock Instance Count:" },
 });
 
 impl EditableRecord for HealItem {

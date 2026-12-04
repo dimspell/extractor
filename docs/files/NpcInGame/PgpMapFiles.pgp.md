@@ -17,11 +17,14 @@
 
 ### Record Structure
 
+Each row has four pipe-separated fields:
+
 - `id`: i32 - Unique dialogue text identifier
 - `text`: String - Display text content
-- `comment`: String - Developer notes (accumulated from preceding `;` comment lines, joined with ` | `)
 - `param1`: i32 - next page id in the PGP chain
 - `wave_ini_entry_id`: i32 - ID of sound from `Wave.ini`, played at start of dialogue
+
+The `comment` value is not a row column. The parser accumulates preceding `;` comment lines and joins them with `|`.
 
 ## Field Definitions
 
@@ -54,30 +57,3 @@
 ## File Purpose
 
 The tool stores dialogue text with developer comments and parameters. Each row holds an ID, text and a sound reference.
-
-## Related Files
-
-- `Pgpcat2.pgp`, `Pgpcat3.pgp`, `Pgpcatp.pgp`
-- `Pgpmap1.pgp`, `Pgpmap2.pgp`, `Pgpmap3.pgp`
-- `Pgpdun04.pgp`, `Pgpdun07.pgp`, `Pgpdun08.pgp`, `Pgpdun10.pgp`, `Pgpdun19.pgp`, `Pgpdun22.pgp`
-- `PartyPgp.pgp`
-
-## Implementation
-
-- **Rust Module**: `src/references/dialogue_paragraph.rs`
-- **Extractor**: `DialogueParagraph` struct implementing `Extractor` trait
-- **Database**: saved to SQLite by the `save_dialogue_paragraphs` function
-
-## Extractor
-
-An extractor is available in `src/references/dialogue_paragraph.rs` to parse this file format.
-
-### How to Run
-
-```bash
-# Extract Pgpmap1.pgp to JSON
-cargo run -- extract -i "fixtures/Dispel/NpcInGame/Pgpmap1.pgp"
-
-# Import to SQLite database
-cargo run -- database import "fixtures/Dispel/" "database.sqlite"
-```

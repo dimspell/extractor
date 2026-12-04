@@ -17,11 +17,11 @@
 
 ### Record Structure
 
-Each line has exactly 10 comma-separated fields:
+Each line has at least 10 comma-separated fields. Fields beyond the tenth are ignored:
 
 - `id`: i32 - Unique dialogue line identifier
-- `prev_event`: i32 - Required event ID to trigger
-- `next_dlg`: i32 - Next dialogue ID in chain
+- `prev_event`: i32 - Event ID used as a gate. A failed check follows `next_dlg`.
+- `next_dlg`: i32 - Fallback node used when the `prev_event` check fails
 - `type`: i32 - 0=normal, 1=choice dialog
 - `owner`: i32 - 0=player, 1=NPC
 - `dlg_id`: i32 - Reference to PGP text content
@@ -33,8 +33,8 @@ Each line has exactly 10 comma-separated fields:
 ## Field Definitions
 
 - `id`: Unique dialogue line identifier
-- `prev_event`: Required event ID to trigger
-- `next_dlg`: Next dialogue ID in chain
+- `prev_event`: Event ID used as a gate
+- `next_dlg`: Fallback node after a failed gate check
 - `type`: 0=normal, 1=choice dialog
 - `owner`: 0=player, 1=NPC
 - `dlg_id`: Reference to PGP text content

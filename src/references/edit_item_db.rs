@@ -22,70 +22,6 @@ use dispel_macros::RecordPatcher;
 /// - **Text Encoding**: WINDOWS-1250 for `name` (30 bytes) and `description` (202 bytes)
 /// - **Record Size**: 268 bytes
 /// - **Header**: 4-byte i32 record count, followed by records
-///
-/// ```text
-/// +--------------------------------------+
-/// | EditItem.db - Modifiable Items       |
-/// +--------------------------------------+
-/// | Encoding: Binary (Little-Endian)     |
-/// | Text Encoding: WINDOWS-1250           |
-/// | Record Size: 268 bytes               |
-/// | Header: 4-byte record count          |
-/// +--------------------------------------+
-/// | [Record 1] - 268 bytes               |
-/// | - index: i32 (auto-generated)        |
-/// | - name: 30 bytes (WINDOWS-1250)     |
-/// | - description: 202 bytes (WINDOWS...) |
-/// | - base_price: i16                     |
-/// | - runtime_item_id: u32 (loader-assigned) |
-/// | - health_points: i16 (vitality)      |
-/// | - mana_points: i16 (spell scaling)    |
-/// | - strength: i16                       |
-/// | - agility: i16                        |
-/// | - wisdom: i16                        |
-/// | - constitution: i16                   |
-/// | - to_dodge: i16                      |
-/// | - to_hit: i16                        |
-/// | - offense: i16                       |
-/// | - defense: i16                       |
-/// | - magical_power: i16                  |
-/// | - modification_cost: i16              |
-/// | - reserved_byte: u8                  |
-/// | - modifies_item: u8 (EditItemModification)|
-/// | - additional_effect: i16 (EditItemEffect)|
-/// +--------------------------------------+
-/// | [Record 2]                           |
-/// | ... (same structure) ...             |
-/// +--------------------------------------+
-/// ```
-///
-/// # Field Categories
-///
-/// - **Identification**: `index` (auto-generated), `name` (30 bytes), `description` (202 bytes)
-/// - **Economy**: `base_price` (i32, economic valuation)
-/// - **Stats**: `health_points`, `mana_points`, `strength`, `agility`, `wisdom`, `constitution`
-/// - **Combat**: `to_dodge`, `to_hit`, `offense`, `defense`, `magical_power`
-/// - **Modification**: `modification_cost` (cost charged against the weapon's
-///   remaining modification budget)
-/// - **Behavior**: `modifies_item` (EditItemModification flag), `additional_effect`
-///   (EditItemEffect; value 2 heals the wearer)
-/// - **Runtime metadata**: `runtime_item_id` is assigned by the game after loading.
-///
-/// # Special Values
-///
-/// - `modifies_item`: Enum controlling if item mutates behavior
-/// - `modification_cost`: budget spent when this edit modifies a weapon
-/// - `additional_effect`: Extra effect: none, fire, or health leech. Value 2
-///   heals the wearer by one tenth of the target's current health, rounded up.
-/// - `runtime_item_id`: Stored as zero in known files; overwritten with the zero-based
-///   record index at load time and used to identify this item definition.
-/// - `reserved_byte`: Always zero by default; no reader accesses it.
-///
-/// # File Purpose
-///
-/// Defines modifiable base items with stat modifications for
-/// character equipment. Used for item crafting and stat
-/// enhancement systems.
 #[derive(
     Debug,
     Clone,
@@ -115,10 +51,8 @@ pub struct EditItem {
     /// Economic valuation offset.
     #[extractor(primitive(type = "i32"))]
     pub base_price: i32,
-    /// Runtime database index assigned at load time.
-    ///
-    /// The on-disk database leaves this word as zero. The game overwrites it after loading and
-    /// uses it to identify this definition in inventory and equipment records.
+    /// Slot word stored as zero in the file; not an item property.
+    /// Keep the stored value when editing a record.
     #[extractor(primitive(type = "u32"))]
     pub runtime_item_id: u32,
     /// Unknown field.

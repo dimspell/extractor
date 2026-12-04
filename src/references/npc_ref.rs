@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 /// Each 672-byte little-endian record contains two 260-byte Windows-1250
 /// strings, followed by a 36-word configuration block. The original loader
 /// copies the waypoint block, activation rectangle, movement mode, and
-/// interaction fields directly into the NPC runtime object. See
-/// `docs/files/NpcInGame/NpcMapFiles.ref.md` for the complete offset table.
+/// interaction fields directly into the NPC runtime object.
+/// See `docs/files/NpcInGame/NpcMapFiles.ref.md` for the complete offset table.
 #[derive(
     Debug,
     Clone,
@@ -116,18 +116,18 @@ pub struct NPC {
     /// Facing direction at waypoint 4.
     #[extractor(enum_from_i32(type = "NpcLookingDirection"))]
     pub waypoint4_facing_direction: NpcLookingDirection,
-    /// Reserved value for waypoint 1. Observed as zero.
+    /// Animation category the NPC switches to when it reaches waypoint 1.
     #[extractor(primitive(type = "i32"))]
-    pub waypoint1_reserved: i32,
-    /// Reserved value for waypoint 2. Observed as zero.
+    pub waypoint1_animation_category: i32,
+    /// Animation category the NPC switches to when it reaches waypoint 2.
     #[extractor(primitive(type = "i32"))]
-    pub waypoint2_reserved: i32,
-    /// Reserved value for waypoint 3. Observed as zero.
+    pub waypoint2_animation_category: i32,
+    /// Animation category the NPC switches to when it reaches waypoint 3.
     #[extractor(primitive(type = "i32"))]
-    pub waypoint3_reserved: i32,
-    /// Reserved value for waypoint 4. Observed as zero.
+    pub waypoint3_animation_category: i32,
+    /// Animation category the NPC switches to when it reaches waypoint 4.
     #[extractor(primitive(type = "i32"))]
-    pub waypoint4_reserved: i32,
+    pub waypoint4_animation_category: i32,
     /// Activation rectangle X1 coordinate.
     #[extractor(primitive(type = "i32"))]
     pub activation_rect_x1: i32,
@@ -214,10 +214,10 @@ pub fn save_npc_refs(
                 i32::from(npc.waypoint2_facing_direction),
                 i32::from(npc.waypoint3_facing_direction),
                 i32::from(npc.waypoint4_facing_direction),
-                npc.waypoint1_reserved,
-                npc.waypoint2_reserved,
-                npc.waypoint3_reserved,
-                npc.waypoint4_reserved,
+                npc.waypoint1_animation_category,
+                npc.waypoint2_animation_category,
+                npc.waypoint3_animation_category,
+                npc.waypoint4_animation_category,
                 npc.activation_rect_x1,
                 npc.activation_rect_y1,
                 npc.activation_rect_x2,

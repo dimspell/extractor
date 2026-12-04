@@ -19,62 +19,6 @@ use dispel_macros::{Extractor, Localizable, RecordLayout, RecordPatcher};
 /// - **Text Encoding**: WINDOWS-1250 for `name` and EUC-KR for `description`
 /// - **Record Size**: 252 bytes
 /// - **Header**: 4-byte record count
-///
-/// ```text
-/// +--------------------------------------+
-/// | HealItem.db - Healing Items          |
-/// +--------------------------------------+
-/// | Encoding: Binary (Little-Endian)     |
-/// | Text: WINDOWS-1250 / EUC-KR          |
-/// | Record Size: 252 bytes               |
-/// | Header: i32 record count             |
-/// +--------------------------------------+
-/// | [Record 1] - 252 bytes               |
-/// | - id: i32 (auto-generated)           |
-/// | - name: 30 bytes (WINDOWS-1250)    |
-/// | - description: 202 bytes (EUC-KR)   |
-/// | - base_price: i32                    |
-/// | - runtime_item_index_slot: i32       |
-/// | - health_points: i16 (healing amount) |
-/// | - mana_points: i16 (mana restore)     |
-/// | - restores_full_health: u8           |
-/// | - restores_full_mana: u8             |
-/// | - cures_poison: u8                   |
-/// | - cures_paralysis: u8                |
-/// | - cures_polymorph: u8                |
-/// | - reserved_trailer: 3 bytes          |
-/// +--------------------------------------+
-/// | [Record 2]                           |
-/// | ... (same structure) ...             |
-/// +--------------------------------------+
-/// ```
-///
-/// # Field Categories
-///
-/// - **Identification**: `id` (auto-generated), `name` (30 bytes, WINDOWS-1250), `description` (202 bytes, EUC-KR)
-/// - **Economy**: `base_price` (i32, merchant valuation)
-/// - **Healing**: `health_points` (HP restore), `mana_points` (MP restore)
-/// - **Full Restore Flags**: `restores_full_health`, `restores_full_mana` (HealItemFlag)
-/// - **Cure Effects**: `cures_poison`, `cures_paralysis`, `cures_polymorph` (HealItemFlag)
-/// - **Runtime bookkeeping**: `runtime_item_index_slot` is overwritten with the
-///   record index while loading.
-/// - **Reserved data**: `reserved_trailer` is retained verbatim.
-///
-/// # Special Values
-///
-/// - `restores_full_health`: HealItemFlag::Active = restore full HP
-/// - `restores_full_mana`: HealItemFlag::Active = restore full MP
-/// - `cures_poison`: HealItemFlag::Active = cure poison
-/// - `cures_paralysis`: HealItemFlag::Active = cure paralysis
-/// - `cures_polymorph`: HealItemFlag::Active = cure polymorph
-/// - `runtime_item_index_slot`: Overwritten with the sequential record index.
-/// - `reserved_trailer`: Three bytes, zero in the bundled fixture.
-///
-/// # File Purpose
-///
-/// Defines consumable healing items with restoration
-/// amounts and cure capabilities. Used for potions,
-/// scrolls, and other consumable healing items.
 #[derive(
     Debug,
     Clone,
@@ -104,11 +48,8 @@ pub struct HealItem {
     /// Standardized merchant valuation.
     #[extractor(primitive(type = "i32"))]
     pub base_price: i32,
-    /// On-disk slot replaced with the sequential item index during loading.
-    ///
-    /// The game writes the record index to offset `0xEC` after reading each
-    /// 252-byte record. Preserve the disk value, but do not treat it as an
-    /// item property.
+    /// Slot word stored as zero in the file; not an item property.
+    /// Keep the stored value when editing a record.
     #[extractor(primitive(type = "i32"))]
     pub runtime_item_index_slot: i32,
     #[extractor(primitive(type = "i16"))]
@@ -125,12 +66,12 @@ pub struct HealItem {
     pub cures_paralysis: HealItemFlag,
     #[extractor(enum_from_u8(type = "HealItemFlag"))]
     pub cures_polymorph: HealItemFlag,
-    /// Reserved bytes at offsets `0xF9..0xFB`.
-    ///
-    /// No direct use was found in the executable. Preserve these bytes
-    /// verbatim; the bundled fixture stores zero in all three positions.
-    #[extractor(vec_u8(size = 3))]
-    pub reserved_trailer: Vec<u8>,
+    /// Padding byte at offset `0xF9`; preserved verbatim.
+    #[extractor(primitive(type = "u8"))]
+    pub reserved_0xf9: u8,
+    /// Instance count stored in the u16 at offset `0xFA`; zero in the database file.
+    #[extractor(primitive(type = "u16"))]
+    pub stock_instance_count: u16,
 }
 
 pub fn read_heal_item_db(source_path: &Path) -> std::io::Result<Vec<HealItem>> {
@@ -155,7 +96,8 @@ pub fn save_heal_items(conn: &mut Connection, heal_items: &[HealItem]) -> Result
                 u8::from(item.cures_poison),
                 u8::from(item.cures_paralysis),
                 u8::from(item.cures_polymorph),
-                item.reserved_trailer,
+                item.reserved_0xf9,
+                item.stock_instance_count,
             ])?;
         }
     }
@@ -184,7 +126,8 @@ mod tests {
         rec.extend_from_slice(&0x1234_5678i32.to_le_bytes()); // runtime index slot
         rec.extend_from_slice(&health_points.to_le_bytes());
         rec.extend(vec![0u8; 7]); // mana_points + 5 effect flags
-        rec.extend_from_slice(&[0xA5; 3]); // reserved trailer
+        rec.push(0xA5); // reserved_0xf9 padding
+        rec.extend_from_slice(&0xBEEF_u16.to_le_bytes()); // stock_instance_count at 0xfa
         rec
     }
 
@@ -201,7 +144,8 @@ mod tests {
         assert_eq!(items[0].base_price, 50);
         assert_eq!(items[0].health_points, 100);
         assert_eq!(items[0].runtime_item_index_slot, 0x1234_5678);
-        assert_eq!(items[0].reserved_trailer, vec![0xA5; 3]);
+        assert_eq!(items[0].reserved_0xf9, 0xA5);
+        assert_eq!(items[0].stock_instance_count, 0xBEEF);
     }
 
     #[test]

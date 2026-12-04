@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// Stores specific placements and configurations for interactive objects (chests, signs, doors) on a map.
 ///
-/// Reads file: `ExtraInGame/Extdun01.ref (and other map-specific .ref files)`
+/// Reads file: `ExtraInGame/Ext<map>.ref` (and other map-specific .ref files)
 #[derive(
     Debug,
     Clone,
@@ -28,9 +28,6 @@ pub struct ExtraRef {
     #[extractor(id)]
     pub record_index: i32,
     /// Map-local object ID.
-    ///
-    /// The engine exposes this object to its tile/object system as
-    /// `700 + map_object_id`; it is not merely the record's parse order.
     #[extractor(primitive(type = "u16"))]
     pub map_object_id: u16,
     /// ID of the visual/behavior definition in `Extra.ini`.
@@ -52,14 +49,10 @@ pub struct ExtraRef {
     /// Sprite-facing direction/frame index.
     #[extractor(primitive(type = "u8"))]
     pub direction: u8,
-    /// Padding after [`Self::direction`] (normally `[0xCD; 3]`).
+    /// Padding after [`Self::direction`]
     #[extractor(vec_u8(size = 3))]
     pub direction_padding: Vec<u8>,
     /// Mutable interaction state: `0` before use and `1` after activation/opening.
-    ///
-    /// The game preserves this field while reloading the reference record and
-    /// changes it in every object-type interaction handler. It selects the
-    /// corresponding sprite/map state.
     #[extractor(primitive(type = "i32"))]
     pub interaction_state: i32,
     /// Enables the key/requirement check for chest and door-like interactions.
@@ -119,20 +112,17 @@ pub struct ExtraRef {
     #[extractor(primitive(type = "i32"))]
     pub loot_delivery_mode: i32,
     /// Trap arming flag.
-    ///
-    /// Locked containers do not check this flag. It is cleared in every
-    /// shipped placement.
     #[extractor(primitive(type = "i32"))]
     pub is_trapped: i32,
     /// `Magic.db` spell index used when a trap triggers.
     #[extractor(primitive(type = "i32"))]
     pub trap_spell_id: i32,
-    /// Unknown. Preserve verbatim.
+    /// Padding word at record offset `+0x78`; zero by default, preserved verbatim.
     #[extractor(primitive(type = "i32"))]
-    pub interaction_config_reserved_1: i32,
-    /// Unknown. Preserve verbatim.
+    pub padding_0x78: i32,
+    /// Padding word at record offset `+0x7C`; zero by default, preserved verbatim.
     #[extractor(primitive(type = "i32"))]
-    pub interaction_config_reserved_2: i32,
+    pub padding_0x7c: i32,
     /// Remaining interaction uses for levers and buttons.
     ///
     /// Defaults to `999` when the placement data is loaded.
@@ -156,7 +146,7 @@ pub struct ExtraRef {
     /// Maximum distance at which the object can be activated.
     #[extractor(primitive(type = "u8"))]
     pub interaction_range: u8,
-    /// Padding after [`Self::interaction_range`] (normally `[0xCD; 2]`).
+    /// Padding after [`Self::interaction_range`]
     #[extractor(vec_u8(size = 2))]
     pub interaction_range_padding: Vec<u8>,
     /// Gates an event link or quest refresh.
@@ -251,8 +241,8 @@ pub fn save_extra_refs(conn: &mut Connection, file_id: i32, extra_refs: &[ExtraR
                 extra_ref.loot_delivery_mode, // 34
                 extra_ref.is_trapped,    // 35
                 extra_ref.trap_spell_id, // 36
-                extra_ref.interaction_config_reserved_1, // 37
-                extra_ref.interaction_config_reserved_2, // 38
+                extra_ref.padding_0x78,  // 37
+                extra_ref.padding_0x7c,  // 38
                 extra_ref.use_counter,   // 39
                 if extra_ref.interaction_event_id > 0 {
                     Some(extra_ref.interaction_event_id)

@@ -10,58 +10,6 @@ use serde::{Deserialize, Serialize};
 /// Stores specific properties and configuration for a single map.
 ///
 /// Reads file: `Ref/Map.ini`
-///
-/// # ASCII Structure
-///
-/// ```text
-/// +--------------------------------------+
-/// | Map.ini - Map Initialization Data    |
-/// +--------------------------------------+
-/// | Encoding: EUC-KR                    |
-/// | Format: CSV with comments            |
-/// | Record Size: Variable (text)        |
-/// +--------------------------------------+
-/// | ; Comment line                       |
-/// | id,camera_event,start_x,start_y,map_id,monsters,npcs,extras,cd_track|
-/// | 1,1001,5,10,1,mon1.ref,npc1.ref,ext1.ref,1|
-/// | 2,1002,3,8,2,mon2.ref,npc2.ref,ext2.ref,2|
-/// | ...                                   |
-/// +--------------------------------------+
-/// ```
-///
-/// # Field Definitions
-///
-/// - `id`: Unique map identifier
-/// - `event_id_on_camera_move`: Event triggered on camera movement
-/// - `start_pos_x`: Initial player X coordinate (isometric tile)
-/// - `start_pos_y`: Initial player Y coordinate (isometric tile)
-/// - `map_id`: Target map ID for linking
-/// - `monsters_filename`: Monster placement REF file (or "null")
-/// - `npc_filename`: NPC placement REF file (or "null")
-/// - `extra_filename`: Extra object placement REF file (or "null")
-/// - `cd_music_track_number`: Background music track number
-///
-/// # Field Categories
-///
-/// - **Identification**: `id` (map instance ID)
-/// - **Initial Position**: `start_pos_x`, `start_pos_y` (isometric tile coordinates)
-/// - **Event Link**: `event_id_on_camera_move` (triggered on camera movement)
-/// - **Map Linking**: `map_id` (target map for transitions)
-/// - **Placements**: `monsters_filename`, `npc_filename`, `extra_filename` (REF files)
-/// - **Audio**: `cd_music_track_number` (background music)
-///
-/// # Special Values
-///
-/// - `"null"` literal for missing REF files (`monsters_filename`, `npc_filename`, `extra_filename`)
-/// - Lines starting with `;` are comments
-/// - CSV format with comma delimiter
-/// - Coordinates use isometric tile system
-///
-/// # File Purpose
-///
-/// Defines map initialization parameters including
-/// starting positions, linked files, and music tracks.
-/// Used for map loading and setup.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TextExtractor, TextRecordPatcher)]
 #[patcher(filename = "Map.ini")]
 pub struct MapIni {

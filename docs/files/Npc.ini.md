@@ -54,7 +54,7 @@ id,sprite_filename,description
 
 ### Technical details
 
-**Encoding**: EUC-KR (Extended Unix Code Korea)
+**Encoding**: EUC-KR (Extended Unix Code, Korean)
 
 - The encoding covers Korean characters in descriptions.
 - The reader and writer must use this encoding.

@@ -13,11 +13,10 @@ use serde::{Deserialize, Serialize};
 
 /// Number of comma-separated columns in one `Eventnpc.ref` row.
 ///
-/// The file is read with `strtok` over a comma delimiter and consumes exactly
-/// 40 tokens
-/// per row: one row id, one NPC archetype id, two strings, three flags, four
-/// waypoint blocks of six values each, the activation rectangle, and the
-/// interaction block.
+/// The file is read with `strtok` over a comma delimiter and consumes
+/// exactly 40 tokens per row: one row id, one NPC archetype id, two strings,
+/// three flags, four waypoint blocks of six values each, the activation rectangle,
+/// and the interaction block.
 pub const COLUMN_COUNT: usize = 40;
 
 /// EventNpc.ref - Event NPC Definitions
@@ -25,46 +24,6 @@ pub const COLUMN_COUNT: usize = 40;
 /// Stores the full placement record for NPCs that exist only while a
 /// scripted event runs. The row layout mirrors the 672-byte binary
 /// `NpcInGame/Npccat*.ref` record.
-/// See `docs/files/NpcInGame/Eventnpc.ref.md` for the column table.
-///
-/// Reads file: `NpcInGame/Eventnpc.ref`
-///
-/// # ASCII Structure
-///
-/// ```text
-/// ; Comment line
-/// id,npc_ini_id,name,role,role_result,show_on_event,movement_mode,
-/// wp1_filled,wp1_x,wp1_y,wp1_wait,wp1_facing,wp1_reserved, ... ,
-/// wp4_reserved,rect_x1,rect_y1,rect_x2,rect_y2,
-/// interaction_mode,interaction_result,interaction_range,dialog_id,face_sprite
-/// ```
-///
-/// A well-formed row has 40 columns. The shipped game data contains one row
-/// whose comma between the `npc_ini_id` and the `name` column is missing; the
-/// parser repairs that row (see [`split_glued_id_and_name`]).
-///
-/// # Field Definitions
-///
-/// - `id`: Row index the event opcodes use to address this NPC. The game
-///   itself ignores the value and selects rows by position.
-/// - `npc_ini_id`: NPC visual-archetype ID linked from `Npc.ini`.
-/// - `name`: Display name shown by the game.
-/// - `role_description`: Role or descriptive text stored with the NPC.
-/// - `role_result`: Role behavior selected when the NPC is interacted with.
-/// - `show_on_event`: Event ID condition required to spawn the NPC.
-/// - `movement_mode`: Static, waypoint patrol, or random walk in the
-///   activation rectangle.
-/// - `waypointN_*`: Four patrol waypoints, each stored as
-///   `filled, x, y, wait_time, facing_direction, reserved`.
-/// - `activation_rect_*`: Rectangle the NPC walks inside when
-///   `movement_mode` is `RandomInActivationRect`.
-/// - `interaction_mode`: Selects the special interaction-result behavior.
-/// - `interaction_result`: Packed interaction result. The low 16 bits hold
-///   the item id, the high 16 bits the parameter.
-/// - `interaction_range_offset`: Value added to one by the game for its
-///   interaction-distance comparison.
-/// - `dialog_id`: Dialogue triggered when the NPC is clicked.
-/// - `dialogue_face_sprite_id`: Portrait sprite shown in dialogue windows.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Localizable, TextRecordPatcher)]
 #[patcher(filename = "Eventnpc.ref")]
 pub struct EventNpcRef {
@@ -107,9 +66,11 @@ pub struct EventNpcRef {
     /// Facing direction at waypoint 1.
     #[extractor(field = 11, enum_from_i32(type = "NpcLookingDirection"))]
     pub waypoint1_facing_direction: NpcLookingDirection,
-    /// Reserved value for waypoint 1. Observed as zero.
+    /// Animation category the NPC switches to when it reaches waypoint 1: the value becomes the
+    /// entity state word, which indexes the sprite's animation categories
+    /// (`0` = idle, `1` = walking). Zero in stored files.
     #[extractor(field = 12)]
-    pub waypoint1_reserved: i32,
+    pub waypoint1_animation_category: i32,
     /// Waypoint 2 definition flag.
     #[extractor(field = 13, enum_from_i32(type = "BooleanFlag"))]
     pub waypoint2_filled: BooleanFlag,
@@ -125,9 +86,11 @@ pub struct EventNpcRef {
     /// Facing direction at waypoint 2.
     #[extractor(field = 17, enum_from_i32(type = "NpcLookingDirection"))]
     pub waypoint2_facing_direction: NpcLookingDirection,
-    /// Reserved value for waypoint 2. Observed as zero.
+    /// Animation category the NPC switches to when it reaches waypoint 2: the value becomes the
+    /// entity state word, which indexes the sprite's animation categories
+    /// (`0` = idle, `1` = walking). Zero in stored files.
     #[extractor(field = 18)]
-    pub waypoint2_reserved: i32,
+    pub waypoint2_animation_category: i32,
     /// Waypoint 3 definition flag.
     #[extractor(field = 19, enum_from_i32(type = "BooleanFlag"))]
     pub waypoint3_filled: BooleanFlag,
@@ -143,9 +106,11 @@ pub struct EventNpcRef {
     /// Facing direction at waypoint 3.
     #[extractor(field = 23, enum_from_i32(type = "NpcLookingDirection"))]
     pub waypoint3_facing_direction: NpcLookingDirection,
-    /// Reserved value for waypoint 3. Observed as zero.
+    /// Animation category the NPC switches to when it reaches waypoint 3: the value becomes the
+    /// entity state word, which indexes the sprite's animation categories
+    /// (`0` = idle, `1` = walking). Zero in stored files.
     #[extractor(field = 24)]
-    pub waypoint3_reserved: i32,
+    pub waypoint3_animation_category: i32,
     /// Waypoint 4 definition flag.
     #[extractor(field = 25, enum_from_i32(type = "BooleanFlag"))]
     pub waypoint4_filled: BooleanFlag,
@@ -161,9 +126,11 @@ pub struct EventNpcRef {
     /// Facing direction at waypoint 4.
     #[extractor(field = 29, enum_from_i32(type = "NpcLookingDirection"))]
     pub waypoint4_facing_direction: NpcLookingDirection,
-    /// Reserved value for waypoint 4. Observed as zero.
+    /// Animation category the NPC switches to when it reaches waypoint 4: the value becomes the
+    /// entity state word, which indexes the sprite's animation categories
+    /// (`0` = idle, `1` = walking). Zero in stored files.
     #[extractor(field = 30)]
-    pub waypoint4_reserved: i32,
+    pub waypoint4_animation_category: i32,
     /// Activation rectangle X1 coordinate.
     #[extractor(field = 31)]
     pub activation_rect_x1: i32,
@@ -212,25 +179,25 @@ impl EventNpcRef {
             waypoint1_y: int(9),
             waypoint1_wait_time: int(10),
             waypoint1_facing_direction: NpcLookingDirection::from_i32(int(11)).unwrap_or_default(),
-            waypoint1_reserved: int(12),
+            waypoint1_animation_category: int(12),
             waypoint2_filled: BooleanFlag::from_i32(int(13)).unwrap_or_default(),
             waypoint2_x: int(14),
             waypoint2_y: int(15),
             waypoint2_wait_time: int(16),
             waypoint2_facing_direction: NpcLookingDirection::from_i32(int(17)).unwrap_or_default(),
-            waypoint2_reserved: int(18),
+            waypoint2_animation_category: int(18),
             waypoint3_filled: BooleanFlag::from_i32(int(19)).unwrap_or_default(),
             waypoint3_x: int(20),
             waypoint3_y: int(21),
             waypoint3_wait_time: int(22),
             waypoint3_facing_direction: NpcLookingDirection::from_i32(int(23)).unwrap_or_default(),
-            waypoint3_reserved: int(24),
+            waypoint3_animation_category: int(24),
             waypoint4_filled: BooleanFlag::from_i32(int(25)).unwrap_or_default(),
             waypoint4_x: int(26),
             waypoint4_y: int(27),
             waypoint4_wait_time: int(28),
             waypoint4_facing_direction: NpcLookingDirection::from_i32(int(29)).unwrap_or_default(),
-            waypoint4_reserved: int(30),
+            waypoint4_animation_category: int(30),
             activation_rect_x1: int(31),
             activation_rect_y1: int(32),
             activation_rect_x2: int(33),
@@ -258,25 +225,25 @@ impl EventNpcRef {
             self.waypoint1_y.to_string(),
             self.waypoint1_wait_time.to_string(),
             i32::from(self.waypoint1_facing_direction).to_string(),
-            self.waypoint1_reserved.to_string(),
+            self.waypoint1_animation_category.to_string(),
             i32::from(self.waypoint2_filled).to_string(),
             self.waypoint2_x.to_string(),
             self.waypoint2_y.to_string(),
             self.waypoint2_wait_time.to_string(),
             i32::from(self.waypoint2_facing_direction).to_string(),
-            self.waypoint2_reserved.to_string(),
+            self.waypoint2_animation_category.to_string(),
             i32::from(self.waypoint3_filled).to_string(),
             self.waypoint3_x.to_string(),
             self.waypoint3_y.to_string(),
             self.waypoint3_wait_time.to_string(),
             i32::from(self.waypoint3_facing_direction).to_string(),
-            self.waypoint3_reserved.to_string(),
+            self.waypoint3_animation_category.to_string(),
             i32::from(self.waypoint4_filled).to_string(),
             self.waypoint4_x.to_string(),
             self.waypoint4_y.to_string(),
             self.waypoint4_wait_time.to_string(),
             i32::from(self.waypoint4_facing_direction).to_string(),
-            self.waypoint4_reserved.to_string(),
+            self.waypoint4_animation_category.to_string(),
             self.activation_rect_x1.to_string(),
             self.activation_rect_y1.to_string(),
             self.activation_rect_x2.to_string(),
@@ -292,7 +259,7 @@ impl EventNpcRef {
 
 /// Split a column that carries both the `npc_ini_id` and the display name.
 ///
-/// The shipped `Eventnpc.ref` holds one row where the comma between the
+/// The game's `Eventnpc.ref` holds one row where the comma between the
 /// `npc_ini_id` and the `name` column is missing, so both values arrive glued
 /// together (`"69Ronin Galuc"`). The game reads the leading digits as the id
 /// and loses the name; the extractor splits the column so the record keeps
@@ -326,7 +293,7 @@ impl Extractor for EventNpcRef {
 
             let mut columns: Vec<&str> = trimmed.split(',').collect();
 
-            // Repair the shipped row whose `npc_ini_id` and `name` columns
+            // Repair the data row whose `npc_ini_id` and `name` columns
             // arrive glued together by a missing comma.
             if columns.len() == COLUMN_COUNT - 1
                 && let Some((id, name)) = split_glued_id_and_name(columns[1])
@@ -391,25 +358,25 @@ pub fn save_event_npc_refs(conn: &mut Connection, npc_refs: &[EventNpcRef]) -> R
                 npc.waypoint1_y,
                 npc.waypoint1_wait_time,
                 i32::from(npc.waypoint1_facing_direction),
-                npc.waypoint1_reserved,
+                npc.waypoint1_animation_category,
                 i32::from(npc.waypoint2_filled),
                 npc.waypoint2_x,
                 npc.waypoint2_y,
                 npc.waypoint2_wait_time,
                 i32::from(npc.waypoint2_facing_direction),
-                npc.waypoint2_reserved,
+                npc.waypoint2_animation_category,
                 i32::from(npc.waypoint3_filled),
                 npc.waypoint3_x,
                 npc.waypoint3_y,
                 npc.waypoint3_wait_time,
                 i32::from(npc.waypoint3_facing_direction),
-                npc.waypoint3_reserved,
+                npc.waypoint3_animation_category,
                 i32::from(npc.waypoint4_filled),
                 npc.waypoint4_x,
                 npc.waypoint4_y,
                 npc.waypoint4_wait_time,
                 i32::from(npc.waypoint4_facing_direction),
-                npc.waypoint4_reserved,
+                npc.waypoint4_animation_category,
                 npc.activation_rect_x1,
                 npc.activation_rect_y1,
                 npc.activation_rect_x2,
@@ -500,7 +467,7 @@ mod tests {
             record.waypoint4_facing_direction,
             NpcLookingDirection::Right
         );
-        assert_eq!(record.waypoint4_reserved, 30);
+        assert_eq!(record.waypoint4_animation_category, 30);
         assert_eq!(record.activation_rect_x1, 31);
         assert_eq!(record.activation_rect_y2, 34);
         assert_eq!(
@@ -524,7 +491,7 @@ mod tests {
 
     #[test]
     fn parse_repairs_row_with_glued_id_and_name() {
-        // The shipped file holds `2,69Ronin Galuc,przeor,...`: the comma
+        // The game file holds `2,69Ronin Galuc,przeor,...`: the comma
         // between the id and the name column is missing.
         let mut columns: Vec<String> = row(2, 69, "Ronin Galuc", "przeor")
             .split(',')

@@ -21,16 +21,10 @@ editable_record_fields!(WeaponItem, {
     { magical_strength = Integer / "Magic Strength:" },
     { modification_budget = Integer / "Modification Budget:" },
     { proc_effect = Enum(WeaponProc, ["None", "Burn", "HealthLeech"]) / "Proc Effect:" },
-    { proc_effect_reserved = Integer / "Proc Reserved:" },
-    { reserved_0x10a = Integer / "Reserved (0x10A):" },
     { req_strength = Integer / "Required STR:" },
-    { reserved_0x10e = Integer / "Reserved (0x10E):" },
     { req_agility = Integer / "Required AGI:" },
-    { reserved_0x112 = Integer / "Reserved (0x112):" },
     { req_wisdom = Integer / "Required WIS:" },
-    { reserved_0x116 = Integer / "Reserved (0x116):" },
-    { reserved_0x118 = Integer / "Reserved (0x118):" },
-    { reserved_0x11a = Integer / "Reserved (0x11A):" },
+    { req_constitution = Integer / "Required CON:" },
 });
 
 impl EditableRecord for WeaponItem {

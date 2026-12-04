@@ -90,7 +90,7 @@ The file carries a comment header that defines the type codes:
 
 ### Technical details
 
-**Encoding**: EUC-KR (Extended Unix Code Korea)
+**Encoding**: EUC-KR (Extended Unix Code, Korean)
 
 - The encoding covers Korean characters in comments.
 - The reader and writer must use this encoding.

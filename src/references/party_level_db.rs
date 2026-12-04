@@ -7,9 +7,8 @@ use std::path::Path;
 
 /// One 36-byte (`0x24`) level-progression entry from `PrtLevel.db`.
 ///
-/// The game addresses entries as `party_slot * 0x2d0 + (level - 1) * 0x24`.
-/// The three action IDs and all reserved bytes are retained so editing a stat
-/// cannot silently change a party member's available actions.
+/// Entries are laid out as `party_slot * 0x2d0 + (level - 1) * 0x24`.
+/// The padding bytes are alignment fillers,
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PartyLevelRecord {
     /// Derived from the zero-based record position; it is not stored on disk.
@@ -20,23 +19,23 @@ pub struct PartyLevelRecord {
     pub magic_spell_id_2: u8,
     /// Third magic-spell ID available at this level (`0xff` means absent).
     pub magic_spell_id_3: u8,
-    /// Alignment/reserved byte at offset `0x03`.
-    pub reserved_0x03: u8,
+    /// Alignment padding at offset `0x03`.
+    pub padding_0x03: u8,
     pub strength: u32,
     pub constitution: u32,
     pub wisdom: u32,
     pub health_points: u16,
     pub mana_points: u16,
-    /// Accuracy rate; the following three bytes are reserved.
+    /// Accuracy rate. The following three bytes (`0x15`-`0x17`) are alignment padding.
     pub accuracy: u8,
-    pub reserved_0x15: u8,
-    pub reserved_0x16: u8,
-    pub reserved_0x17: u8,
-    /// Dodge rate; the following three bytes are reserved.
+    pub padding_0x15: u8,
+    pub padding_0x16: u8,
+    pub padding_0x17: u8,
+    /// Dodge rate. The following three bytes (`0x19`-`0x1b`) are alignment padding.
     pub dodge: u8,
-    pub reserved_0x19: u8,
-    pub reserved_0x1a: u8,
-    pub reserved_0x1b: u8,
+    pub padding_0x19: u8,
+    pub padding_0x1a: u8,
+    pub padding_0x1b: u8,
     /// Shared weapon-skill/proficiency level used in weapon calculations.
     pub weapon_skill_level: u32,
     /// Percentage threshold used after level 10 to trigger a tactical action.
@@ -50,7 +49,7 @@ pub struct PartyLevelNpc {
     pub records: Vec<PartyLevelRecord>,
 }
 
-/// Size of one on-disk progression row, matching `PARTY_LEVEL_RECORD.record_size`.
+/// Size of one on-disk progression row.
 const RECORD_SIZE: u64 = 36;
 
 /// Read one 36-byte progression row in on-disk field order. The derived
@@ -61,20 +60,20 @@ fn parse_record<R: Read>(reader: &mut R) -> Result<PartyLevelRecord> {
         magic_spell_id_1: reader.read_u8()?,
         magic_spell_id_2: reader.read_u8()?,
         magic_spell_id_3: reader.read_u8()?,
-        reserved_0x03: reader.read_u8()?,
+        padding_0x03: reader.read_u8()?,
         strength: reader.read_u32::<LittleEndian>()?,
         constitution: reader.read_u32::<LittleEndian>()?,
         wisdom: reader.read_u32::<LittleEndian>()?,
         health_points: reader.read_u16::<LittleEndian>()?,
         mana_points: reader.read_u16::<LittleEndian>()?,
         accuracy: reader.read_u8()?,
-        reserved_0x15: reader.read_u8()?,
-        reserved_0x16: reader.read_u8()?,
-        reserved_0x17: reader.read_u8()?,
+        padding_0x15: reader.read_u8()?,
+        padding_0x16: reader.read_u8()?,
+        padding_0x17: reader.read_u8()?,
         dodge: reader.read_u8()?,
-        reserved_0x19: reader.read_u8()?,
-        reserved_0x1a: reader.read_u8()?,
-        reserved_0x1b: reader.read_u8()?,
+        padding_0x19: reader.read_u8()?,
+        padding_0x1a: reader.read_u8()?,
+        padding_0x1b: reader.read_u8()?,
         weapon_skill_level: reader.read_u32::<LittleEndian>()?,
         tactical_action_chance: reader.read_u32::<LittleEndian>()?,
     })
@@ -86,20 +85,20 @@ fn write_record<W: Write>(record: &PartyLevelRecord, writer: &mut W) -> Result<(
     writer.write_u8(record.magic_spell_id_1)?;
     writer.write_u8(record.magic_spell_id_2)?;
     writer.write_u8(record.magic_spell_id_3)?;
-    writer.write_u8(record.reserved_0x03)?;
+    writer.write_u8(record.padding_0x03)?;
     writer.write_u32::<LittleEndian>(record.strength)?;
     writer.write_u32::<LittleEndian>(record.constitution)?;
     writer.write_u32::<LittleEndian>(record.wisdom)?;
     writer.write_u16::<LittleEndian>(record.health_points)?;
     writer.write_u16::<LittleEndian>(record.mana_points)?;
     writer.write_u8(record.accuracy)?;
-    writer.write_u8(record.reserved_0x15)?;
-    writer.write_u8(record.reserved_0x16)?;
-    writer.write_u8(record.reserved_0x17)?;
+    writer.write_u8(record.padding_0x15)?;
+    writer.write_u8(record.padding_0x16)?;
+    writer.write_u8(record.padding_0x17)?;
     writer.write_u8(record.dodge)?;
-    writer.write_u8(record.reserved_0x19)?;
-    writer.write_u8(record.reserved_0x1a)?;
-    writer.write_u8(record.reserved_0x1b)?;
+    writer.write_u8(record.padding_0x19)?;
+    writer.write_u8(record.padding_0x1a)?;
+    writer.write_u8(record.padding_0x1b)?;
     writer.write_u32::<LittleEndian>(record.weapon_skill_level)?;
     writer.write_u32::<LittleEndian>(record.tactical_action_chance)?;
     Ok(())
@@ -174,20 +173,20 @@ pub fn save_party_levels(conn: &mut Connection, npcs: &[PartyLevelNpc]) -> DbRes
                 record.magic_spell_id_1 as i32,
                 record.magic_spell_id_2 as i32,
                 record.magic_spell_id_3 as i32,
-                record.reserved_0x03 as i32,
+                record.padding_0x03 as i32,
                 record.strength as i64,
                 record.constitution as i64,
                 record.wisdom as i64,
                 record.health_points as i32,
                 record.mana_points as i32,
                 record.accuracy as i32,
-                record.reserved_0x15 as i32,
-                record.reserved_0x16 as i32,
-                record.reserved_0x17 as i32,
+                record.padding_0x15 as i32,
+                record.padding_0x16 as i32,
+                record.padding_0x17 as i32,
                 record.dodge as i32,
-                record.reserved_0x19 as i32,
-                record.reserved_0x1a as i32,
-                record.reserved_0x1b as i32,
+                record.padding_0x19 as i32,
+                record.padding_0x1a as i32,
+                record.padding_0x1b as i32,
                 record.weapon_skill_level as i64,
                 record.tactical_action_chance as i64,
             ])?;
@@ -244,17 +243,17 @@ mod tests {
         );
         assert_eq!(
             [
-                record.reserved_0x15,
-                record.reserved_0x16,
-                record.reserved_0x17
+                record.padding_0x15,
+                record.padding_0x16,
+                record.padding_0x17
             ],
             [7, 8, 9]
         );
         assert_eq!(
             [
-                record.reserved_0x19,
-                record.reserved_0x1a,
-                record.reserved_0x1b
+                record.padding_0x19,
+                record.padding_0x1a,
+                record.padding_0x1b
             ],
             [10, 11, 12]
         );
@@ -282,20 +281,20 @@ mod tests {
         assert_eq!(record.magic_spell_id_1, 3);
         assert_eq!(record.magic_spell_id_2, 1);
         assert_eq!(record.magic_spell_id_3, 0xff);
-        assert_eq!(record.reserved_0x03, 0);
+        assert_eq!(record.padding_0x03, 0);
         assert_eq!(record.strength, 100);
         assert_eq!(record.constitution, 0);
         assert_eq!(record.wisdom, 0);
         assert_eq!(record.health_points, 50);
         assert_eq!(record.mana_points, 0);
         assert_eq!(record.accuracy, 30);
-        assert_eq!(record.reserved_0x15, 7);
-        assert_eq!(record.reserved_0x16, 8);
-        assert_eq!(record.reserved_0x17, 9);
+        assert_eq!(record.padding_0x15, 7);
+        assert_eq!(record.padding_0x16, 8);
+        assert_eq!(record.padding_0x17, 9);
         assert_eq!(record.dodge, 15);
-        assert_eq!(record.reserved_0x19, 10);
-        assert_eq!(record.reserved_0x1a, 11);
-        assert_eq!(record.reserved_0x1b, 12);
+        assert_eq!(record.padding_0x19, 10);
+        assert_eq!(record.padding_0x1a, 11);
+        assert_eq!(record.padding_0x1b, 12);
         assert_eq!(record.weapon_skill_level, 4);
         assert_eq!(record.tactical_action_chance, 35);
     }

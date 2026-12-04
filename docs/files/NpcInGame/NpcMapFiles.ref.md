@@ -16,27 +16,27 @@
 
 ### Record Structure (672 bytes)
 
-| Offset | Field                                                  | Meaning                                                                      |
-|-------:|--------------------------------------------------------|------------------------------------------------------------------------------|
-|      0 | file_record_id                                         | File-local value; the map loader uses the record index for runtime identity. |
-|      4 | npc_ini_id                                             | NPC visual-archetype ID from `Npc.ini`.                                      |
-|      8 | name                                                   | 260-byte Windows-1250 display name.                                          |
-|    268 | role_description                                       | 260-byte Windows-1250 role/description text.                                 |
-|    528 | role_result                                            | 0 normal dialogue; 1–8 party-member dialogue; 9–12 select shop or inn UI.   |
-|    532 | show_on_event                                          | Event condition controlling visibility.                                      |
-|    536 | movement_mode                                          | 0 static, 1 waypoint patrol, 2 random movement in activation rectangle.      |
-|    540 | goto1_filled..goto4_filled                             | Four waypoint-enabled flags.                                                 |
-|    556 | goto1_x..goto4_x                                       | Waypoint X coordinates.                                                      |
-|    572 | goto1_y..goto4_y                                       | Waypoint Y coordinates.                                                      |
-|    588 | waypoint1_wait_time..waypoint4_wait_time               | Delay at each waypoint.                                                      |
-|    604 | waypoint1_facing_direction..waypoint4_facing_direction | Facing direction at each waypoint.                                           |
-|    620 | waypoint1_reserved..waypoint4_reserved                 | Per-waypoint reserved values, observed as zero.                              |
-|    636 | activation_rect_x1..activation_rect_y2                 | Rectangle used by random movement.                                           |
-|    652 | interaction_mode                                       | 0 default, 1 random result, 2 configured result once then random.            |
-|    656 | interaction_result_item + interaction_result_parameter | Packed 32-bit interaction result.                                            |
-|    660 | interaction_range_offset                               | The game adds one before comparing interaction distance.                     |
-|    664 | dialog_id                                              | Dialogue node ID.                                                            |
-|    668 | dialogue_face_sprite_id                                | Face sprite ID.                                                              |
+| Offset | Field                                                      | Meaning                                                                   |
+| -----: | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+|      0 | file_record_id                                             | File-local value; the runtime identity is the record index.               |
+|      4 | npc_ini_id                                                 | NPC visual-archetype ID from `Npc.ini`.                                   |
+|      8 | name                                                       | 260-byte Windows-1250 display name.                                       |
+|    268 | role_description                                           | 260-byte Windows-1250 role/description text.                              |
+|    528 | role_result                                                | 0 normal dialogue; 1–8 party-member dialogue; 9–12 select shop or inn UI. |
+|    532 | show_on_event                                              | Event condition controlling visibility.                                   |
+|    536 | movement_mode                                              | 0 static, 1 waypoint patrol, 2 random movement in activation rectangle.   |
+|    540 | goto1_filled..goto4_filled                                 | Four waypoint-enabled flags.                                              |
+|    556 | goto1_x..goto4_x                                           | Waypoint X coordinates.                                                   |
+|    572 | goto1_y..goto4_y                                           | Waypoint Y coordinates.                                                   |
+|    588 | waypoint1_wait_time..waypoint4_wait_time                   | Delay at each waypoint.                                                   |
+|    604 | waypoint1_facing_direction..waypoint4_facing_direction     | Facing direction at each waypoint.                                        |
+|    620 | waypoint1_animation_category..waypoint4_animation_category | Animation category played on arrival at each waypoint (`0` = idle).       |
+|    636 | activation_rect_x1..activation_rect_y2                     | Rectangle used by random movement.                                        |
+|    652 | interaction_mode                                           | 0 default, 1 random result, 2 configured result once then random.         |
+|    656 | interaction_result_item + interaction_result_parameter     | Packed 32-bit interaction result.                                         |
+|    660 | interaction_range_offset                                   | The game adds one before comparing interaction distance.                  |
+|    664 | dialog_id                                                  | Dialogue node ID.                                                         |
+|    668 | dialogue_face_sprite_id                                    | Face sprite ID.                                                           |
 
 ## Direction values
 
@@ -68,12 +68,6 @@
 
 Defines NPC placements with waypoints, dialogue, and behavioral parameters. Used for populating maps with interactive
 characters.
-
-## Related Files
-
-- `Npccat2.ref`, `Npccat3.ref`, `Npccatp.ref`
-- `Npcmap1.ref`, `Npcmap2.ref`, `Npcmap3.ref`
-- `npcdun08.ref`, `npcdun19.ref`
 
 ## Implementation
 
