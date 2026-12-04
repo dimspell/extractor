@@ -2,6 +2,7 @@
 name = "gui-widgets"
 version = "0.9.5"
 edition = "2024"
+license = "MIT"
 
 [features]
 # Accessibility is default-on and force-enabled by both consumers

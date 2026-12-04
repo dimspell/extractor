@@ -26,6 +26,7 @@ path = "src/lib.rs"
 name = "dispel-extractor"
 version = "0.9.5"
 edition = "2024"
+license = "MIT"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

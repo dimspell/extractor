@@ -2,6 +2,7 @@
 name = "hexedit"
 version = "0.9.5"
 edition = "2024"
+license = "MIT"
 
 [[bin]]
 name = "hexedit"

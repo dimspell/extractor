@@ -2,6 +2,7 @@
 name = "dispel-encodings"
 version = "0.9.5"
 edition = "2024"
+license = "MIT"
 
 [dependencies]
 encoding_rs = "0.8.33"
