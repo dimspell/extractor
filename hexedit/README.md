@@ -2,6 +2,8 @@
 
 hexedit is a hex editor library built on [Iced 0.15](https://iced.rs/). It ships as a reusable Rust library, the `hexedit` crate, and one binary, `hexedit`. The [Dispel RPG modding toolkit](https://github.com/piotr/dispel-extractor) uses the library for the hex editing tab in `dispel-gui`. You can also embed the library in any Iced application.
 
+DISPEL® is a registered trademark. This project is not affiliated with, endorsed by, or sponsored by the trademark owner. It ships no game content.
+
 ## Table of Contents
 
 1. [Features](#features)
@@ -117,7 +119,7 @@ hexedit/
 │   │   ├── inspector.rs      # ENTRIES lazy static — 15 built-in decode/encode pairs
 │   │   ├── coloring.rs       # CellColorProvider trait + fold_color() provider chain
 │   │   ├── theme/            # HexEditorTheme struct + DARK_THEME + LIGHT_THEME consts
-│   │   └── view/             # 16 view submodules
+│   │   └── view/             # 19 view modules plus the diff/ and matrix/ subdirectories
 │   │       ├── mod.rs            # Root view() — dispatches error/toolbar/pane-grid/modal stack
 │   │       ├── panel.rs          # Pane title bars & content dispatch per HexPanelContent
 │   │       ├── toolbar.rs        # Save, goto, patterns toggle, export, settings, bytes/row
@@ -139,11 +141,11 @@ hexedit/
 │   │
 │   ├── config.rs        # HexEditorConfig (7 fields + SavePort port type)
 │   ├── domain/save.rs   # SaveRequest / SaveOutcome domain-level save event
-│   ├── message.rs       # HexEditorMessage enum (~48 variant categories, ~200+ total)
-│   ├── state.rs         # HexEditorState (aggregate state, ~30 fields)
+│   ├── message.rs       # HexEditorMessage enum (119 variants)
+│   ├── state.rs         # HexEditorState (aggregate state, 58 pub fields)
 │   ├── main.rs          # Standalone bin: hexedit (file dialog + file path arg)
 │   ├── lib.rs           # Public API re-exports
-│   └── tests/           # iced_test integration tests (12 files)
+│   └── tests/           # iced_test integration tests (16 files)
 └── Cargo.toml
 ```
 
@@ -244,7 +246,7 @@ pub fn update(
 ) -> Task<HexEditorMessage>
 ```
 
-The `update()` function is pure and about 1300 lines long. It dispatches every message variant. Synchronous changes return `Task::none()`. File I/O, clipboard and analysis return an async `Task`.
+The `update()` function is pure and about 2130 lines long. It dispatches every message variant. Synchronous changes return `Task::none()`. File I/O, clipboard and analysis return an async `Task`.
 
 Handler sections:
 
@@ -312,7 +314,7 @@ Built-in providers in application order:
 
 ### `theme/`: Theme system
 
-- **`HexEditorTheme`**: A flat struct with 90+ colour fields. It covers the matrix, header, selection, edit, dirty and diff states. It also covers search matches, annotations, scrollbar, modals and minimap. Other groups are the pattern panel, statistics panel, byte-colouring schemes, pattern palettes and the Iced application palette.
+- **`HexEditorTheme`**: A flat struct with 80 colour fields. It covers the matrix, header, selection, edit, dirty and diff states. It also covers search matches, annotations, scrollbar, modals and minimap. Other groups are the pattern panel, statistics panel, byte-colouring schemes, pattern palettes and the Iced application palette.
 - **`DARK_THEME`**: Near-black background with warm amber and brown tones.
 - **`LIGHT_THEME`**: Warm parchment background for accessibility, WCAG AA.
 - Both are `const` values. They compile at build time through `const fn hex()`.
@@ -411,7 +413,7 @@ pub type WriteModeCallback = Arc<dyn Fn(WriteMode, &[EncodingEntry]) + Send + Sy
 pub struct HexEditorConfig {
     pub pane_gap: u16,                        // default: 4
     pub on_save: Option<SavePort>,            // None hides save button
-    pub save_label: String,                   // e.g. "Save into my-mod"
+    pub save_label: String,                   // for example "Save into my-mod"
     pub can_save: bool,                       // prerequisites met?
     pub save_hint: String,                    // why save is disabled
     pub extra_entries: Vec<InspectorEntry>,   // host-specific decoders
@@ -427,189 +429,189 @@ Helper methods: `save_label()`, `has_save()` and `can_save_now(state)`. The last
 
 ## HexEditorMessage (enum reference)
 
-There are ~48 variant categories and ~200+ total variants. Every variant uses `#[derive(Debug, Clone)]` and produces `iced::Task<HexEditorMessage>`.
+There are 119 variants. Every variant uses `#[derive(Debug, Clone)]` and produces `iced::Task<HexEditorMessage>`.
 
 ### Pane grid
 
-| Variant | Purpose |
-|---------|---------|
-| `PaneClicked(pane)` | Set keyboard focus to pane |
-| `PaneResized(ResizeEvent)` | Divider dragged |
-| `PaneDragged(DragEvent)` | Pane reorder/dock |
-| `SplitPane(Axis)` | Split focused pane (max 8 panes) |
-| `ClosePane` | Close focused pane |
+| Variant                    | Purpose                          |
+| -------------------------- | -------------------------------- |
+| `PaneClicked(pane)`        | Set keyboard focus to pane       |
+| `PaneResized(ResizeEvent)` | Divider dragged                  |
+| `PaneDragged(DragEvent)`   | Pane reorder/dock                |
+| `SplitPane(Axis)`          | Split focused pane (max 8 panes) |
+| `ClosePane`                | Close focused pane               |
 
 ### Cursor and selection
 
-| Variant | Purpose |
-|---------|---------|
-| `SetBytesPerRow(u8)` | Set row width (any value 1–64) |
-| `BytesPerRowInputChanged(String)` | Draft text of the custom bytes-per-row input |
-| `BytesPerRowInputInvalid` | Custom BPR submitted with an out-of-range/non-numeric value |
-| `SelectAt(u64)` | Single click: set anchor=cursor=addr |
-| `ExtendTo(u64)` | Shift-click/drag: move cursor only |
-| `Nav { dir, extend }` | Keyboard navigation |
+| Variant                           | Purpose                                                     |
+| --------------------------------- | ----------------------------------------------------------- |
+| `SetBytesPerRow(u8)`              | Set row width (any value 1–64)                              |
+| `BytesPerRowInputChanged(String)` | Draft text of the custom bytes-per-row input                |
+| `BytesPerRowInputInvalid`         | Custom BPR submitted with an out-of-range/non-numeric value |
+| `SelectAt(u64)`                   | Single click: set anchor=cursor=addr                        |
+| `ExtendTo(u64)`                   | Shift-click/drag: move cursor only                          |
+| `Nav { dir, extend }`             | Keyboard navigation                                         |
 
 ### Inline editing
 
-| Variant | Purpose |
-|---------|---------|
-| `BeginEdit(u64)` | Enter edit mode at addr |
-| `EditTypeChar(char)` | Append hex digit or encode text char |
-| `EditBackspace` | Remove last digit / move cursor left (text mode) |
-| `EditCancel` | Cancel edit (Esc) |
-| `EditCommit { advance }` | Commit byte, optionally advance |
-| `DeleteByteAtCursor` | Write 0x00 at cursor (text mode only) |
-| `WriteBytes { addr, bytes }` | Programmatic write (inspector/injection) |
+| Variant                      | Purpose                                          |
+| ---------------------------- | ------------------------------------------------ |
+| `BeginEdit(u64)`             | Enter edit mode at addr                          |
+| `EditTypeChar(char)`         | Append hex digit or encode text char             |
+| `EditBackspace`              | Remove last digit / move cursor left (text mode) |
+| `EditCancel`                 | Cancel edit (Esc)                                |
+| `EditCommit { advance }`     | Commit byte, optionally advance                  |
+| `DeleteByteAtCursor`         | Write 0x00 at cursor (text mode only)            |
+| `WriteBytes { addr, bytes }` | Programmatic write (inspector/injection)         |
 
 ### Inspector
 
-| Variant | Purpose |
-|---------|---------|
+| Variant                     | Purpose                         |
+| --------------------------- | ------------------------------- |
 | `CopyInspectorValue(usize)` | Copy decoded value to clipboard |
-| `BeginInspectorEdit(usize)` | Open edit modal for entry |
-| `SetInspectorDraft(String)` | Update modal draft |
-| `CloseInspectorEdit` | Dismiss modal |
-| `CommitInspectorEdit` | Encode and write |
+| `BeginInspectorEdit(usize)` | Open edit modal for entry       |
+| `SetInspectorDraft(String)` | Update modal draft              |
+| `CloseInspectorEdit`        | Dismiss modal                   |
+| `CommitInspectorEdit`       | Encode and write                |
 
 ### Save
 
-| Variant | Purpose |
-|---------|---------|
-| `SaveIntoRecording` | Trigger save (delegates to `SavePort`) |
+| Variant                           | Purpose                                |
+| --------------------------------- | -------------------------------------- |
+| `SaveIntoRecording`               | Trigger save (delegates to `SavePort`) |
 | `SavedIntoRecording(SaveOutcome)` | Async save result (domain-level event) |
-| `ClearStatus` | Clear status message |
+| `ClearStatus`                     | Clear status message                   |
 
 ### Pattern highlighting
 
-| Variant | Purpose |
-|---------|---------|
-| `CreatePattern` | From selection range |
-| `RemovePatternAt(u64)` | By address |
-| `RemovePatternAtContextMenu` | Via context menu |
-| `ClearAllPatterns` | Wipe |
-| `RightClickAt(u64)` | For context menu targeting |
+| Variant                      | Purpose                    |
+| ---------------------------- | -------------------------- |
+| `CreatePattern`              | From selection range       |
+| `RemovePatternAt(u64)`       | By address                 |
+| `RemovePatternAtContextMenu` | Via context menu           |
+| `ClearAllPatterns`           | Wipe                       |
+| `RightClickAt(u64)`          | For context menu targeting |
 
 ### Repeated pattern dialog
 
-| Variant | Purpose |
-|---------|---------|
-| `BeginRepeatedPattern` | Open dialog from selection |
-| `SetRepeatedPatternDraft(String)` | Repeat count |
-| `SetRepeatedPatternLabel(String)` | Group label |
-| `CommitRepeatedPattern` | Create zebra patterns |
-| `CloseRepeatedPattern` | Dismiss |
+| Variant                           | Purpose                    |
+| --------------------------------- | -------------------------- |
+| `BeginRepeatedPattern`            | Open dialog from selection |
+| `SetRepeatedPatternDraft(String)` | Repeat count               |
+| `SetRepeatedPatternLabel(String)` | Group label                |
+| `CommitRepeatedPattern`           | Create zebra patterns      |
+| `CloseRepeatedPattern`            | Dismiss                    |
 
 ### Goto
 
-| Variant | Purpose |
-|---------|---------|
-| `OpenGotoDialog` | Opens modal, focuses input |
-| `SetGotoDraft(String)` | Update text |
-| `CommitGoto` | Parse and navigate |
-| `CloseGotoDialog` | Dismiss |
+| Variant                | Purpose                    |
+| ---------------------- | -------------------------- |
+| `OpenGotoDialog`       | Opens modal, focuses input |
+| `SetGotoDraft(String)` | Update text                |
+| `CommitGoto`           | Parse and navigate         |
+| `CloseGotoDialog`      | Dismiss                    |
 
 ### Search
 
-| Variant | Purpose |
-|---------|---------|
-| `OpenSearch` | Show overlay |
-| `Search(String)` | Execute search with query |
-| `ToggleSearchMode` | Hex ↔ ASCII |
-| `SearchNext` / `SearchPrev` | Navigate matches |
-| `CloseSearch` | Hide overlay |
+| Variant                     | Purpose                   |
+| --------------------------- | ------------------------- |
+| `OpenSearch`                | Show overlay              |
+| `Search(String)`            | Execute search with query |
+| `ToggleSearchMode`          | Hex ↔ ASCII               |
+| `SearchNext` / `SearchPrev` | Navigate matches          |
+| `CloseSearch`               | Hide overlay              |
 
 ### Pattern list and groups
 
-| Variant | Purpose |
-|---------|---------|
-| `TogglePatternList` / `ToggleInspector` | Show/hide panels |
-| `NavigateToPattern(usize)` | Jump to pattern start |
-| `RemovePattern(usize)` | By id |
-| `TogglePatternGroup(usize)` | Collapse/expand |
-| `RemovePatternGroup(usize)` | Bulk delete |
-| `BeginRenameGroup` / `CommitRenameGroup` / `CancelRenameGroup` | Inline rename |
-| `CycleGroupColor` / `CyclePatternColor` | Cycle palette index |
-| `SetPatternAnnotation` / `ClearPatternAnnotation` | Annotation CRUD |
-| `ExportPatterns` / `ImportPatterns` | JSON file I/O |
-| `PatternsExported` / `PatternsImported` | Async results |
+| Variant                                                        | Purpose               |
+| -------------------------------------------------------------- | --------------------- |
+| `TogglePatternList` / `ToggleInspector`                        | Show/hide panels      |
+| `NavigateToPattern(usize)`                                     | Jump to pattern start |
+| `RemovePattern(usize)`                                         | By id                 |
+| `TogglePatternGroup(usize)`                                    | Collapse/expand       |
+| `RemovePatternGroup(usize)`                                    | Bulk delete           |
+| `BeginRenameGroup` / `CommitRenameGroup` / `CancelRenameGroup` | Inline rename         |
+| `CycleGroupColor` / `CyclePatternColor`                        | Cycle palette index   |
+| `SetPatternAnnotation` / `ClearPatternAnnotation`              | Annotation CRUD       |
+| `ExportPatterns` / `ImportPatterns`                            | JSON file I/O         |
+| `PatternsExported` / `PatternsImported`                        | Async results         |
 
 ### Address format
 
-| Variant | Purpose |
-|---------|---------|
-| `ToggleAddrFormat` | Hex ↔ decimal |
-| `SetAddrFormat(bool)` | Explicit |
+| Variant               | Purpose       |
+| --------------------- | ------------- |
+| `ToggleAddrFormat`    | Hex ↔ decimal |
+| `SetAddrFormat(bool)` | Explicit      |
 
 ### Settings modal
 
-| Variant | Purpose |
-|---------|---------|
-| `OpenSettings` / `CloseSettings` | Modal visibility |
-| `SetTheme(ThemeVariant)` | Dark / Light |
-| `SetColorScheme(ColorScheme)` | Monochrome / Nybble / Categories / Rainbow / Heatmap |
-| `SetDimNulls(bool)` | Dim 0x00 |
-| `SetShowEntropyBand(bool)` | Gutter colour band |
-| `SetShowMinimapEnabled(bool)` | Minimap toggle |
-| `ResetSettings` | All defaults |
+| Variant                          | Purpose                                              |
+| -------------------------------- | ---------------------------------------------------- |
+| `OpenSettings` / `CloseSettings` | Modal visibility                                     |
+| `SetTheme(ThemeVariant)`         | Dark / Light                                         |
+| `SetColorScheme(ColorScheme)`    | Monochrome / Nybble / Categories / Rainbow / Heatmap |
+| `SetDimNulls(bool)`              | Dim 0x00                                             |
+| `SetShowEntropyBand(bool)`       | Gutter colour band                                   |
+| `SetShowMinimapEnabled(bool)`    | Minimap toggle                                       |
+| `ResetSettings`                  | All defaults                                         |
 
 ### Write mode and encoding
 
-| Variant | Purpose |
-|---------|---------|
-| `SetWriteMode(WriteMode)` | Switch mode |
-| `OpenEncodingSettings` / `CloseEncodingSettings` | Encoding settings modal |
-| `AddCustomEncoding(usize)` | From common list |
-| `RemoveCustomEncoding(usize)` | Remove entry |
-| `SetCustomEncodings(Vec<EncodingEntry>)` | Bulk replace (deserialize) |
+| Variant                                          | Purpose                    |
+| ------------------------------------------------ | -------------------------- |
+| `SetWriteMode(WriteMode)`                        | Switch mode                |
+| `OpenEncodingSettings` / `CloseEncodingSettings` | Encoding settings modal    |
+| `AddCustomEncoding(usize)`                       | From common list           |
+| `RemoveCustomEncoding(usize)`                    | Remove entry               |
+| `SetCustomEncodings(Vec<EncodingEntry>)`         | Bulk replace (deserialize) |
 
 ### Copy and paste
 
-| Variant | Purpose |
-|---------|---------|
-| `CopySelection` | Copy as hex text |
-| `Paste` | Read clipboard (async) |
-| `PasteContent(String)` | Parse and write |
+| Variant                | Purpose                |
+| ---------------------- | ---------------------- |
+| `CopySelection`        | Copy as hex text       |
+| `Paste`                | Read clipboard (async) |
+| `PasteContent(String)` | Parse and write        |
 
 ### Fill selection
 
-| Variant | Purpose |
-|---------|---------|
-| `BeginFill` | Open dialog |
-| `SetFillDraft(String)` | Update pattern |
-| `CommitFill` | Write repeated pattern |
-| `CloseFill` | Dismiss |
+| Variant                | Purpose                |
+| ---------------------- | ---------------------- |
+| `BeginFill`            | Open dialog            |
+| `SetFillDraft(String)` | Update pattern         |
+| `CommitFill`           | Write repeated pattern |
+| `CloseFill`            | Dismiss                |
 
 ### Extend file
 
-| Variant | Purpose |
-|---------|---------|
-| `BeginExtend` | Open dialog (context menu at cursor) |
-| `SetExtendCount(String)` | Update byte count |
-| `SetExtendPattern(String)` | Update fill pattern |
-| `CommitExtend` | Insert bytes at cursor |
-| `CloseExtend` | Dismiss |
+| Variant                    | Purpose                              |
+| -------------------------- | ------------------------------------ |
+| `BeginExtend`              | Open dialog (context menu at cursor) |
+| `SetExtendCount(String)`   | Update byte count                    |
+| `SetExtendPattern(String)` | Update fill pattern                  |
+| `CommitExtend`             | Insert bytes at cursor               |
+| `CloseExtend`              | Dismiss                              |
 
 ### Byte statistics
 
-| Variant | Purpose |
-|---------|---------|
-| `ToggleStats` | Show/hide panel |
-| `AnalyzeFile` | Full-file async analysis |
-| `AnalyzeSelection` | Selection-only analysis |
-| `FileAndRowEntropiesComputed(ByteStatistics, RowEntropyCache)` | Async result |
-| `SelectionAnalyzed(ByteStatistics)` | Async result |
+| Variant                                                        | Purpose                  |
+| -------------------------------------------------------------- | ------------------------ |
+| `ToggleStats`                                                  | Show/hide panel          |
+| `AnalyzeFile`                                                  | Full-file async analysis |
+| `AnalyzeSelection`                                             | Selection-only analysis  |
+| `FileAndRowEntropiesComputed(ByteStatistics, RowEntropyCache)` | Async result             |
+| `SelectionAnalyzed(ByteStatistics)`                            | Async result             |
 
 ### Text export
 
-| Variant | Purpose |
-|---------|---------|
-| `OpenExportConfig` / `CloseExportConfig` | Modal visibility |
-| `SetExportShowAddress(bool)` | Address gutter toggle |
-| `SetExportAddressDecimal(bool)` | Address format |
-| `SetExportShowAscii(bool)` | ASCII column toggle |
-| `CommitExport` | File dialog + write |
-| `TextExportCompleted(Result<...>)` | Async result |
+| Variant                                  | Purpose               |
+| ---------------------------------------- | --------------------- |
+| `OpenExportConfig` / `CloseExportConfig` | Modal visibility      |
+| `SetExportShowAddress(bool)`             | Address gutter toggle |
+| `SetExportAddressDecimal(bool)`          | Address format        |
+| `SetExportShowAscii(bool)`               | ASCII column toggle   |
+| `CommitExport`                           | File dialog + write   |
+| `TextExportCompleted(Result<...>)`       | Async result          |
 
 ## HexMatrix custom widget
 
@@ -627,7 +629,7 @@ It computes column widths for the address gutter, hex bytes grouped 8+8, ASCII c
 
 Internal mutable state cached between frames: scroll offset, selection and cursor visual positions, and hot or cold state for click handling.
 
-### `draw.rs` (~984 lines)
+### `draw.rs` (~897 lines)
 
 The rendering core paints through Iced's `Renderer` on the wgpu backend:
 
@@ -675,23 +677,23 @@ Each provider returns `(Option<fg>, Option<bg>)`. `fold_color()` merges the resu
 
 15 built-in `InspectorEntry` values live in the `ENTRIES` lazy static:
 
-| Name | Size | Editable | Category |
-|------|------|----------|----------|
-| u8 | 1 | Yes | Integer |
-| i8 | 1 | Yes | Integer |
-| u16 | 2 | Yes | Integer |
-| i16 | 2 | Yes | Integer |
-| u32 | 4 | Yes | Integer |
-| i32 | 4 | Yes | Integer |
-| u64 | 8 | Yes | Integer |
-| i64 | 8 | Yes | Integer |
-| f32 | 4 | Yes | Float |
-| f64 | 8 | Yes | Float |
-| ascii | 1 | No | Text |
-| utf8 | 1 | No | Text |
-| rgb565 | 2 | No | Color |
-| cstr | 1 | No | Text |
-| hex | 1 | No | Binary |
+| Name   | Size | Editable | Category |
+| ------ | ---- | -------- | -------- |
+| u8     | 1    | Yes      | Integer  |
+| i8     | 1    | Yes      | Integer  |
+| u16    | 2    | Yes      | Integer  |
+| i16    | 2    | Yes      | Integer  |
+| u32    | 4    | Yes      | Integer  |
+| i32    | 4    | Yes      | Integer  |
+| u64    | 8    | Yes      | Integer  |
+| i64    | 8    | Yes      | Integer  |
+| f32    | 4    | Yes      | Float    |
+| f64    | 8    | Yes      | Float    |
+| ascii  | 1    | No       | Text     |
+| utf8   | 1    | No       | Text     |
+| rgb565 | 2    | No       | Color    |
+| cstr   | 1    | No       | Text     |
+| hex    | 1    | No       | Binary   |
 
 Each entry has a `decode` function that converts bytes to a display string. Entries with an `encode` function also parse user input into bytes.
 
@@ -772,13 +774,13 @@ Patterns export as JSON through the `PatternExport` struct, currently v1. The fl
 
 The `WriteMode` enum controls how keyboard input becomes bytes:
 
-| Mode | Input → Bytes | Use case |
-|------|--------------|----------|
-| `Hex` | Each digit pair → 1 byte | Classic hex editing |
-| `Ascii` | Each char → 1 byte (0x00–0x7F) | Editing ASCII text |
-| `Utf8` | Each char → 1–4 bytes | Unicode text |
-| `Windows1250` | Each char → 1 byte via encoding_rs | Central European text |
-| `EucKr` | Each char → 1–2 bytes via encoding_rs | Korean text |
+| Mode          | Input → Bytes                             | Use case                           |
+| ------------- | ----------------------------------------- | ---------------------------------- |
+| `Hex`         | Each digit pair → 1 byte                  | Classic hex editing                |
+| `Ascii`       | Each char → 1 byte (0x00–0x7F)            | Editing ASCII text                 |
+| `Utf8`        | Each char → 1–4 bytes                     | Unicode text                       |
+| `Windows1250` | Each char → 1 byte via encoding_rs        | Central European text              |
+| `EucKr`       | Each char → 1–2 bytes via encoding_rs     | Korean text                        |
 | `Custom(idx)` | Via `encoding_rs` for user-added encoding | Any encoding_rs-supported encoding |
 
 Users can add custom encodings from a list of 30+ `COMMON_ENCODINGS` through the encoding settings modal.
@@ -829,7 +831,7 @@ The tool caches the strip as `RefCell<Option<MinimapCache>>` to avoid recomputin
 
 ## Theme system
 
-All colours live in `HexEditorTheme`, a flat struct with 90+ fields. Two constants compile at build time:
+All colours live in `HexEditorTheme`, a flat struct with 80 fields. Two constants compile at build time:
 
 - **`DARK_THEME`:** leather and amber, the original theme. Near-black background `#14110f`, warm text `#d4cabd` and amber accents.
 - **`LIGHT_THEME`:** warm parchment. Background `#F5EDE0`, dark text `#3A3228` and blue selection.
@@ -842,22 +844,22 @@ State holds the theme as `&'static HexEditorTheme`, a reference to the static co
 
 Files in `src/tests/` use `iced_test::Simulator` for end-to-end view-update-view pipeline tests:
 
-| File | Tests |
-|------|-------|
-| `mod.rs` | Helpers: `make_state()`, `default_config()`, `send()`. Error state, status message, ParagraphCache integration |
-| `editing.rs` | Inline hex editing flow |
-| `navigation.rs` | Keyboard navigation, selection extension |
-| `search.rs` | Search execution, match navigation, clear |
-| `header.rs` | Header display (name, size, bytes/row) |
-| `footer.rs` | Footer display (cursor, selection, mode) |
-| `goto.rs` | Goto dialog flow |
-| `inspector.rs` | Inspector values at cursor |
-| `patterns.rs` | Pattern creation, removal |
-| `pattern_group.rs` | Group operations (rename, colour cycle, collapsible) |
-| `saving.rs` | Save button, dirty state |
-| `settings.rs` | Settings modal (theme, scheme, dim nulls) |
-| `toolbar.rs` | Toolbar buttons visibility |
-| `pane_grid.rs` | Pane split, close, focus |
+| File               | Tests                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `mod.rs`           | Helpers: `make_state()`, `default_config()`, `send()`. Error state, status message, ParagraphCache integration |
+| `editing.rs`       | Inline hex editing flow                                                                                        |
+| `navigation.rs`    | Keyboard navigation, selection extension                                                                       |
+| `search.rs`        | Search execution, match navigation, clear                                                                      |
+| `header.rs`        | Header display (name, size, bytes/row)                                                                         |
+| `footer.rs`        | Footer display (cursor, selection, mode)                                                                       |
+| `goto.rs`          | Goto dialog flow                                                                                               |
+| `inspector.rs`     | Inspector values at cursor                                                                                     |
+| `patterns.rs`      | Pattern creation, removal                                                                                      |
+| `pattern_group.rs` | Group operations (rename, colour cycle, collapsible)                                                           |
+| `saving.rs`        | Save button, dirty state                                                                                       |
+| `settings.rs`      | Settings modal (theme, scheme, dim nulls)                                                                      |
+| `toolbar.rs`       | Toolbar buttons visibility                                                                                     |
+| `pane_grid.rs`     | Pane split, close, focus                                                                                       |
 
 ## Usage (library)
 
@@ -903,7 +905,7 @@ cargo run -p hexedit -- path/to/file.bin
 ```bash
 cargo build -p hexedit                           # Build the library and binary
 cargo test -p hexedit                            # Unit + integration tests
-cargo test -p hexedit --test '' -- --ignored     # All tests (including slow ones)
+ICED_TEST_BACKEND=software cargo test -p hexedit --quiet   # All tests (headless software backend)
 ```
 
 ## Feature flags
@@ -912,22 +914,22 @@ cargo test -p hexedit --test '' -- --ignored     # All tests (including slow one
 
 ## Keybindings
 
-| Key | Action |
-|-----|--------|
-| `←` `→` `↑` `↓` | Navigate one byte / one row |
-| `Shift` + arrows | Extend selection |
-| `Home` / `End` | Jump to start / end of line |
-| `Ctrl+Home` / `Ctrl+End` | Jump to document start / end |
-| `Page Up` / `Page Down` | Scroll one screenful |
-| `F2` / Double-click | Begin editing byte at cursor |
-| `Tab` / `Enter` | Commit edit and advance |
-| `Esc` | Cancel edit |
-| `Ctrl+C` | Copy selection as hex text |
-| `Ctrl+V` | Paste hex text from clipboard |
-| `Ctrl+F` | Open search overlay |
-| `Ctrl+G` | Open goto dialog |
-| `Ctrl+E` | Create pattern from selection |
-| Hex digit (`0-9 A-F`) | Auto-start editing at cursor |
+| Key                      | Action                        |
+| ------------------------ | ----------------------------- |
+| `←` `→` `↑` `↓`          | Navigate one byte / one row   |
+| `Shift` + arrows         | Extend selection              |
+| `Home` / `End`           | Jump to start / end of line   |
+| `Ctrl+Home` / `Ctrl+End` | Jump to document start / end  |
+| `Page Up` / `Page Down`  | Scroll one screenful          |
+| `F2` / Double-click      | Begin editing byte at cursor  |
+| `Tab` / `Enter`          | Commit edit and advance       |
+| `Esc`                    | Cancel edit                   |
+| `Ctrl+C`                 | Copy selection as hex text    |
+| `Ctrl+V`                 | Paste hex text from clipboard |
+| `Ctrl+F`                 | Open search overlay           |
+| `Ctrl+G`                 | Open goto dialog              |
+| `Ctrl+E`                 | Create pattern from selection |
+| Hex digit (`0-9 A-F`)    | Auto-start editing at cursor  |
 
 ## Dependencies
 
@@ -935,7 +937,7 @@ cargo test -p hexedit --test '' -- --ignored     # All tests (including slow one
 - **gui-widgets:** reusable Iced widgets, context menu, modal and paragraph cache
 - **lru 0.12:** LRU cache for the inspector and internal use
 - **tokio 1:** async file I/O
-- **rfd 0.17:** file dialogs for the standalone binaries
+- **rfd 0.16:** file dialogs for the standalone binaries
 - **encoding_rs:** text encoding for write modes and custom encodings
 - **serde** and **serde_json:** pattern import and export serialization
 - **once_cell:** lazy static for inspector entries
@@ -985,3 +987,5 @@ Keep these invariants when you change the code:
 ## Project context
 
 hexedit is part of the [Dispel RPG modding toolkit](https://github.com/piotr/dispel-extractor), a 6-crate Rust workspace: root `dispel-extractor`, `dispel-encodings`, `dispel-gui`, `dispel-macros`, `gui-widgets` and `hexedit`. It powers the hex editor tab inside `dispel-gui`. You can also use it standalone for general binary editing.
+
+DISPEL® is a registered trademark. hexedit is not affiliated with, endorsed by, or sponsored by the trademark owner. The MIT License (LICENSE in the repository root) covers the source code; it does not cover game content.
