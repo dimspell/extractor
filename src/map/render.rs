@@ -39,6 +39,7 @@ pub struct LayerToggles {
     /// If true, output RGBA PNG where black (0,0,0) background pixels are
     /// transparent (alpha=0). When false, output standard RGB PNG.
     pub transparent: bool,
+    /// Show a tint on tiles with a non-zero collision id.
     pub show_collisions: bool,
     pub show_events: bool,
     pub show_draw_items: bool,
@@ -1292,7 +1293,7 @@ fn draw_number(
 fn plot_collisions_overlay(
     imgbuf: &mut ImageBuffer<Rgb<u8>, Vec<u8>>,
     model: &MapModel,
-    collisions: &HashMap<Coords, bool>,
+    collisions: &HashMap<Coords, i32>,
     diagonal: i32,
 ) {
     let width = model.tiled_map_width;
@@ -1304,8 +1305,8 @@ fn plot_collisions_overlay(
         for x in start_x..=end_x {
             let y = x + diff;
             let coords: Coords = (x, y);
-            let blocked = collisions.get(&coords).copied().unwrap_or(false);
-            if !blocked {
+            let occupied = collisions.get(&coords).copied().unwrap_or(0) != 0;
+            if !occupied {
                 continue;
             }
             let (mut px, mut py) = convert_map_coords_to_image_coords(x, y, diagonal);

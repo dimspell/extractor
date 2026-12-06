@@ -9,7 +9,7 @@
 /// 6. Tiled objects block – building/object tile stacks
 /// 7. Event block – per-tile packed u32 (low 14 bits: event/transition id)
 /// 8. Tile & access block – per-tile packed u32:
-///    bits 0–9 = access field (bit 0 collision, bits 1–9 object slot id),
+///    bits 0–9 = one collision id (0 means no collision),
 ///    bits 10–24 = GTL ground-tile index
 /// 9. Access-ref block ("roof") – per-tile packed u32 indexing the second
 ///    block's u16 table (low 15 bits = table id)
@@ -420,10 +420,8 @@ pub fn read_events_block(
 // --------------------------------------------------------------------------
 // Tile & access block – one packed u32 per tile
 //
-// Bit layout (verified against known game data):
-//   bits 0        – blocked/collision flag
-//   bits 1–9      – map-object slot id (0–511); non-zero marks an
-//                   interactive object dispatched to a subsystem handler
+// Bit layout:
+//   bits 0–9      – one collision id (0–1023); 0 means no collision
 //   bits 10–24    – GTL ground-tile index: (word >> 10) & 0x7FFF.
 //                   The renderer blits from gtl_base + index * 0x800
 //                   (2048 B = one 32×32 RGB565 tile in the .gtl file).
@@ -431,40 +429,34 @@ pub fn read_events_block(
 //
 // Access-modifying script commands rewrite exactly bits 0–9,
 // preserving the tile index — this whole field is called "access".
-// The map data only sets bit 0; bits 1–9 are set at runtime.
+// The map data only sets bit 0; bits 1–9 are set at runtime. A tile blocks
+// an entity when the collision id is not zero and is not the mover's own id.
 // --------------------------------------------------------------------------
 
-/// Parsed result of `read_tiles_and_access_block`: (gtl_tiles, collisions, object_ids).
-type TileAccessResult = (
-    HashMap<Coords, i32>,
-    HashMap<Coords, bool>,
-    HashMap<Coords, i32>,
-);
+/// Parsed result of `read_tiles_and_access_block`: (gtl_tiles, collisions).
+type TileAccessResult = (HashMap<Coords, i32>, HashMap<Coords, i32>);
 
-pub fn read_tiles_and_access_block(
-    reader: &mut BufReader<File>,
+pub fn read_tiles_and_access_block<R: Read + Seek>(
+    reader: &mut BufReader<R>,
     tiled_map_width: i32,
     tiled_map_height: i32,
 ) -> Result<TileAccessResult> {
     let mut gtl_tiles = HashMap::new();
     let mut collisions = HashMap::new();
-    let mut object_ids = HashMap::new();
 
     for y in 0..tiled_map_height {
         for x in 0..tiled_map_width {
             let coords: Coords = (x, y);
             let value = reader.read_i32::<LittleEndian>()?;
             let gtl_tile_id = (value >> 10) & 0x7FFF;
-            let collision = (value & 0x1) == 1;
-            let object_id = (value >> 1) & 0x1FF;
+            let collision_id = value & 0x3FF;
             gtl_tiles.insert(coords, gtl_tile_id);
-            collisions.insert(coords, collision);
-            if object_id != 0 {
-                object_ids.insert(coords, object_id);
+            if collision_id != 0 {
+                collisions.insert(coords, collision_id);
             }
         }
     }
-    Ok((gtl_tiles, collisions, object_ids))
+    Ok((gtl_tiles, collisions))
 }
 
 // --------------------------------------------------------------------------
@@ -625,70 +617,20 @@ mod tests {
     }
 
     #[test]
-    fn test_tile_access_round_trip_synthetic_word() {
-        // Encode: gtl=1234, object_id=5, blocked=true
-        let gtl_tile_id: i32 = 1234;
-        let object_id: i32 = 5;
-        let blocked = true;
-        let value = ((gtl_tile_id & 0x7FFF) << 10) | ((object_id & 0x1FF) << 1) | (blocked as i32);
+    fn test_tile_access_block_decodes_one_collision_id() {
+        let mut bytes = Vec::new();
+        for word in [(1234_i32 << 10) | 0x2B, (42_i32 << 10) | 0x01, 9_i32 << 10] {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        let mut reader = reader_from_bytes(&bytes);
+        let (gtl_tiles, collisions) =
+            super::read_tiles_and_access_block(&mut reader, 3, 1).unwrap();
 
-        // Decode
-        let decoded_gtl = (value >> 10) & 0x7FFF;
-        let decoded_blocked = (value & 0x1) == 1;
-        let decoded_object = (value >> 1) & 0x1FF;
-
-        assert_eq!(decoded_gtl, 1234, "GTL tile id mismatch");
-        assert_eq!(decoded_object, 5, "Object id mismatch");
-        assert!(decoded_blocked, "Blocked flag mismatch");
-
-        // Re-encode
-        let repacked = ((decoded_gtl & 0x7FFF) << 10)
-            | ((decoded_object & 0x1FF) << 1)
-            | (decoded_blocked as i32);
-        assert_eq!(repacked, value, "Repacked value differs from original");
-    }
-
-    #[test]
-    fn test_tile_access_round_trip_zero_object() {
-        // Known-file case: object_id=0, high bits 0
-        let gtl_tile_id: i32 = 42;
-        let object_id: i32 = 0;
-        let blocked = false;
-        let value = ((gtl_tile_id & 0x7FFF) << 10) | ((object_id & 0x1FF) << 1) | (blocked as i32);
-
-        let decoded_gtl = (value >> 10) & 0x7FFF;
-        let decoded_blocked = (value & 0x1) == 1;
-        let decoded_object = (value >> 1) & 0x1FF;
-
-        assert_eq!(decoded_gtl, 42);
-        assert_eq!(decoded_object, 0);
-        assert!(!decoded_blocked);
-
-        let repacked = ((decoded_gtl & 0x7FFF) << 10)
-            | ((decoded_object & 0x1FF) << 1)
-            | (decoded_blocked as i32);
-        assert_eq!(repacked, value);
-    }
-
-    #[test]
-    fn test_tile_access_round_trip_max_object_and_gtl() {
-        // Max values: gtl=0x7FFF (32767), object_id=0x1FF (511), blocked=true
-        let gtl_tile_id: i32 = 0x7FFF;
-        let object_id: i32 = 0x1FF;
-        let blocked = true;
-        let value = ((gtl_tile_id & 0x7FFF) << 10) | ((object_id & 0x1FF) << 1) | (blocked as i32);
-
-        let decoded_gtl = (value >> 10) & 0x7FFF;
-        let decoded_blocked = (value & 0x1) == 1;
-        let decoded_object = (value >> 1) & 0x1FF;
-
-        assert_eq!(decoded_gtl, 0x7FFF);
-        assert_eq!(decoded_object, 0x1FF);
-        assert!(decoded_blocked);
-
-        let repacked = ((decoded_gtl & 0x7FFF) << 10)
-            | ((decoded_object & 0x1FF) << 1)
-            | (decoded_blocked as i32);
-        assert_eq!(repacked, value);
+        assert_eq!(gtl_tiles.get(&(0, 0)), Some(&1234));
+        assert_eq!(collisions.get(&(0, 0)), Some(&0x2B), "odd collision id");
+        assert_eq!(gtl_tiles.get(&(1, 0)), Some(&42));
+        assert_eq!(collisions.get(&(1, 0)), Some(&1), "low bit is the id");
+        assert_eq!(gtl_tiles.get(&(2, 0)), Some(&9));
+        assert!(!collisions.contains_key(&(2, 0)), "empty tile is omitted");
     }
 }

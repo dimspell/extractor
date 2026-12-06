@@ -64,7 +64,7 @@ fn generate_map_schema() -> serde_json::Value {
         "title": "DispelMapData",
         "description": "Complete parsed representation of a Dispel game .MAP file",
         "type": "object",
-        "required": ["metadata", "gtl_tiles", "btl_tiles", "collisions", "events", "object_ids", "tiled_objects", "sprites", "internal_sprites"],
+        "required": ["metadata", "gtl_tiles", "btl_tiles", "collisions", "events", "tiled_objects", "sprites", "internal_sprites"],
         "properties": {
             "metadata": {
                 "type": "object",
@@ -110,11 +110,11 @@ fn generate_map_schema() -> serde_json::Value {
                 "type": "array",
                 "items": {
                     "type": "object",
-                    "required": ["x", "y", "blocked"],
+                    "required": ["x", "y", "tile_id"],
                     "properties": {
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
-                        "blocked": { "type": "boolean" }
+                        "tile_id": { "type": "integer", "description": "Collision id stored in the map's ground word" }
                     }
                 }
             },
@@ -127,18 +127,6 @@ fn generate_map_schema() -> serde_json::Value {
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "event_id": { "type": "integer" }
-                    }
-                }
-            },
-            "object_ids": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["x", "y", "tile_id"],
-                    "properties": {
-                        "x": { "type": "integer", "minimum": 0 },
-                        "y": { "type": "integer", "minimum": 0 },
-                        "tile_id": { "type": "integer", "description": "Object id stored in the map's object-id grid" }
                     }
                 }
             },
@@ -257,7 +245,6 @@ mod tests {
             btl_tiles: vec![],
             collisions: vec![],
             events: vec![],
-            object_ids: vec![],
             tiled_objects: vec![],
             sprites: vec![],
             internal_sprites: vec![],

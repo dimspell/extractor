@@ -219,8 +219,8 @@ pub fn handle(message: MapEditorMessage, app: &mut App) -> Task<Message> {
                                 SelectedEntity::EventTile(tx, ty) => {
                                     ("Event", format!("Tile ({},{}) detected", tx, ty))
                                 }
-                                SelectedEntity::ObjectIdTile(tx, ty) => {
-                                    ("Object ID", format!("Tile ({},{}) detected", tx, ty))
+                                SelectedEntity::CollisionIdTile(tx, ty) => {
+                                    ("Collision ID", format!("Tile ({},{}) detected", tx, ty))
                                 }
                                 SelectedEntity::Monster(i) => {
                                     ("Monster", format!("#{} detected", i))
@@ -250,9 +250,9 @@ pub fn handle(message: MapEditorMessage, app: &mut App) -> Task<Message> {
                             set_tab_modified(app, tab_id, true);
                         }
                     }
-                    MapTool::ObjectId => {
+                    MapTool::CollisionId => {
                         if let Some((tx, ty)) = find_tile_at(state, cx, cy)
-                            && map::apply_object_id_edit(state, tx, ty)
+                            && map::apply_collision_id_edit(state, tx, ty)
                         {
                             set_tab_modified(app, tab_id, true);
                         }
@@ -345,16 +345,16 @@ pub fn handle(message: MapEditorMessage, app: &mut App) -> Task<Message> {
             Task::none()
         }
 
-        MapEditorMessage::SetObjectBrushMode(tab_id, mode) => {
+        MapEditorMessage::SetCollisionBrushMode(tab_id, mode) => {
             if let Some(state) = app.state.editors.map_editors.get_mut(&tab_id) {
-                state.view.object_brush_mode = mode;
+                state.view.collision_brush_mode = mode;
             }
             Task::none()
         }
 
-        MapEditorMessage::SetObjectBrush(tab_id, value) => {
+        MapEditorMessage::SetCollisionBrush(tab_id, value) => {
             if let Some(state) = app.state.editors.map_editors.get_mut(&tab_id) {
-                state.data.object_brush = value.clamp(1, 511);
+                state.data.collision_brush = value.clamp(1, 0x3FF);
             }
             Task::none()
         }

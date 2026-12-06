@@ -104,8 +104,8 @@ impl<'a> canvas::Program<Message> for MapCanvasOverlaysLayer<'a> {
                 .draw(renderer, bounds.size(), |frame| {
                     // Collision overlay
                     if self.state.view.show_collisions {
-                        for (&(tx, ty), &blocked) in &map_data.collisions {
-                            if !blocked {
+                        for (&(tx, ty), &collision_id) in &map_data.collisions {
+                            if collision_id == 0 {
                                 continue;
                             }
                             let (px, py) = tile_to_screen(tx, ty, diagonal, pan_x, pan_y, zoom);
@@ -224,9 +224,9 @@ impl<'a> canvas::Program<Message> for MapCanvasOverlaysLayer<'a> {
                         }
                     }
 
-                    // Object ID overlay — cyan diamond + label for non-zero object slots
-                    if self.state.view.show_object_ids {
-                        for (&(tx, ty), &obj_id) in &map_data.object_ids {
+                    // Collision ID overlay — cyan diamond + label for non-zero collision ids
+                    if self.state.view.show_collision_ids {
+                        for (&(tx, ty), &obj_id) in &map_data.collisions {
                             if obj_id == 0 {
                                 continue;
                             }
@@ -576,16 +576,8 @@ impl<'a> canvas::Program<Message> for MapCanvasOverlaysLayer<'a> {
                 if let Some(&gtl) = map_data.gtl_tiles.get(&(tile_x, tile_y)) {
                     parts.push(format!("gtl {}", gtl));
                 }
-                if map_data
-                    .collisions
-                    .get(&(tile_x, tile_y))
-                    .copied()
-                    .unwrap_or(false)
-                {
-                    parts.push("blocked".into());
-                }
-                if let Some(&obj) = map_data.object_ids.get(&(tile_x, tile_y)) {
-                    parts.push(format!("obj {}", obj));
+                if let Some(&collision_id) = map_data.collisions.get(&(tile_x, tile_y)) {
+                    parts.push(format!("collision {collision_id}"));
                 }
                 if parts.is_empty() {
                     label.clone()

@@ -101,7 +101,7 @@ fn write_tileset_atlas(tiles: &[Tile], path: &Path) -> std::io::Result<()> {
 /// |----|------|------|----------|
 /// | 1 | Ground | tile layer | GTL tile GIDs |
 /// | 2 | Roofs | tile layer | BTL tile GIDs |
-/// | 3 | Collisions | object group | 32×32 rectangles at blocked tiles |
+/// | 3 | Collisions | object group | 32×32 rectangles at tiles with a collision id |
 /// | 4 | Events | object group | point objects with `event_id` property |
 /// | 5 | TiledObjects | object group | 32×32 rectangles at building bases |
 ///
@@ -253,7 +253,7 @@ pub fn export_tmx(
         let mut obj_id = 1u32;
         for y in 0..map_h {
             for x in 0..map_w {
-                if map_data.collisions.get(&(x, y)).copied().unwrap_or(false) {
+                if map_data.collisions.get(&(x, y)).copied().unwrap_or(0) != 0 {
                     let px = (x - y) * (TILE_WIDTH as i32 / 2);
                     let py = (x + y) * (TILE_HEIGHT as i32 / 2);
                     writeln!(

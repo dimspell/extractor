@@ -71,11 +71,15 @@ pub fn build_inspector<'a>(
             (DrawItem::detail_title(), DrawItem::detail_width(), body)
         }
         SelectedEntity::CollisionTile(tx, ty) => {
+            let collision_id = state
+                .map_data()
+                .and_then(|handle| handle.0.collisions.get(&(tx, ty)).copied())
+                .unwrap_or(0);
             let body = column![
-                text(format!("Collision at ({}, {})", tx, ty)).size(12),
+                text(format!("Collision {collision_id} at ({tx}, {ty})")).size(12),
                 horizontal_rule(1),
                 row![
-                    text("Click the tile again to toggle collision.")
+                    text("Click the tile again to clear the collision.")
                         .size(11)
                         .style(style::subtle_text),
                 ]
@@ -174,15 +178,15 @@ pub fn build_inspector<'a>(
             };
             ("Event Inspector", 240.0, body)
         }
-        SelectedEntity::ObjectIdTile(tx, ty) => {
+        SelectedEntity::CollisionIdTile(tx, ty) => {
             let body = if let Some(map_handle) = state.map_data() {
                 let map_data = &map_handle.0;
-                let current_id = map_data.object_ids.get(&(tx, ty)).copied().unwrap_or(0);
+                let current_id = map_data.collisions.get(&(tx, ty)).copied().unwrap_or(0);
                 column![
-                    text(format!("Object ID at ({}, {})", tx, ty)).size(12),
+                    text(format!("Collision ID at ({tx}, {ty})")).size(12),
                     horizontal_rule(1),
                     row![
-                        text("object_id")
+                        text("collision_id")
                             .size(11)
                             .width(140.0)
                             .style(style::subtle_text),
@@ -190,7 +194,7 @@ pub fn build_inspector<'a>(
                     ]
                     .spacing(6)
                     .align_y(iced::Alignment::Center),
-                    text("Use the brush toolbar to paint object IDs.")
+                    text("Use the brush toolbar to paint collision IDs.")
                         .size(11)
                         .style(style::subtle_text),
                 ]
@@ -199,7 +203,7 @@ pub fn build_inspector<'a>(
             } else {
                 text("Map data not loaded").size(11).into()
             };
-            ("Object ID Inspector", 240.0, body)
+            ("Collision ID Inspector", 240.0, body)
         }
     };
 

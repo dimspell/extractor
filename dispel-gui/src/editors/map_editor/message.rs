@@ -163,12 +163,12 @@ pub enum MapEditorMessage {
     ExportTmx(usize),
     /// Async TMX export completed. Ok carries the output path; Err the error.
     TmxExportComplete(usize, Result<String, String>),
-    /// Set the object-id brush value for painting (1–511).
-    SetObjectBrush(usize, i32),
-    /// Select the active canvas tool (Pan / Collision / ObjectId / EventInspect).
+    /// Set the collision-id brush value for painting (1–1023).
+    SetCollisionBrush(usize, i32),
+    /// Select the active canvas tool (Pan / Collision / CollisionId / EventInspect).
     SelectTool(usize, MapTool),
-    /// Set how the object-id brush is applied (Paint / Erase).
-    SetObjectBrushMode(usize, ObjectBrushMode),
+    /// Set how the collision-id brush is applied (Paint / Erase).
+    SetCollisionBrushMode(usize, CollisionBrushMode),
     /// Toggle the layers dropdown popover open/closed.
     ToggleLayersPopover(usize),
     /// Close the layers dropdown popover.
@@ -183,21 +183,21 @@ pub enum SelectedEntity {
     Extra(usize),
     /// A draw-item placement (index into the draw_items vec).
     DrawItem(usize),
-    /// A collision tile coordinate — carries (tx, ty).
+    /// A tile coordinate with a collision id — carries (tx, ty).
     CollisionTile(i32, i32),
     /// An event tile coordinate — carries (tx, ty).
     EventTile(i32, i32),
-    /// An object-id tile coordinate — carries (tx, ty).
-    ObjectIdTile(i32, i32),
+    /// A tile coordinate with a collision id for the brush — carries (tx, ty).
+    CollisionIdTile(i32, i32),
 }
 
-/// How the object-id brush is applied on click (enum over boolean per conventions).
+/// How the collision-id brush is applied on click (enum over boolean per conventions).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ObjectBrushMode {
+pub enum CollisionBrushMode {
     /// Write the brush value, overwriting whatever was there.
     #[default]
     Paint,
-    /// Remove the object-id entry regardless of its current value.
+    /// Remove the collision-id entry regardless of its current value.
     Erase,
 }
 
@@ -218,7 +218,7 @@ pub enum MapLayer {
     NpcWaypoints,
     Objects,
     DrawItems,
-    ObjectIds,
+    CollisionIds,
 }
 
 impl MapLayer {
@@ -239,7 +239,7 @@ impl MapLayer {
         MapLayer::NpcWaypoints,
         MapLayer::Objects,
         MapLayer::DrawItems,
-        MapLayer::ObjectIds,
+        MapLayer::CollisionIds,
     ];
 }
 
@@ -250,10 +250,10 @@ pub enum MapTool {
     /// Select entities / pan the viewport (default).
     #[default]
     Pan,
-    /// Click a tile to toggle its collision flag.
+    /// Click a tile to place or clear its collision id.
     Collision,
-    /// Click a tile to paint/erase an object ID with the current brush.
-    ObjectId,
+    /// Click a tile to paint/erase a collision id with the current brush.
+    CollisionId,
     /// Click a tile to inspect its event in the inspector (read-only).
     EventInspect,
 }
@@ -264,7 +264,7 @@ impl MapTool {
         match self {
             MapTool::Pan => None,
             MapTool::Collision => Some(MapLayer::Collisions),
-            MapTool::ObjectId => Some(MapLayer::ObjectIds),
+            MapTool::CollisionId => Some(MapLayer::CollisionIds),
             MapTool::EventInspect => Some(MapLayer::Events),
         }
     }
@@ -302,7 +302,7 @@ mod tests {
                 | MapLayer::NpcWaypoints
                 | MapLayer::Objects
                 | MapLayer::DrawItems
-                | MapLayer::ObjectIds => {}
+                | MapLayer::CollisionIds => {}
             }
         }
 

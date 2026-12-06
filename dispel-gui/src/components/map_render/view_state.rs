@@ -1,4 +1,6 @@
-use crate::editors::map_editor::message::{MapTool, MapViewMode, ObjectBrushMode, SelectedEntity};
+use crate::editors::map_editor::message::{
+    CollisionBrushMode, MapTool, MapViewMode, SelectedEntity,
+};
 use iced::widget::canvas;
 
 /// Viewport, layer-visibility, and cursor state for the map canvas.
@@ -31,7 +33,7 @@ pub struct MapViewState {
     pub show_npc_waypoints: bool,
     pub show_objects: bool,
     pub show_draw_items: bool,
-    pub show_object_ids: bool,
+    pub show_collision_ids: bool,
     /// Last known cursor position in canvas-local pixel coordinates.
     /// Set to f32::NAN when the cursor is not over the canvas.
     pub cursor_canvas_x: f32,
@@ -45,8 +47,8 @@ pub struct MapViewState {
     /// Active editing tool. Editing a layer requires selecting its tool;
     /// layer visibility alone no longer enables editing.
     pub active_tool: MapTool,
-    /// How the object-id brush is applied when the ObjectId tool clicks a tile.
-    pub object_brush_mode: ObjectBrushMode,
+    /// How the collision-id brush is applied when the CollisionId tool clicks a tile.
+    pub collision_brush_mode: CollisionBrushMode,
     /// Whether the layers dropdown popover is open.
     pub layers_popover_open: bool,
     /// Selected sprite sequence index in the Sprites browser.
@@ -85,14 +87,14 @@ impl Default for MapViewState {
             show_npc_waypoints: false,
             show_objects: true,
             show_draw_items: true,
-            show_object_ids: false,
+            show_collision_ids: false,
             cursor_canvas_x: f32::NAN,
             cursor_canvas_y: f32::NAN,
             last_canvas_w: 1200.0,
             last_canvas_h: 800.0,
             view_mode: MapViewMode::Map,
             active_tool: MapTool::Pan,
-            object_brush_mode: ObjectBrushMode::Paint,
+            collision_brush_mode: CollisionBrushMode::Paint,
             layers_popover_open: false,
             selected_sprite_sequence: None,
             selected_entity: None,

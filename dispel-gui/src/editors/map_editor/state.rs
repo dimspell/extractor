@@ -105,8 +105,8 @@ pub struct MapDataState {
     pub toasts: Vec<Toast>,
     /// Sprite export dialog state (None = dialog closed).
     pub sprite_export_dialog: Option<SpriteExportDialogState>,
-    /// Object-id brush value for painting (1–511, default 1).
-    pub object_brush: i32,
+    /// Collision-id brush value for painting (1–1023, default 1).
+    pub collision_brush: i32,
 }
 
 impl Default for MapDataState {
@@ -141,7 +141,7 @@ impl Default for MapDataState {
             is_exporting: false,
             toasts: Vec::new(),
             sprite_export_dialog: None,
-            object_brush: 1,
+            collision_brush: 1,
         }
     }
 }
@@ -482,14 +482,19 @@ mod tests {
         assert_eq!(s.toasts[0].body, "(2,2)");
 
         // Different kind pushes a new toast.
-        s.notify_replace("Object ID", Status::Primary, "Object ID", "Obj 7 → (3,3)");
+        s.notify_replace(
+            "Collision ID",
+            Status::Primary,
+            "Collision ID",
+            "Collision 7 → (3,3)",
+        );
         assert_eq!(s.toasts.len(), 2);
 
         // Replacing only touches the LAST toast.
         s.notify_replace(
-            "Object ID",
+            "Collision ID",
             Status::Primary,
-            "Object ID",
+            "Collision ID",
             "Erased obj @ (4,4)",
         );
         assert_eq!(s.toasts.len(), 2);

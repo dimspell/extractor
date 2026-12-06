@@ -83,8 +83,7 @@
 // +------------------------------+
 // | TILE & ACCESS GRID          |
 // | For each tile: packed u32   |
-// |   bit 0     collision       |
-// |   bits 1-9  object slot id  |
+// |   bits 0-9  collision id     |
 // |   bits 10-24 GTL tile index |
 // +------------------------------+
 // | ACCESS-REF GRID ("roof")    |
@@ -231,9 +230,9 @@ pub struct MapData {
     /// so saving keeps shadow levels and light flags intact. Overlay refs are
     /// patched from `btl_tiles` on write.
     pub access_ref_words: HashMap<Coords, u32>,
-    pub collisions: HashMap<Coords, bool>,
+    /// Non-zero collision id per tile. Zero means the tile is free.
+    pub collisions: HashMap<Coords, i32>,
     pub events: HashMap<Coords, EventBlock>,
-    pub object_ids: HashMap<Coords, i32>,
     pub tiled_infos: Vec<TiledObjectInfo>,
     pub internal_sprites: Vec<SequenceInfo>,
     pub sprite_blocks: Vec<SpriteInfoBlock>,
@@ -255,9 +254,8 @@ pub struct MapDataJson {
     pub metadata: MapMetadataJson,
     pub gtl_tiles: Vec<TileEntryJson>,
     pub btl_tiles: Vec<TileEntryJson>,
-    pub collisions: Vec<CollisionEntryJson>,
+    pub collisions: Vec<TileEntryJson>,
     pub events: Vec<EventEntryJson>,
-    pub object_ids: Vec<TileEntryJson>,
     pub tiled_objects: Vec<TiledObjectJson>,
     pub sprites: Vec<SpritePlacementJson>,
     pub internal_sprites: Vec<InternalSpriteJson>,
@@ -282,13 +280,6 @@ pub struct TileEntryJson {
     pub x: i32,
     pub y: i32,
     pub tile_id: i32,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct CollisionEntryJson {
-    pub x: i32,
-    pub y: i32,
-    pub blocked: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -381,7 +372,11 @@ impl MapData {
             collisions: self
                 .collisions
                 .iter()
-                .map(|(&(x, y), &blocked)| CollisionEntryJson { x, y, blocked })
+                .map(|(&(x, y), &collision_id)| TileEntryJson {
+                    x,
+                    y,
+                    tile_id: collision_id,
+                })
                 .collect(),
             events: self
                 .events
@@ -391,11 +386,6 @@ impl MapData {
                     y,
                     event_id: event.event_id() as i16,
                 })
-                .collect(),
-            object_ids: self
-                .object_ids
-                .iter()
-                .map(|(&(x, y), &tile_id)| TileEntryJson { x, y, tile_id })
                 .collect(),
             tiled_objects: self
                 .tiled_infos
@@ -514,7 +504,7 @@ pub fn read_map_data(reader: &mut BufReader<File>) -> IoResult<MapData> {
     reader.seek(SeekFrom::End(skip))?;
 
     let events = read_events_block(reader, tiled_map_width, tiled_map_height)?;
-    let (gtl_tiles, collisions, object_ids) =
+    let (gtl_tiles, collisions) =
         read_tiles_and_access_block(reader, tiled_map_width, tiled_map_height)?;
 
     let mut btl_tiles = HashMap::new();
@@ -546,7 +536,6 @@ pub fn read_map_data(reader: &mut BufReader<File>) -> IoResult<MapData> {
         access_ref_words,
         collisions,
         events,
-        object_ids,
         tiled_infos,
         internal_sprites,
         sprite_blocks,
@@ -739,7 +728,6 @@ mod shadow_tests {
             access_ref_words: HashMap::new(),
             collisions: HashMap::new(),
             events: HashMap::new(),
-            object_ids: HashMap::new(),
             tiled_infos: Vec::new(),
             internal_sprites: Vec::new(),
             sprite_blocks: Vec::new(),

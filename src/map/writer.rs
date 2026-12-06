@@ -49,10 +49,8 @@ pub fn write_map_to_path(path: &Path, data: &MapData) -> io::Result<()> {
             let base = (tiles_offset + (y as u64 * w as u64 + x as u64) * 4) as usize;
 
             let gtl_id = data.gtl_tiles.get(&coords).copied().unwrap_or(0);
-            let collision = data.collisions.get(&coords).copied().unwrap_or(false);
-            let object_id = data.object_ids.get(&coords).copied().unwrap_or(0);
-            let packed =
-                ((gtl_id & 0x7FFF) << 10) | ((object_id & 0x1FF) << 1) | (collision as i32);
+            let collision_id = data.collisions.get(&coords).copied().unwrap_or(0);
+            let packed = ((gtl_id & 0x7FFF) << 10) | (collision_id & 0x3FF);
             bytes[base..base + 4].copy_from_slice(&(packed as i32).to_le_bytes());
         }
     }
@@ -120,16 +118,12 @@ mod tests {
         assert_eq!(original.gtl_tiles, reloaded.gtl_tiles, "GTL tiles differ");
         assert_eq!(
             original.collisions, reloaded.collisions,
-            "Collisions differ"
+            "Collision IDs differ"
         );
         assert_eq!(original.btl_tiles, reloaded.btl_tiles, "BTL tiles differ");
         assert_eq!(
             original.access_ref_words, reloaded.access_ref_words,
-            "Access-ref words (shadow/light bits) differ"
-        );
-        assert_eq!(
-            original.object_ids, reloaded.object_ids,
-            "Object IDs differ"
+            "Access-ref words (light bits) differ"
         );
         for y in 0..h {
             for x in 0..w {
@@ -145,19 +139,16 @@ mod tests {
             }
         }
 
-        // Check we can toggle a collision
+        // Check we can place and clear a collision id
         let mut modified = original;
-        modified.collisions.insert(
-            (5, 5),
-            !modified.collisions.get(&(5, 5)).copied().unwrap_or(false),
-        );
+        modified.collisions.insert((5, 5), 1);
         write_map_to_path(&tmp, &modified).unwrap();
         let file = fs::File::open(&tmp).unwrap();
         let mut reader = BufReader::new(file);
         let reloaded2 = read_map_data(&mut reader).unwrap();
         assert_eq!(
             modified.collisions, reloaded2.collisions,
-            "Modified collision not reflected"
+            "Modified collision id not reflected"
         );
 
         // Check we can change an event_id
@@ -179,6 +170,83 @@ mod tests {
         let _ = fs::remove_file(&tmp);
     }
 
+    /// Build a one-chunk map with invented end-grid words. The leading blocks
+    /// carry empty counts only.
+    fn invented_map_bytes() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for word in [1_i32, 1, 2, 1, 0, 0, 0, 0] {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        let tile_count = 24 * 24;
+        for _ in 0..tile_count {
+            bytes.extend_from_slice(&0_i32.to_le_bytes());
+        }
+        for index in 0..tile_count {
+            let word = if index == 0 {
+                (7_i32 << 10) | 0x2A
+            } else if index == 1 {
+                (9_i32 << 10) | 0x1B
+            } else {
+                0
+            };
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        for _ in 0..tile_count {
+            bytes.extend_from_slice(&0_i32.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn test_collisions_decode_odd_and_even_ids_and_block_by_mover() {
+        let bytes = invented_map_bytes();
+        let path = std::env::temp_dir().join(format!(
+            "invented-collision-round-trip-{}.map",
+            std::process::id()
+        ));
+        fs::write(&path, &bytes).unwrap();
+
+        let file = fs::File::open(&path).unwrap();
+        let mut reader = BufReader::new(file);
+        let data = read_map_data(&mut reader).unwrap();
+        assert_eq!(data.collisions.get(&(0, 0)), Some(&0x2A), "even id");
+        assert_eq!(data.collisions.get(&(1, 0)), Some(&0x1B), "odd id");
+        assert!(crate::map::model::tile_blocks_mover(0x2A, 1));
+        assert!(!crate::map::model::tile_blocks_mover(0x2A, 0x2A));
+
+        write_map_to_path(&path, &data).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes, "bytes must not change");
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn test_collision_id_low_bit_survives_parse_write_round_trip() {
+        let bytes = invented_map_bytes();
+        let path = std::env::temp_dir().join(format!(
+            "dispel-collision-round-trip-{}.map",
+            std::process::id()
+        ));
+        fs::write(&path, &bytes).unwrap();
+
+        let file = fs::File::open(&path).unwrap();
+        let mut reader = BufReader::new(file);
+        let data = read_map_data(&mut reader).unwrap();
+        assert_eq!(data.collisions.get(&(0, 0)), Some(&0x2A));
+        assert_eq!(data.collisions.get(&(1, 0)), Some(&0x1B), "odd id");
+        assert_eq!(data.gtl_tiles.get(&(0, 0)), Some(&7));
+        assert_eq!(data.gtl_tiles.get(&(1, 0)), Some(&9));
+
+        write_map_to_path(&path, &data).unwrap();
+        let written = fs::read(&path).unwrap();
+        assert_eq!(written, bytes, "on-disk words must not change");
+
+        let file = fs::File::open(&path).unwrap();
+        let mut reader = BufReader::new(file);
+        let reloaded = read_map_data(&mut reader).unwrap();
+        assert_eq!(reloaded.collisions, data.collisions);
+        fs::remove_file(&path).unwrap();
+    }
+
     #[test]
     fn too_small_file_errors() {
         let tmp = std::env::temp_dir().join("test_too_small.map");
@@ -198,7 +266,6 @@ mod tests {
             access_ref_words: HashMap::new(),
             collisions: HashMap::new(),
             events: HashMap::new(),
-            object_ids: HashMap::new(),
             tiled_infos: Vec::new(),
             internal_sprites: Vec::new(),
             sprite_blocks: Vec::new(),

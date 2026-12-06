@@ -71,7 +71,6 @@ pub fn save_to_db<R: Read + Seek>(
         collisions: &data.collisions,
         events: &data.events,
         access_ref_words: &data.access_ref_words,
-        object_ids: &data.object_ids,
         width: data.model.tiled_map_width,
         height: data.model.tiled_map_height,
     })?;
@@ -93,10 +92,9 @@ pub struct SaveMapTilesParams<'a> {
     pub map_id: &'a str,
     pub gtl_tiles: &'a HashMap<Coords, i32>,
     pub btl_tiles: &'a HashMap<Coords, i32>,
-    pub collisions: &'a HashMap<Coords, bool>,
+    pub collisions: &'a HashMap<Coords, i32>,
     pub events: &'a HashMap<Coords, EventBlock>,
     pub access_ref_words: &'a HashMap<Coords, u32>,
-    pub object_ids: &'a HashMap<Coords, i32>,
     pub width: i32,
     pub height: i32,
 }
@@ -109,7 +107,6 @@ pub fn save_map_tiles(params: SaveMapTilesParams) -> DbResult<()> {
     let collisions = params.collisions;
     let events = params.events;
     let access_ref_words = params.access_ref_words;
-    let object_ids = params.object_ids;
     let width = params.width;
     let height = params.height;
 
@@ -125,7 +122,7 @@ pub fn save_map_tiles(params: SaveMapTilesParams) -> DbResult<()> {
                 let coords = (x, y);
                 let gtl_id = gtl_tiles.get(&coords).cloned().unwrap_or(0);
                 let btl_id = btl_tiles.get(&coords).cloned().unwrap_or(0);
-                let collision = collisions.get(&coords).cloned().unwrap_or(false);
+                let collision_id = collisions.get(&coords).copied().unwrap_or(0);
                 let event_id = events.get(&coords).map(|e| e.event_id()).unwrap_or(0);
 
                 // Dense grid: every (x, y) is written so access/shadow data of
@@ -146,7 +143,6 @@ pub fn save_map_tiles(params: SaveMapTilesParams) -> DbResult<()> {
                     .get(&coords)
                     .map(|e| e.is_no_spell_cast_zone())
                     .unwrap_or_default();
-                let object_id = object_ids.get(&coords).copied();
                 let raw_ref = access_ref_words.get(&coords).copied().unwrap_or(0);
                 let btl_overlay_draws_in_dark_map = btl_overlay_draws_in_dark_map(raw_ref);
                 let shadow_level = ((raw_ref >> 15) & 0x7FFF) as i64;
@@ -159,14 +155,13 @@ pub fn save_map_tiles(params: SaveMapTilesParams) -> DbResult<()> {
                     y - offset_y,
                     gtl_id,
                     btl_id,
-                    collision,
+                    collision_id,
                     event_id as i32,
                     event_word,
                     marked,
                     under_roof_marker,
                     no_spell_cast_zone,
                     btl_overlay_draws_in_dark_map,
-                    object_id,
                     shadow_level,
                     light_flags,
                     access_ref_word,
@@ -476,7 +471,7 @@ mod tests {
     use super::*;
     use crate::sprite::SequenceInfo;
 
-    /// A complete, tiny map built in memory — no game fixtures required.
+    /// A complete, tiny map built in memory — no external files required.
     fn synthetic_map_data() -> MapData {
         let mut events = HashMap::new();
         // Event word 0x0040_0013: id 19, tile marked, under-roof / no-spell gate.
@@ -498,9 +493,8 @@ mod tests {
         let mut btl_tiles = HashMap::new();
         btl_tiles.insert((1, 1), 9);
         let mut collisions = HashMap::new();
-        collisions.insert((0, 1), true);
-        let mut object_ids = HashMap::new();
-        object_ids.insert((1, 0), 4);
+        collisions.insert((0, 1), 1);
+        collisions.insert((1, 0), 4);
 
         MapData {
             model: MapModel {
@@ -520,7 +514,6 @@ mod tests {
             access_ref_words,
             collisions,
             events,
-            object_ids,
             tiled_infos: vec![TiledObjectInfo {
                 ids: vec![3, 11],
                 x: 10,
@@ -582,7 +575,7 @@ mod tests {
             .expect("count tiles");
         assert_eq!(tile_count, 4);
 
-        let tile = |x: i32, y: i32| -> (i32, i32, bool, i64, i64, bool, i64) {
+        let tile = |x: i32, y: i32| -> (i32, i32, i32, i64, i64, bool, i64) {
             conn.query_row(
                 "SELECT gtl_tile_id, btl_tile_id, collision, event_word, \
                  access_ref_word, under_roof_marker, shadow_level \
@@ -602,20 +595,21 @@ mod tests {
             )
             .expect("query tile")
         };
-        assert_eq!(tile(-1, -1), (7, 0, false, 0, 0, false, 0));
+        assert_eq!(tile(-1, -1), (7, 0, 0, 0, 0, false, 0));
         assert_eq!(
             tile(0, 0),
             (
                 0,
                 9,
-                false,
+                0,
                 0x0040_0013,
                 (100 << 15) | 0xC000_0000 | 5,
                 true,
                 100
             )
         );
-        assert!(tile(-1, 0).2, "collision flag at file coords (0,1)");
+        assert_eq!(tile(-1, 0).2, 1, "collision at file coords (0,1)");
+        assert_eq!(tile(0, -1).2, 4, "collision at file coords (1,0)");
 
         let (obj_id, stack, btl): (i32, i32, i32) = conn
             .query_row(

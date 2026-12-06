@@ -12,6 +12,17 @@ mod map_editor_entity_tests {
     use dispel_core::MonsterRef;
     use std::path::PathBuf;
 
+    #[test]
+    fn test_collision_layers_and_selection_labels() {
+        let view = include_str!("../editors/map_editor/view/mod.rs");
+        assert!(view.contains("\"Collisions\""));
+        assert!(view.contains("\"Collision IDs\""));
+        assert!(MapLayer::ALL.contains(&MapLayer::Collisions));
+        assert!(MapLayer::ALL.contains(&MapLayer::CollisionIds));
+        let _tile = SelectedEntity::CollisionTile(1, 2);
+        let _id_tile = SelectedEntity::CollisionIdTile(3, 4);
+    }
+
     // ── MapEditorState undo stack unit tests ──────────────────────────────
 
     #[test]
@@ -476,8 +487,8 @@ mod map_editor_entity_tests {
             MapEditorMessage::EntityFieldChanged(
                 tab_id,
                 SelectedEntity::CollisionTile(5, 10),
-                "collision".into(),
-                "true".into(),
+                "collision_id".into(),
+                "1".into(),
             ),
             &mut app,
         );

@@ -1,5 +1,5 @@
 use super::canvas::{MapCanvasOverlaysLayer, MapCanvasTilesLayer};
-use super::message::{MapEditorMessage, MapLayer, MapTool, MapViewMode, ObjectBrushMode};
+use super::message::{CollisionBrushMode, MapEditorMessage, MapLayer, MapTool, MapViewMode};
 use crate::app::App;
 use crate::components::loading_state::LoadingState;
 use crate::message::{Message, MessageExt};
@@ -161,10 +161,10 @@ pub fn view(app: &App) -> Element<'_, Message> {
                     None
                 ),
                 layer_toggle(
-                    "Object IDs",
-                    state.view.show_object_ids,
+                    "Collision IDs",
+                    state.view.show_collision_ids,
                     tab_id,
-                    MapLayer::ObjectIds,
+                    MapLayer::CollisionIds,
                     None
                 ),
             ]
@@ -226,7 +226,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 state.view.show_npc_waypoints,
                 state.view.show_objects,
                 state.view.show_draw_items,
-                state.view.show_object_ids,
+                state.view.show_collision_ids,
             ];
             let visible_layers = layer_visibility.iter().filter(|&&v| v).count();
             let total_layers = MapLayer::ALL.len();
@@ -352,12 +352,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
             // text); always visible for editing tools.
             let hint: Option<String> = match state.view.active_tool {
                 MapTool::Pan => None,
-                MapTool::Collision => Some("Click tile: block/unblock".into()),
-                MapTool::ObjectId => Some(match state.view.object_brush_mode {
-                    ObjectBrushMode::Paint => {
-                        format!("Click: paint obj {}", state.data.object_brush)
+                MapTool::Collision => Some("Click tile: place/clear collision".into()),
+                MapTool::CollisionId => Some(match state.view.collision_brush_mode {
+                    CollisionBrushMode::Paint => {
+                        format!("Click: paint obj {}", state.data.collision_brush)
                     }
-                    ObjectBrushMode::Erase => "Click: erase any value".into(),
+                    CollisionBrushMode::Erase => "Click: erase any value".into(),
                 }),
                 MapTool::EventInspect => Some("Click tile: inspect event".into()),
             };
@@ -406,26 +406,26 @@ pub fn view(app: &App) -> Element<'_, Message> {
                     })
             };
 
-            // Contextual object-id brush options — inline in Row A, only when
-            // the Obj ID tool is active.
+            // Contextual collision-id brush options — inline in Row A, only when
+            // the Collision ID tool is active.
             let brush_slot: Option<Element<'_, Message>> =
-                if state.view.active_tool == MapTool::ObjectId {
-                    let mode_chip = |label: &'static str, mode: ObjectBrushMode| {
+                if state.view.active_tool == MapTool::CollisionId {
+                    let mode_chip = |label: &'static str, mode: CollisionBrushMode| {
                         button(text(label).size(11))
-                            .on_press(Message::map_editor(MapEditorMessage::SetObjectBrushMode(
-                                tab_id, mode,
-                            )))
+                            .on_press(Message::map_editor(
+                                MapEditorMessage::SetCollisionBrushMode(tab_id, mode),
+                            ))
                             .padding([3, 6])
-                            .style(if state.view.object_brush_mode == mode {
+                            .style(if state.view.collision_brush_mode == mode {
                                 style::active_chip
                             } else {
                                 style::chip
                             })
                     };
-                    let brush = state.data.object_brush;
+                    let brush = state.data.collision_brush;
                     let preset_chip = |n: i32| {
                         button(text(n.to_string()).size(11))
-                            .on_press(Message::map_editor(MapEditorMessage::SetObjectBrush(
+                            .on_press(Message::map_editor(MapEditorMessage::SetCollisionBrush(
                                 tab_id, n,
                             )))
                             .padding([3, 5])
@@ -435,11 +435,11 @@ pub fn view(app: &App) -> Element<'_, Message> {
                     Some(
                         row![
                             rule(),
-                            mode_chip("Paint", ObjectBrushMode::Paint),
-                            mode_chip("Erase", ObjectBrushMode::Erase),
+                            mode_chip("Paint", CollisionBrushMode::Paint),
+                            mode_chip("Erase", CollisionBrushMode::Erase),
                             rule(),
                             button(text("−").size(12))
-                                .on_press(Message::map_editor(MapEditorMessage::SetObjectBrush(
+                                .on_press(Message::map_editor(MapEditorMessage::SetCollisionBrush(
                                     tab_id,
                                     brush - 1
                                 )))
@@ -449,8 +449,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
                                 text_input("1", brush_str)
                                     .width(iced::Length::Fixed(44.0))
                                     .on_input(move |v: String| {
-                                        let val = v.parse::<i32>().unwrap_or(1).clamp(1, 511);
-                                        Message::map_editor(MapEditorMessage::SetObjectBrush(
+                                        let val = v.parse::<i32>().unwrap_or(1).clamp(1, 0x3FF);
+                                        Message::map_editor(MapEditorMessage::SetCollisionBrush(
                                             tab_id, val,
                                         ))
                                     }),
@@ -458,7 +458,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                             .padding([2, 4])
                             .style(style::info_card),
                             button(text("+").size(12))
-                                .on_press(Message::map_editor(MapEditorMessage::SetObjectBrush(
+                                .on_press(Message::map_editor(MapEditorMessage::SetCollisionBrush(
                                     tab_id,
                                     brush + 1
                                 )))
@@ -484,8 +484,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 .push(mode_chip("Sprites", MapViewMode::Sprites))
                 .push(rule())
                 .push(tool_chip("Pan", MapTool::Pan))
-                .push(tool_chip("Collide", MapTool::Collision))
-                .push(tool_chip("Obj ID", MapTool::ObjectId))
+                .push(tool_chip("Collision", MapTool::Collision))
+                .push(tool_chip("Collision ID", MapTool::CollisionId))
                 .push(tool_chip("Event", MapTool::EventInspect));
             if let Some(slot) = brush_slot {
                 context_row = context_row.push(slot);

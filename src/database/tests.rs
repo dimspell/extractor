@@ -32,6 +32,15 @@ fn weapon_bytes(name: &str, base_price: i32, weapon_item_id: i32, attack: i16) -
     data
 }
 
+#[test]
+fn test_map_tile_schema_exposes_collision_column() {
+    let create = include_str!("../queries/create_table_map_tiles.sql");
+    let insert = include_str!("../queries/insert_map_tile.sql");
+    assert!(create.contains("collision INTEGER NOT NULL DEFAULT 0"));
+    assert!(insert.contains("btl_tile_id, collision, event_id"));
+    assert_eq!(insert.matches("?").count(), 15);
+}
+
 fn user_tables(conn: &Connection) -> Vec<String> {
     let mut stmt = conn
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")

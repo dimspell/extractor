@@ -16,7 +16,7 @@ use std::sync::Arc;
 // ── Message handlers ─────────────────────────────────────────────────────────
 
 use crate::components::map_render::view_state::MapViewState;
-use crate::editors::map_editor::message::{MapLayer, MapTool, ObjectBrushMode, SelectedEntity};
+use crate::editors::map_editor::message::{CollisionBrushMode, MapLayer, MapTool, SelectedEntity};
 use crate::editors::map_editor::state::MapEditAction;
 
 /// Whether a display layer is currently visible.
@@ -37,7 +37,7 @@ pub fn layer_visible(view: &MapViewState, layer: MapLayer) -> bool {
         MapLayer::NpcWaypoints => view.show_npc_waypoints,
         MapLayer::Objects => view.show_objects,
         MapLayer::DrawItems => view.show_draw_items,
-        MapLayer::ObjectIds => view.show_object_ids,
+        MapLayer::CollisionIds => view.show_collision_ids,
     }
 }
 
@@ -58,7 +58,7 @@ pub fn set_layer_visible(view: &mut MapViewState, layer: MapLayer, visible: bool
         MapLayer::NpcWaypoints => view.show_npc_waypoints = visible,
         MapLayer::Objects => view.show_objects = visible,
         MapLayer::DrawItems => view.show_draw_items = visible,
-        MapLayer::ObjectIds => view.show_object_ids = visible,
+        MapLayer::CollisionIds => view.show_collision_ids = visible,
     }
 }
 
@@ -79,7 +79,7 @@ pub fn select_tool(app: &mut App, tab_id: usize, tool: MapTool) -> Task<Message>
     Task::none()
 }
 
-/// Toggle the collision flag on a tile. Returns `true` when the map changed.
+/// Place a placeholder collision on a tile or clear it. Returns `true` when changed.
 pub fn toggle_collision_at(
     state: &mut crate::editors::map_editor::state::MapEditorState,
     tx: i32,
@@ -98,13 +98,18 @@ pub fn toggle_collision_at(
     };
     let map_data =
         Arc::get_mut(&mut handle.0).expect("MapData Arc has unexpected shared reference");
-    let old = map_data.collisions.get(&(tx, ty)).copied().unwrap_or(false);
-    map_data.collisions.insert((tx, ty), !old);
+    let old = map_data.collisions.get(&(tx, ty)).copied().unwrap_or(0);
+    let new = if old == 0 { 1 } else { 0 };
+    if new == 0 {
+        map_data.collisions.remove(&(tx, ty));
+    } else {
+        map_data.collisions.insert((tx, ty), new);
+    }
     state.push_undo(MapEditAction {
         entity: SelectedEntity::CollisionTile(tx, ty),
-        field: "collision".into(),
+        field: "collision_id".into(),
         old_value: old.to_string(),
-        new_value: (!old).to_string(),
+        new_value: new.to_string(),
     });
     state.view.selected_entity = None;
     state.view.overlay_cache.clear();
@@ -115,7 +120,7 @@ pub fn toggle_collision_at(
         "Collision",
         format!(
             "{} ({},{})",
-            if old { "Unblocked" } else { "Blocked" },
+            if old == 0 { "Placed" } else { "Cleared" },
             tx,
             ty
         ),
@@ -123,11 +128,11 @@ pub fn toggle_collision_at(
     true
 }
 
-/// Apply the object-id brush to a tile according to the current brush mode.
+/// Apply the collision-id brush to a tile according to the current brush mode.
 ///
 /// Paint writes the brush value (overwriting whatever was there); Erase removes
 /// the entry regardless of its current value. Returns `true` when changed.
-pub fn apply_object_id_edit(
+pub fn apply_collision_id_edit(
     state: &mut crate::editors::map_editor::state::MapEditorState,
     tx: i32,
     ty: i32,
@@ -135,7 +140,7 @@ pub fn apply_object_id_edit(
     if !state.data.can_mutate_map_data() {
         state.data.notify(
             gui_widgets::components::toast::Status::Warning,
-            "Object ID",
+            "Collision ID",
             "Cannot edit while save/export is in progress",
         );
         return false;
@@ -143,20 +148,20 @@ pub fn apply_object_id_edit(
     let LoadingState::Loaded(ref mut handle) = state.data.loading_state else {
         return false;
     };
-    let erase = state.view.object_brush_mode == ObjectBrushMode::Erase;
-    let brush = state.data.object_brush.clamp(1, 511);
+    let erase = state.view.collision_brush_mode == CollisionBrushMode::Erase;
+    let brush = state.data.collision_brush.clamp(1, 0x3FF);
     let map_data =
         Arc::get_mut(&mut handle.0).expect("MapData Arc has unexpected shared reference");
-    let old = map_data.object_ids.get(&(tx, ty)).copied().unwrap_or(0);
+    let old = map_data.collisions.get(&(tx, ty)).copied().unwrap_or(0);
     let new = if erase { 0 } else { brush };
     if new == 0 {
-        map_data.object_ids.remove(&(tx, ty));
+        map_data.collisions.remove(&(tx, ty));
     } else {
-        map_data.object_ids.insert((tx, ty), new);
+        map_data.collisions.insert((tx, ty), new);
     }
     state.push_undo(MapEditAction {
-        entity: SelectedEntity::ObjectIdTile(tx, ty),
-        field: "object_id".into(),
+        entity: SelectedEntity::CollisionIdTile(tx, ty),
+        field: "collision_id".into(),
         old_value: old.to_string(),
         new_value: new.to_string(),
     });
@@ -165,14 +170,14 @@ pub fn apply_object_id_edit(
     state.view.tile_layer_cache.clear();
     // Replace-in-place: painting a stroke updates one toast, not many.
     let body = if erase || new == 0 {
-        format!("Erased obj @ ({},{})", tx, ty)
+        format!("Erased collision @ ({},{})", tx, ty)
     } else {
-        format!("Obj {} → ({},{})", new, tx, ty)
+        format!("Collision {} → ({},{})", new, tx, ty)
     };
     state.data.notify_replace(
-        "Object ID",
+        "Collision ID",
         gui_widgets::components::toast::Status::Primary,
-        "Object ID",
+        "Collision ID",
         body,
     );
     true
@@ -957,7 +962,7 @@ mod tests {
         assert_eq!(bundle.monsters.len(), 0);
     }
 
-    // ── Tool selection & object-id brush ──────────────────────────────────────
+    // ── Tool selection & collision-id brush ──────────────────────────────────────
 
     use crate::app::App;
     use crate::editors::map_editor::state::MapEditorState;
@@ -966,7 +971,7 @@ mod tests {
     const TAB: usize = 7;
 
     /// App with a map editor tab whose map data is loaded (8×8 tiles).
-    fn app_with_loaded_map(object_ids: HashMap<(i32, i32), i32>) -> App {
+    fn app_with_loaded_map(collisions: HashMap<(i32, i32), i32>) -> App {
         let mut app = App::test_app();
         let model = MapModel {
             border_count: 2,
@@ -985,9 +990,8 @@ mod tests {
             gtl_tiles: HashMap::new(),
             btl_tiles: HashMap::new(),
             access_ref_words: HashMap::new(),
-            collisions: HashMap::new(),
+            collisions,
             events: HashMap::new(),
-            object_ids,
             tiled_infos: vec![],
             internal_sprites: vec![],
             sprite_blocks: vec![],
@@ -1021,14 +1025,14 @@ mod tests {
     #[test]
     fn test_hide_layer_resets_tool_to_pan() {
         let mut app = app_with_loaded_map(HashMap::new());
-        let _ = select_tool(&mut app, TAB, MapTool::ObjectId);
+        let _ = select_tool(&mut app, TAB, MapTool::CollisionId);
         assert_eq!(
             app.state.editors.map_editors[&TAB].view.active_tool,
-            MapTool::ObjectId
+            MapTool::CollisionId
         );
 
         // Hide the layer that owns the active tool via LayerToggled.
-        let msg = MapEditorMessage::LayerToggled(TAB, MapLayer::ObjectIds);
+        let msg = MapEditorMessage::LayerToggled(TAB, MapLayer::CollisionIds);
         let _ = super::super::handle(msg, &mut app);
 
         assert_eq!(
@@ -1039,17 +1043,17 @@ mod tests {
     }
 
     #[test]
-    fn test_object_id_paint_writes_brush() {
+    fn test_collision_id_paint_writes_brush() {
         let mut app = app_with_loaded_map(HashMap::from([((5, 5), 7)]));
         let state = app.state.editors.map_editors.get_mut(&TAB).unwrap();
-        state.data.object_brush = 3;
-        state.view.object_brush_mode = ObjectBrushMode::Paint;
+        state.data.collision_brush = 3;
+        state.view.collision_brush_mode = CollisionBrushMode::Paint;
 
-        assert!(apply_object_id_edit(state, 5, 5));
+        assert!(apply_collision_id_edit(state, 5, 5));
         let state = app.state.editors.map_editors.get_mut(&TAB).unwrap();
         if let LoadingState::Loaded(ref handle) = state.data.loading_state {
             assert_eq!(
-                handle.0.object_ids.get(&(5, 5)),
+                handle.0.collisions.get(&(5, 5)),
                 Some(&3),
                 "paint overwrites existing value"
             );
@@ -1060,17 +1064,17 @@ mod tests {
     }
 
     #[test]
-    fn test_object_id_erase_removes_any_value() {
+    fn test_collision_id_erase_removes_any_value() {
         let mut app = app_with_loaded_map(HashMap::from([((5, 5), 7)]));
         let state = app.state.editors.map_editors.get_mut(&TAB).unwrap();
-        state.data.object_brush = 7; // same value as existing entry — erase must still remove
-        state.view.object_brush_mode = ObjectBrushMode::Erase;
+        state.data.collision_brush = 7; // same value as existing entry — erase must still remove
+        state.view.collision_brush_mode = CollisionBrushMode::Erase;
 
-        assert!(apply_object_id_edit(state, 5, 5));
+        assert!(apply_collision_id_edit(state, 5, 5));
         let state = app.state.editors.map_editors.get_mut(&TAB).unwrap();
         if let LoadingState::Loaded(ref handle) = state.data.loading_state {
             assert!(
-                !handle.0.object_ids.contains_key(&(5, 5)),
+                !handle.0.collisions.contains_key(&(5, 5)),
                 "erase removes the entry regardless of its value"
             );
         } else {
@@ -1082,15 +1086,18 @@ mod tests {
     fn test_brush_stepper_clamps_at_bounds() {
         let mut app = app_with_loaded_map(HashMap::new());
 
-        for v in [999, 600] {
-            let msg = MapEditorMessage::SetObjectBrush(TAB, v);
+        for v in [9999, 2000] {
+            let msg = MapEditorMessage::SetCollisionBrush(TAB, v);
             let _ = super::super::handle(msg, &mut app);
-            assert_eq!(app.state.editors.map_editors[&TAB].data.object_brush, 511);
+            assert_eq!(
+                app.state.editors.map_editors[&TAB].data.collision_brush,
+                0x3FF
+            );
         }
         for v in [0, -5] {
-            let msg = MapEditorMessage::SetObjectBrush(TAB, v);
+            let msg = MapEditorMessage::SetCollisionBrush(TAB, v);
             let _ = super::super::handle(msg, &mut app);
-            assert_eq!(app.state.editors.map_editors[&TAB].data.object_brush, 1);
+            assert_eq!(app.state.editors.map_editors[&TAB].data.collision_brush, 1);
         }
     }
 

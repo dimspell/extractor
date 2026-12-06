@@ -5,6 +5,14 @@ use std::io::{BufReader, Result};
 
 use super::types::{TILE_HEIGHT_HALF, TILE_HORIZONTAL_OFFSET_HALF};
 
+/// Return whether a tile blocks an entity with the given own id.
+///
+/// A tile blocks the mover when its collision id is not zero and differs from
+/// the mover id. The entity that already holds the tile may pass.
+pub fn tile_blocks_mover(collision_id: i32, mover_id: i32) -> bool {
+    collision_id != 0 && collision_id != mover_id
+}
+
 /// Computed geometry of a map, used to drive rendering and tile coordinate maths.
 #[derive(Copy, Clone, Debug, Default, Serialize, Deserialize)]
 pub struct MapModel {
@@ -75,4 +83,29 @@ pub fn read_map_model(reader: &mut BufReader<File>) -> Result<MapModel> {
         occluded_map_in_pixels_width,
         occluded_map_in_pixels_height,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tile_blocks_mover;
+
+    #[test]
+    fn test_empty_tile_never_blocks() {
+        for mover in [0, 1, 42] {
+            assert!(!tile_blocks_mover(0, mover), "mover {mover}");
+        }
+    }
+
+    #[test]
+    fn test_occupied_tile_blocks_other_entities() {
+        assert!(tile_blocks_mover(42, 1));
+        assert!(tile_blocks_mover(1, 42));
+        assert!(!tile_blocks_mover(42, 42), "owner may stand on its tile");
+    }
+
+    #[test]
+    fn test_low_bit_collisions_are_distinct() {
+        assert!(tile_blocks_mover(0x2B, 0x2A));
+        assert!(!tile_blocks_mover(0x2B, 0x2B));
+    }
 }

@@ -35,7 +35,7 @@ fn make_state(
     npcs: Vec<NPC>,
     extras: Vec<ExtraRef>,
     draw_items: Vec<DrawItem>,
-    collisions: HashMap<(i32, i32), bool>,
+    collisions: HashMap<(i32, i32), i32>,
     events: HashMap<(i32, i32), EventBlock>,
 ) -> MapEditorState {
     let model = MapModel {
@@ -58,7 +58,6 @@ fn make_state(
         access_ref_words: HashMap::new(),
         collisions,
         events,
-        object_ids: HashMap::new(),
         tiled_infos: vec![],
         internal_sprites: vec![],
         sprite_blocks: vec![],
@@ -606,7 +605,7 @@ fn test_hovered_entity_none_when_far() {
 fn test_hovered_element_entity_over_collision() {
     // Monster at (10, 10) with a collision at the same tile.
     let mut collisions = HashMap::new();
-    collisions.insert((10, 10), true);
+    collisions.insert((10, 10), 1);
     let state = make_state(
         50,
         50,
@@ -664,7 +663,7 @@ fn test_hovered_element_entity_over_event() {
 #[test]
 fn test_hovered_element_collision_when_no_entity() {
     let mut collisions = HashMap::new();
-    collisions.insert((7, 8), true);
+    collisions.insert((7, 8), 1);
     let state = make_state(
         50,
         50,
@@ -687,6 +686,44 @@ fn test_hovered_element_collision_when_no_entity() {
         find_hovered_element(&state, cx, cy),
         Some(SelectedEntity::CollisionTile(7, 8)),
     );
+}
+
+#[test]
+fn test_nonzero_collision_id_renders_as_one_value_and_blocks_by_mover() {
+    use dispel_core::map::model::tile_blocks_mover;
+
+    let mut collisions = HashMap::new();
+    collisions.insert((7, 8), 0x2A);
+    let mut state = make_state(
+        50,
+        50,
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        collisions,
+        HashMap::new(),
+    );
+    state.view.show_collisions = true;
+
+    let handle = state.map_data().expect("loaded map");
+    let collision_id = handle.0.collisions.get(&(7, 8)).copied().unwrap_or(0);
+    assert_eq!(collision_id, 0x2A, "one collision id per tile");
+    assert!(
+        !handle.0.collisions.contains_key(&(9, 9)),
+        "an empty tile has no collision entry"
+    );
+
+    let (cx, cy) = tile_centre_canvas(&state, 7, 8);
+    assert_eq!(
+        find_hovered_element(&state, cx, cy),
+        Some(SelectedEntity::CollisionTile(7, 8)),
+        "one hit-test value for an occupied tile"
+    );
+
+    assert!(tile_blocks_mover(collision_id, 1));
+    assert!(!tile_blocks_mover(collision_id, collision_id));
+    assert!(!tile_blocks_mover(0, 1));
 }
 
 #[test]
@@ -823,10 +860,10 @@ fn test_diamond_path_creates_valid_path() {
     let _ = path; // (lint guard)
 }
 
-// ── ObjectIdTile hit-testing ──────────────────────────────────────────────────
+// ── CollisionIdTile hit-testing ──────────────────────────────────────────────────
 
 #[test]
-fn test_hovered_element_object_id_tile_when_visible() {
+fn test_hovered_element_collision_id_tile_when_visible() {
     let mut state = make_state(
         50,
         50,
@@ -837,24 +874,24 @@ fn test_hovered_element_object_id_tile_when_visible() {
         HashMap::new(),
         HashMap::new(),
     );
-    state.view.show_object_ids = true;
-    // Insert object_id into the loaded MapData.
+    state.view.show_collision_ids = true;
+    // Insert collision_id into the loaded MapData.
     if let LoadingState::Loaded(ref mut handle) = state.data.loading_state {
         Arc::get_mut(&mut handle.0)
             .unwrap()
-            .object_ids
+            .collisions
             .insert((10, 10), 42);
     }
 
     let (cx, cy) = tile_centre_canvas(&state, 10, 10);
     assert_eq!(
         find_hovered_element(&state, cx, cy),
-        Some(SelectedEntity::ObjectIdTile(10, 10)),
+        Some(SelectedEntity::CollisionIdTile(10, 10)),
     );
 }
 
 #[test]
-fn test_hovered_element_object_id_tile_not_when_hidden() {
+fn test_hovered_element_collision_id_tile_not_when_hidden() {
     let mut state = make_state(
         50,
         50,
@@ -865,23 +902,23 @@ fn test_hovered_element_object_id_tile_not_when_hidden() {
         HashMap::new(),
         HashMap::new(),
     );
-    state.view.show_object_ids = false;
+    state.view.show_collision_ids = false;
     if let LoadingState::Loaded(ref mut handle) = state.data.loading_state {
         Arc::get_mut(&mut handle.0)
             .unwrap()
-            .object_ids
+            .collisions
             .insert((10, 10), 42);
     }
 
     let (cx, cy) = tile_centre_canvas(&state, 10, 10);
-    // When show_object_ids is false, should return None (no other layer visible).
+    // When show_collision_ids is false, should return None (no other layer visible).
     assert_eq!(find_hovered_element(&state, cx, cy), None);
 }
 
 #[test]
-fn test_hovered_element_object_id_tile_has_priority_over_collision() {
+fn test_hovered_element_collision_id_tile_has_priority_over_collision() {
     let mut collisions = HashMap::new();
-    collisions.insert((10, 10), true);
+    collisions.insert((10, 10), 1);
     let mut state = make_state(
         50,
         50,
@@ -892,25 +929,25 @@ fn test_hovered_element_object_id_tile_has_priority_over_collision() {
         collisions,
         HashMap::new(),
     );
-    state.view.show_object_ids = true;
+    state.view.show_collision_ids = true;
     state.view.show_collisions = true;
     if let LoadingState::Loaded(ref mut handle) = state.data.loading_state {
         Arc::get_mut(&mut handle.0)
             .unwrap()
-            .object_ids
+            .collisions
             .insert((10, 10), 7);
     }
 
     let (cx, cy) = tile_centre_canvas(&state, 10, 10);
-    // Object IDs have priority over collisions.
+    // Collision IDs have priority over collisions.
     assert_eq!(
         find_hovered_element(&state, cx, cy),
-        Some(SelectedEntity::ObjectIdTile(10, 10)),
+        Some(SelectedEntity::CollisionIdTile(10, 10)),
     );
 }
 
 #[test]
-fn test_entity_tile_object_id_tile() {
+fn test_entity_tile_collision_id_tile() {
     let state = make_state(
         50,
         50,
@@ -922,7 +959,7 @@ fn test_entity_tile_object_id_tile() {
         HashMap::new(),
     );
     assert_eq!(
-        entity_tile(SelectedEntity::ObjectIdTile(5, 9), &state),
+        entity_tile(SelectedEntity::CollisionIdTile(5, 9), &state),
         Some((5, 9)),
     );
 }

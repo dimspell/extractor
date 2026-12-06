@@ -36,7 +36,7 @@ dispel-extractor/
 │   ├── localization.rs       # Text export/import, Localizable trait
 │   ├── sprite.rs             # .spr parser
 │   ├── snf.rs                # .snf audio parser
-│   ├── references/           # 51 source files: game data parsers incl. save_file/, save_ifo/, layout.rs
+│   ├── references/           # 52 source files: game data parsers incl. save_file/, save_ifo/, layout.rs
 │   ├── map/                  # .map parser + isometric renderer + TMX export (tmx.rs)
 │   ├── modding/              # Mod authoring pipeline (+ patchers/ per-format record patchers)
 │   ├── commands/             # CLI command implementations
@@ -67,8 +67,8 @@ dispel-extractor/
 │       ├── binary_layout.rs  # Binary layout helpers
 │       ├── indexation/       # File/asset caching + full-text search
 │       ├── tests/            # Dedicated GUI test suite (30 test files)
-│       └── recording_tests.rs # Mod recording integration tests (38 tests)
-├── examples/                 # e.g. check_save_roundtrip.rs
+│       └── recording_tests.rs # Mod recording integration tests (42 tests)
+├── examples/                 # for example check_save_roundtrip.rs
 ├── docs/                     # Overview .md files + docs/files/ (36 per-format + CROSS_REFERENCES.md = 37)
 ├── fixtures/                 # Local-only, git-ignored test files (user-supplied; never committed)
 ├── scripts/                  # ci-commands.sh, check-iced-config.sh, check-project-metadata.sh, release.sh
@@ -378,7 +378,7 @@ pub struct Workspace {
 
 ### Mod Recording
 
-`state.rs` defines `RecordingSession`. Each `FieldChanged` handler calls `observe_field_change()` in `editors/mod_packager/recording.rs`. The tool debounces records through `PendingEdit` and `RecordingKey` for each field edit. It flushes them to the mod changelog on save. `recording_tests.rs` holds 38 integration tests. They cover macro-generated, custom-wrapper, fully custom and tab-based editor types.
+`state.rs` defines `RecordingSession`. Each `FieldChanged` handler calls `observe_field_change()` in `editors/mod_packager/recording.rs`. The tool debounces records through `PendingEdit` and `RecordingKey` for each field edit. It flushes them to the mod changelog on save. `recording_tests.rs` holds 42 integration tests. They cover macro-generated, custom-wrapper, fully custom and tab-based editor types.
 
 ### Indexation & Search
 
@@ -622,4 +622,3 @@ The tool receives `window::Event::Resized` when `scale_factor` changes.
 ---
 
 *Last updated: 2026-11-19*
-
