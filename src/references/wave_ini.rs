@@ -10,45 +10,6 @@ use serde::{Deserialize, Serialize};
 /// Maps sound IDs to SNF audio files and their simultaneous-playback limits.
 ///
 /// Reads file: `Wave.ini`
-///
-/// # ASCII Structure
-///
-/// ```text
-/// +--------------------------------------+
-/// | Wave.ini - Audio/Sound References    |
-/// +--------------------------------------+
-/// | Encoding: EUC-KR                    |
-/// | Format: CSV with comments            |
-/// | Record Size: Variable (text)        |
-/// +--------------------------------------+
-/// | ; Comment line                       |
-/// | id,snf_filename,max_simultaneous_plays |
-/// | 1,music1.snf,5                        |
-/// | 2,effect1.snf,1                       |
-/// | ...                                   |
-/// +--------------------------------------+
-/// ```
-///
-/// # Field Definitions
-///
-/// - `id`: Unique sound/audio identifier
-/// - `snf_filename`: SNF audio file (or "null")
-/// - `max_simultaneous_plays`: Number of copies allocated for concurrent
-///   playback of this sound
-///
-///
-/// # Special Values
-///
-/// - `"null"` literal for missing SNF filenames
-/// - `max_simultaneous_plays`: `5` is the usual limit; `1` prevents overlap
-/// - Lines starting with `;` are comments
-/// - CSV format with comma delimiter
-///
-/// # File Purpose
-///
-/// Maps sound IDs to SNF audio files with playback
-/// simultaneous-playback limits. Used for audio system initialization and
-/// sound effect management.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, TextExtractor, TextRecordPatcher)]
 #[extractor(encoding = "EUC_KR")]
 #[patcher(filename = "Wave.ini")]
@@ -60,10 +21,6 @@ pub struct WaveIni {
     #[extractor(field = 1, parse_null)]
     pub snf_filename: Option<String>,
     /// Maximum number of simultaneous instances of this sound.
-    ///
-    /// The loader stores this value as the number of DirectSound buffer copies
-    /// for the entry. Playback uses the first free copy, so a value of `1`
-    /// prevents the sound from overlapping with itself.
     #[extractor(field = 2)]
     pub max_simultaneous_plays: i32,
 }

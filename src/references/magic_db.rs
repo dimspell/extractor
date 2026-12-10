@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// MagicSpell.db - Magic Spells
 ///
-/// Stores the binary spell definitions used by the combat engine.
+/// Stores the binary spell definitions used in combat.
 ///
 /// Reads file: `MagicInGame/Magic.db` or `MagicInGame/MulMagic.db`
 ///

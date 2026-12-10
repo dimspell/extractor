@@ -101,7 +101,7 @@ use serde::{Deserialize, Serialize};
 /// # File Purpose
 ///
 /// Defines all monster types with complete combat statistics, behavior patterns,
-/// and reward systems. Used by game engine for monster spawning and combat AI.
+/// and reward systems. Drives monster spawning and combat behaviour.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, Extractor, RecordLayout, RecordPatcher)]
 #[extractor(property_item_size = 160, counter_size = 0)]
 #[patcher(filename = "Monster.db")]

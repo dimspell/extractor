@@ -309,7 +309,7 @@ fn ensure_sprite_archive<R: Read + Seek>(reader: &mut BufReader<R>) -> Result<()
     Ok(())
 }
 
-/// Read the sprite archive in the order used by the original game loader.
+/// Read the sprite archive in its stored order.
 ///
 /// The public API calls each non-empty group a sequence. This preserves the
 /// existing extractor/manifest convention while following the archive's real

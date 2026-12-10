@@ -148,7 +148,7 @@ fn equipment_paperdoll<'a>(state: &'a SaveFileViewerState) -> Element<'a, Messag
 
     let mut content = Column::<Message>::new()
         .push(text(
-            "Slot order follows the engine's equipped-equipment array. Click a cell to select its row in the table below.",
+            "Slot order follows the equipped-equipment array in the save data. Click a cell to select its row in the table below.",
         ).size(12))
         .spacing(6)
         .padding(12);

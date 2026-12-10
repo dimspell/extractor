@@ -30,7 +30,7 @@ id,sprite_filename,activation_sprite_frame_mode,description
 | id                           | i32    | Unique interactive object identifier.                                                                         |
 | sprite_filename              | string | SPR filename or "null".                                                                                       |
 | activation_sprite_frame_mode | i32    | Selects the sprite frame used after activation for the object handlers that use this setting.                 |
-| description                  | string | Editor-facing description or "null". This column is not loaded by the game into its runtime definition table. |
+| description                  | string | Editor-facing description or "null". This column is not carried into the object definition used in play. |
 
 ### Activation-frame mode
 

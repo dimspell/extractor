@@ -797,8 +797,9 @@ impl InventoryItem {
     /// Create a new inventory item from a type and ID (encodes into low 16 bits).
     ///
     /// The type is reinterpreted as its on-disk byte before widening: the
-    /// no-item discriminant is `-1` in memory but `0xFF` on disk, so widening
-    /// the signed value directly would corrupt the upper bytes of the field.
+    /// no-item discriminant is `0xFF` on disk but `-1` as a signed value, so
+    /// widening the signed value directly would corrupt the upper bytes of
+    /// the field.
     pub fn new(item_type: ItemTypeId, item_id: u8) -> Self {
         Self(i32::from(u8::from(item_type)) << 8 | i32::from(item_id))
     }

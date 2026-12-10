@@ -9,57 +9,6 @@ use std::path::Path;
 /// Stores initial metadata and starting configurations for party members.
 ///
 /// Reads file: `NpcInGame/PrtIni.db`
-///
-/// # Binary Format
-///
-/// - **Encoding**: Little-endian for all numeric values
-/// - **Text Encoding**: UTF-8 for `name` (20 bytes, null-padded)
-/// - **Record Size**: 28 bytes (20 + 4 + 4)
-/// - **Header**: None; fixed 8 records (party size limit)
-///
-/// ```text
-/// +--------------------------------------+
-/// | PartyIni.db - Party Initial Config|
-/// +--------------------------------------+
-/// | Encoding: Binary (Little-Endian)     |
-/// | Text Encoding: UTF-8                 |
-/// | Record Size: 28 bytes               |
-/// | Fixed: 8 records (party size)      |
-/// +--------------------------------------+
-/// | [Record 1] - 28 bytes               |
-/// | - name: 20 bytes (UTF-8, null-pad) |
-/// | - reserved_0x14: u8                  |
-/// | - class_id: u8                       |
-/// | - starting_level: u8                 |
-/// | - pathfinding_mode: u8               |
-/// | - character_variant: u32             |
-/// +--------------------------------------+
-/// | [Record 2]                           |
-/// | ... (same structure) ...             |
-/// +--------------------------------------+
-/// | ... (8 total records)                |
-/// +--------------------------------------+
-/// ```
-///
-/// # Field Categories
-///
-/// - **Identification**: `name` (20 bytes, UTF-8, null-padded)
-/// - **Character setup**: class, starting level, navigation mode, and variant
-///
-/// # Special Values
-///
-/// - `name`: 20 bytes max, null-padded (UTF-8)
-/// - `class_id`: Observed values are 21 through 24; this selects class-specific
-///   runtime behavior and titles.
-/// - `pathfinding_mode`: Observed value is 7; passed to map/path queries.
-/// - `character_variant`: Observed values are 0 or 1; selects one of two variants
-///   for each class.
-///
-/// # File Purpose
-///
-/// Defines initial party member configurations
-/// with names and unknown parameters. Used for
-/// party initialization and character setup.
 #[derive(
     Debug,
     Clone,
@@ -81,18 +30,16 @@ pub struct PartyIniNpc {
     /// Reserved byte at offset `0x14`; zero by default.
     #[extractor(primitive(type = "u8"))]
     pub reserved_0x14: u8,
-    /// Character class identifier. Observed values are 21–24.
-    /// TODO: Create an enum, which maps: 21 = Knight, 22 = Mage, 23 = Mage, 24 = Warrior.
+    /// Character class identifier.
     #[extractor(primitive(type = "u8"))]
     pub class_id: u8,
     /// Initial level used when the party character is created.
     #[extractor(primitive(type = "u8"))]
     pub starting_level: u8,
-    /// Mode passed to the game's map/path queries.
+    /// Mode passed to the map and path queries.
     #[extractor(primitive(type = "u8"))]
     pub pathfinding_mode: u8,
-    /// Class-specific variant selector. The game uses values 0 and 1 to choose
-    /// different title and level-up behavior for otherwise matching classes.
+    /// Class-specific variant selector.
     #[extractor(primitive(type = "u32"))]
     pub character_variant: u32,
 }

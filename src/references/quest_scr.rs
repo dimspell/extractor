@@ -7,65 +7,21 @@ use encoding_rs::WINDOWS_1250;
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use rusqlite::{Connection, Result, params};
 use serde::{Deserialize, Serialize};
-// ===========================================================================
-// QUEST.SCR FILE FORMAT
-// ===========================================================================
-//
-// Stores quest diary entries, including main quests, side quests, and trader journals.
-//
-// Reads file: `ExtraInGame/Quest.scr`
-// # File Format: `ExtraInGame/Quest.scr`
-//
-// Text file, WINDOWS-1250 encoded. One record per line, pipe-delimited:
-// ```text
-// id|type_id|title|description
-// ```
-// - `type_id`: 0 = main quest, 1 = side quest, 2 = traders journal.
-// - `title` and `description` use literal `null` when absent.
-//
-// ASCII Structure:
-//
-// +--------------------------------------+
-// | Quest.scr - Quest Journal Entries    |
-// +--------------------------------------+
-// | Encoding: WINDOWS-1250              |
-// | Format: Pipe-delimited              |
-// | Record Size: Variable (text)        |
-// +--------------------------------------+
-// | ; Comment line                       |
-// | id|type|title|description            |
-// | 1|0|Main Quest|Defeat the Dark Lord   |
-// | 2|1|Side Quest|Find the Lost Artifact|
-// | ...                                  |
-// +--------------------------------------+
-//
-// FIELD DEFINITIONS:
-// - id: Unique quest identifier
-// - type: Quest category (0=main, 1=side, 2=traders)
-// - title: Quest title/name
-// - description: Quest description/text
-//
-// QUEST TYPES:
-// - 0: Main quests
-// - 1: Side quests
-// - 2: Traders journal
-//
-// SPECIAL VALUES:
-// - "null" literal for missing title/description
-// - Lines starting with ";" are comments
-// - Pipe (|) delimiter between fields
-// - Empty lines ignored
-//
-// FILE PURPOSE:
-// Defines all quests with categories, titles, and descriptions.
-// Used for quest journal system, quest tracking, and player
-// progression. Linked to event system for quest completion.
-//
-// ===========================================================================
 
+/// Quest.scr - quest diary entries.
+///
+/// Reads file: `ExtraInGame/Quest.scr`
+/// # File Format: `ExtraInGame/Quest.scr`
+///
+/// Text file, WINDOWS-1250 encoded. One record per line, pipe-delimited:
+/// ```text
+/// id|type_id|title|description
+/// ```
+/// - `type_id`: 0 = main quest, 1 = side quest, 2 = traders journal.
+/// - `title` and `description` use literal `null` when absent.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Localizable)]
 pub struct Quest {
-    /// Quest table database pointer index.
+    /// Index into the quest table.
     pub id: i32,
     /// Grouping context enum (0=Main, 1=Side, 2=Traders).
     pub type_id: i32, // 0=main, 1=side, 2=traders

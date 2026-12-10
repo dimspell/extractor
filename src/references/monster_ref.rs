@@ -63,8 +63,8 @@ use serde::{Deserialize, Serialize};
 /// # File Purpose
 ///
 /// Defines monster placements on specific maps with position,
-/// event triggers, and loot configurations. Used by game engine
-/// for monster spawning and encounter design.
+/// event triggers, and loot configurations. Drives monster spawning
+/// and encounter design.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Extractor, RecordPatcher, RecordLayout)]
 #[extractor(property_item_size = 56)]
 #[patcher(extension = "ref", stem_prefix = "mon")]
@@ -90,7 +90,7 @@ pub struct MonsterRef {
     /// Skips one branch of the monster AI action logic when set.
     #[extractor(enum_from_i32(type = "BooleanFlag"))]
     pub skip_ai_action: BooleanFlag,
-    /// Initial monster active flag. The original maps observed so far use zero.
+    /// Initial monster active flag. Map files examined so far store zero.
     #[extractor(primitive(type = "i32"))]
     pub initial_active_flag: i32,
     /// Overrides the AI type from `Monster.db`; `-1` leaves it unchanged.

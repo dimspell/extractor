@@ -82,7 +82,7 @@ Ref/Map.ini
 
 ```
 Map.map
-    ├── ground GTL index = (word >> 10) & 0x7FFF (Tile and Access words)
+    ├── ground word = GTL index in bits 10..24, occupant id in low 10 bits
     ├── BTL IDs → u16 array in the Tiled Objects block
     ├── roof BTL index → bits 0..14 of the Access-Ref grid
     ├── event IDs → bits 0..13 of a u32 (resolved via Map.ini and AllMap.ini)
@@ -244,7 +244,8 @@ Note: 0 ends the list. A store holds at most 15 products.
 | Extdun01.ref | wave_index | Wave.ini | index | Open sound |
 | DRAWITEM.ref | map_id | AllMap.ini | id | Map location |
 | DRAWITEM.ref | item | items lookup | type:ID | Dropped item |
-| Map.map | ground GTL index | per-map .gtl file | tile index | Ground tiles |
+| Map.map | ground word GTL index | per-map .gtl file | tile index | Ground tiles |
+| Map.map | ground word occupant id | live tile state | id | Blocked movement |
 | Map.map | BTL IDs | per-map .btl file | tile index | Roof tiles |
 | Map.map | event ID bits | event index | - | Tile event |
 | STORE.DB | product | item databases | product type:ID | Product |

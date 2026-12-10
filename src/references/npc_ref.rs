@@ -33,7 +33,7 @@ pub struct NPC {
     /// Internal iteration index mapped from the file array.
     #[extractor(index)]
     pub index: i32,
-    /// File-local ID. The map loader identifies NPCs by record index instead.
+    /// File-local ID. Map data identifies NPCs by record index instead.
     #[extractor(primitive(type = "i32"))]
     pub file_record_id: i32,
     /// NPC visual-archetype ID linked from `Npc.ini`.
@@ -149,10 +149,12 @@ pub struct NPC {
     /// High 16 bits of the packed interaction result, preserved verbatim.
     #[extractor(primitive(type = "i16"))]
     pub interaction_result_parameter: i16,
-    /// Value added to one by the game for its interaction-distance comparison.
+    /// Interaction-distance offset: the distance check compares against this
+    /// value plus one.
     #[extractor(primitive(type = "i32"))]
     pub interaction_range_offset: i32,
-    /// Pointer to `Dlgcat` or dialogue node triggering on click.
+    /// Dialogue identifier: the `Dlgcat` entry or dialogue node that triggers
+    /// on click.
     #[extractor(primitive(type = "i32"))]
     pub dialog_id: i32,
     /// Sprite ID for the character's portrait/face displayed in dialogue windows.
