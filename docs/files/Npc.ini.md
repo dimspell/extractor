@@ -89,7 +89,4 @@ The `NpcIni` struct in `src/references/npc_ini.rs` parses the file. It implement
 ```bash
 # Extract Npc.ini to JSON
 cargo run -- extract -i "Npc.ini"
-
-# Import to SQLite database
-cargo run -- database import "path/to/Dispel/" "database.sqlite"
 ```

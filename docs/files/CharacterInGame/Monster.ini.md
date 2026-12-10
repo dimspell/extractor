@@ -115,23 +115,6 @@ The file organizes monsters into logical groups based on the comment header:
 - Monster placement files (`mondun*.ref`, `monmap*.ref`) use these IDs.
 - Other file formats reference these IDs.
 
-### Sound Field Structure
-
-The sound columns are stored as Wave.ini indices:
-
-```rust
-pub struct MonsterIni {
-    id: i32,                    // Monster ID
-    name: Option<String>,       // Display name
-    sprite_filename: Option<String>, // SPR file
-    attack: i32,               // Approach cry sound index
-    hit: i32,                   // Strike sound index
-    death: i32,                // Death sound index
-    walking: i32,              // Post-strike cry sound index
-    casting_magic: i32,        // Spellcasting sound index
-}
-```
-
 ### File use
 
 1. The tool reads visual definitions from `Monster.ini`.
@@ -140,23 +123,9 @@ pub struct MonsterIni {
 4. It stores the post-strike cry sound ID.
 5. It stores the spellcasting sound ID.
 
-### Notes
-
-- File uses Windows-style line endings (\r\n)
-- Comments are in Polish (WINDOWS-1250 encoding)
-- Sound columns hold Wave.ini indices, not sprite frame ranges
-- Other file formats link to these IDs.
-
-## Extractor
-
-An extractor is available in `src/references/monster_ini.rs` to parse this file format.
-
 ### How to Run
 
 ```bash
 # Extract Monster.ini to JSON
 cargo run -- extract -i "fixtures/Dispel/CharacterInGame/Monster.ini"
-
-# Import to SQLite database
-cargo run -- database import "fixtures/Dispel/" "database.sqlite"
 ```

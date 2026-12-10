@@ -472,13 +472,13 @@ define_commands! {
     Extract {
         name: "extract",
         about: "Extract game file data to JSON",
-        long_about: "Reads game reference files and outputs their contents as JSON.\n\nUsage Examples:\n  dispel-extractor extract -i fixtures/Dispel/Monster.ini\n  dispel-extractor extract -i fixtures/Dispel/CharacterInGame/weaponItem.db -o weapons.json --pretty",
+        long_about: "Reads game reference files and outputs their contents as JSON.\n\nUsage Examples:\n  dispel-extractor extract -i Monster.ini\n  dispel-extractor extract -i CharacterInGame/weaponItem.db -o weapons.json --pretty",
         args: ExtractArgs,
     },
     Patch {
         name: "patch",
         about: "Patch game files from JSON data",
-        long_about: "Writes JSON data back to game binary files.\n\nUsage Examples:\n  dispel-extractor patch -i weapons.json -t fixtures/Dispel/CharacterInGame/weaponItem.db --in-place",
+        long_about: "Writes JSON data back to game binary files.\n\nUsage Examples:\n  dispel-extractor patch -i weapons.json -t CharacterInGame/weaponItem.db --in-place",
         args: PatchArgs,
     },
     Validate {

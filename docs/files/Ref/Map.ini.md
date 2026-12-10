@@ -4,7 +4,7 @@ Map initialization data.
 
 ## File Information
 
-- **Location**: `Dispel/Ref/Map.ini` (relative to game installation directory)
+- **Location**: `Ref/Map.ini` (relative to game installation directory)
 - **Encoding**: EUC-KR
 - **Format**: CSV (Comma-Separated Values)
 - **Comment lines**: The parser ignores lines starting with `;`.

@@ -2,7 +2,7 @@
 
 ## File information
 
-- **Location**: `Dispel/AllMap.ini` (relative to game installation directory)
+- **Location**: `AllMap.ini`
 - **Encoding**: WINDOWS-1250
 - **Format**: CSV (Comma-Separated Values)
 - **Comment lines**: The parser ignores lines starting with `;`

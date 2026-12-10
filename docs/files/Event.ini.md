@@ -128,7 +128,4 @@ The `Event` struct in `src/references/event_ini.rs` parses the file. It implemen
 ```bash
 # Extract Event.ini to JSON
 cargo run -- extract -i "Event.ini"
-
-# Import to SQLite database
-cargo run -- database import "path/to/Dispel/" "database.sqlite"
 ```
