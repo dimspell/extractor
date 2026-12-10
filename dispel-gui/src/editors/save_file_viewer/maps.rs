@@ -1,19 +1,14 @@
-use iced::widget::{Column, Row, button, container, mouse_area, text};
-use iced::{Element, Fill, Length, Padding};
+use iced::widget::{Column, Row, button, container, scrollable, text};
+use iced::{Element, Fill};
 
-use crate::components::filter::{self, ColumnFilterAction, FilterBarExtras, GlobalFilterMode};
-use crate::editors::save_file_viewer::message::{
-    SaveFileViewerMessage, TableFilterAction, TableKey,
-};
-use crate::editors::save_file_viewer::state::{
-    MapsTableKind, SaveFileViewerState, TableInteractionState,
-};
+use crate::editors::save_file_viewer::helpers::{label_row, labeled_input, section_header};
+use crate::editors::save_file_viewer::inspector;
+use crate::editors::save_file_viewer::map_fields::{self, TRAILER_FIELDS};
+use crate::editors::save_file_viewer::message::{SaveFileViewerMessage, TableKey};
+use crate::editors::save_file_viewer::state::{MapsTableKind, SaveFileViewerState};
 use crate::message::Message;
 use crate::message::MessageExt;
 use crate::style;
-use gui_widgets::components::modal;
-use gui_widgets::{RowFlags, TableWidget};
-use iced::mouse::Interaction;
 
 /// Maps section: sidebar of map IDs + sub-nav to pick one entity table per map.
 pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
@@ -65,10 +60,10 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
         let map = &sf.maps[idx];
 
         // Sub-navigation bar with Preview + entity type tabs
-        let sub_nav = if state.show_preview {
-            build_sub_nav_preview(map)
+        let sub_nav: Element<'a, Message> = if state.show_preview {
+            build_sub_nav_preview(map).into()
         } else {
-            build_sub_nav(state.selected_entity_kind, map)
+            build_sub_nav(state, map).into()
         };
 
         if state.show_preview {
@@ -96,36 +91,27 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
                     content.into()
                 }
             }
-        } else {
-            let caches = state.maps_display_caches.get(idx);
-            let ts_map = state.maps_table_states.get(idx);
-            let kind = state.selected_entity_kind;
-            let is_resizing = state.resizing.as_ref().is_some_and(|d| {
-                matches!(d.key, crate::editors::save_file_viewer::message::TableKey::Map(i, k) if i == idx && k == kind)
-            });
-            let paragraph_cache = state.paragraph_cache.clone();
-
-            // Render only the selected entity table
-            let table = match (caches, ts_map) {
-                (Some(caches), Some(ts_map)) => {
-                    let (rows, indices) = table_rows(caches, kind);
-                    if let Some(ts) = ts_map.get(&kind) {
-                        if !rows.is_empty() {
-                            entity_table(idx, kind, rows, indices, ts, is_resizing, paragraph_cache)
-                        } else {
-                            empty_text("(none)")
-                        }
-                    } else {
-                        empty_text("(caches not ready)")
-                    }
-                }
-                _ => empty_text("(caches not ready)"),
-            };
-
+        } else if state.show_map_trailer {
             let content = Column::<Message>::new()
                 .push(sub_nav)
-                .push(table)
+                .push(trailer_view(state, idx))
                 .spacing(8);
+            content.into()
+        } else {
+            let kind = state.selected_entity_kind;
+            // Render only the selected entity table
+            let table = maps_table_element(state, idx, kind);
+
+            // Table alone, or table + inspector aside in a pane grid (the
+            // same layout as the standard spreadsheet editors).
+            let body: Element<'a, Message> =
+                if state.show_inspector && state.viewer_pane_state.is_some() {
+                    maps_pane_grid_view(state, idx, kind)
+                } else {
+                    table
+                };
+
+            let content = Column::<Message>::new().push(sub_nav).push(body).spacing(8);
             content.into()
         }
     } else {
@@ -142,11 +128,16 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
         .into()
 }
 
-/// Iterable list of (MapsTableKind, label) as they appear in the sub-nav.
-const ALL_KINDS: [(MapsTableKind, &str); 8] = [
+/// Entity tables shown directly in the sub-nav.
+const ENTITY_KINDS: [(MapsTableKind, &str); 4] = [
     (MapsTableKind::Monsters, "Monsters"),
     (MapsTableKind::Npcs, "NPCs"),
     (MapsTableKind::ExtraObjects, "Extra Objects"),
+    (MapsTableKind::PendingPlacements, "Pending Drops"),
+];
+
+/// Ground-item category tabs grouped under the "Items on ground" tab.
+const ITEM_KINDS: [(MapsTableKind, &str); 5] = [
     (MapsTableKind::Weapon, "Weapons"),
     (MapsTableKind::Heal, "Heals"),
     (MapsTableKind::Edit, "Edits"),
@@ -154,14 +145,90 @@ const ALL_KINDS: [(MapsTableKind, &str); 8] = [
     (MapsTableKind::Event, "Events"),
 ];
 
-/// Build the sub-navigation row of tab-like buttons.
+/// Whether `kind` is one of the ground-item category tabs.
+fn is_item_kind(kind: MapsTableKind) -> bool {
+    ITEM_KINDS.iter().any(|(k, _)| *k == kind)
+}
+
+/// Build the entity table element for the selected kind of a map (used both
+/// standalone and as the Table pane of the inspector pane grid).
+fn maps_table_element<'a>(
+    state: &'a SaveFileViewerState,
+    map_idx: usize,
+    kind: MapsTableKind,
+) -> Element<'a, Message> {
+    crate::editors::save_file_viewer::helpers::build_table(
+        state,
+        TableKey::Map(map_idx, kind),
+        crate::components::filter::FilterBarExtras::default(),
+        iced::Fill,
+    )
+}
+
+/// Table | Inspector pane grid for the selected map entity table, wired like
+/// `view_spreadsheet`.
+fn maps_pane_grid_view<'a>(
+    state: &'a SaveFileViewerState,
+    map_idx: usize,
+    kind: MapsTableKind,
+) -> Element<'a, Message> {
+    crate::editors::save_file_viewer::helpers::table_inspector_pane_grid(
+        state,
+        move |s| maps_table_element(s, map_idx, kind),
+        move |s| inspector::table_inspector(s, TableKey::Map(map_idx, kind)),
+    )
+}
+
+/// Trailer tab body: the derived block size and pending drop count are shown
+/// read-only (the codec validates `tail_size` against the actual payload on
+/// save), while the three give-item offer fields are editable.
+fn trailer_view<'a>(state: &'a SaveFileViewerState, map_idx: usize) -> Element<'a, Message> {
+    let Some(map) = state.save_file.as_ref().and_then(|s| s.maps.get(map_idx)) else {
+        return container(text("No map selected"))
+            .width(Fill)
+            .height(Fill)
+            .padding(16)
+            .into();
+    };
+    let trailer = &map.extra_objects_trailer;
+
+    let mut body = Column::<Message>::new()
+        .push(section_header("Ground-Item Trailer"))
+        .push(label_row(
+            "Block size (bytes)",
+            trailer.tail_size.to_string(),
+        ))
+        .push(label_row(
+            "Pending count",
+            trailer.records.len().to_string(),
+        ))
+        .spacing(4)
+        .padding(12);
+
+    for (name, label) in TRAILER_FIELDS {
+        let value = map_fields::get_trailer_field(map, name).unwrap_or_default();
+        let field = name.to_string();
+        body = body.push(labeled_input(*label, value, move |v| {
+            Message::save_file_viewer(SaveFileViewerMessage::MapTrailerFieldChanged {
+                field: field.clone(),
+                value: v,
+            })
+        }));
+    }
+
+    scrollable(body).height(Fill).into()
+}
+
+/// Build the sub-navigation: a main tab row (entity tables, the
+/// "Items on ground" group, Trailer, Preview) plus, while a ground-item
+/// category is active, a second row with the category sub-menu.
 fn build_sub_nav<'a>(
-    active: MapsTableKind,
+    state: &SaveFileViewerState,
     map: &dispel_core::references::save_file::MapSectionData,
-) -> Row<'a, Message> {
+) -> Column<'a, Message> {
     let mut nav = Row::new().spacing(4).padding(8);
-    for (kind, base_label) in &ALL_KINDS {
-        let is_active = *kind == active;
+    for (kind, base_label) in &ENTITY_KINDS {
+        let is_active = !state.show_map_trailer && *kind == state.selected_entity_kind;
         let count = kind_count(map, *kind);
         let label = format!("{} ({})", base_label, count);
         let mut btn = button(text(label).size(12));
@@ -177,6 +244,42 @@ fn build_sub_nav<'a>(
             .padding([4, 8]),
         );
     }
+    // "Items on ground" group tab: activates the current item category (or
+    // Weapons when a non-item table is active).
+    let items_active = !state.show_map_trailer && is_item_kind(state.selected_entity_kind);
+    let group_target = if items_active {
+        state.selected_entity_kind
+    } else {
+        MapsTableKind::Weapon
+    };
+    let item_total: usize = ITEM_KINDS.iter().map(|(k, _)| kind_count(map, *k)).sum();
+    let mut group_btn = button(text(format!("Items on ground ({})", item_total)).size(12));
+    if items_active {
+        group_btn = group_btn.style(style::active_tab_button);
+    } else {
+        group_btn = group_btn.style(style::tab_button);
+    }
+    nav = nav.push(
+        group_btn
+            .on_press(Message::save_file_viewer(
+                SaveFileViewerMessage::SelectEntityKind(group_target),
+            ))
+            .padding([4, 8]),
+    );
+    // Trailer tab (extra-objects trailer header of the selected map)
+    let mut trailer_btn = button(text("Trailer").size(12));
+    if state.show_map_trailer {
+        trailer_btn = trailer_btn.style(style::active_tab_button);
+    } else {
+        trailer_btn = trailer_btn.style(style::tab_button);
+    }
+    nav = nav.push(
+        trailer_btn
+            .on_press(Message::save_file_viewer(
+                SaveFileViewerMessage::ShowMapTrailer,
+            ))
+            .padding([4, 8]),
+    );
     // Preview button (always visible; TogglePreview guards game_path)
     nav = nav.push(
         button(text("🗺 Map Preview").size(12))
@@ -185,7 +288,36 @@ fn build_sub_nav<'a>(
             ))
             .padding([4, 8]),
     );
-    nav
+
+    let mut col = Column::new().push(nav);
+    // Sub-menu of the "Items on ground" group while one of its tabs is active.
+    if items_active {
+        let mut sub = Row::new().spacing(4).padding(iced::Padding {
+            top: 0.0,
+            right: 8.0,
+            bottom: 8.0,
+            left: 24.0,
+        });
+        for (kind, base_label) in &ITEM_KINDS {
+            let is_active = *kind == state.selected_entity_kind;
+            let count = kind_count(map, *kind);
+            let label = format!("{} ({})", base_label, count);
+            let mut btn = button(text(label).size(11));
+            if is_active {
+                btn = btn.style(style::active_tab_button);
+            } else {
+                btn = btn.style(style::tab_button);
+            }
+            sub = sub.push(
+                btn.on_press(Message::save_file_viewer(
+                    SaveFileViewerMessage::SelectEntityKind(*kind),
+                ))
+                .padding([2, 8]),
+            );
+        }
+        col = col.push(sub);
+    }
+    col
 }
 
 /// Sub-nav bar shown when the map preview is active.
@@ -200,8 +332,8 @@ fn build_sub_nav_preview<'a>(
         .padding([4, 8]);
     nav = nav.push(back_btn);
 
-    // Also show entity counts as read-only labels
-    for (kind, base_label) in &ALL_KINDS {
+    // Also show entity + item counts as read-only labels
+    for (kind, base_label) in ENTITY_KINDS.iter().chain(ITEM_KINDS.iter()) {
         let count = kind_count(map, *kind);
         let label = format!("{} ({})", base_label, count);
         nav = nav.push(container(text(label).size(11)).padding([4, 8]));
@@ -214,207 +346,27 @@ fn kind_count(
     map: &dispel_core::references::save_file::MapSectionData,
     kind: MapsTableKind,
 ) -> usize {
-    use MapsTableKind::*;
-    match kind {
-        Monsters => map.monsters.len(),
-        Npcs => map.npcs.len(),
-        ExtraObjects => map.extra_objects.len(),
-        Weapon => map.draw_items_weapon.len(),
-        Heal => map.draw_items_heal.len(),
-        Edit => map.draw_items_edit.len(),
-        Misc => map.draw_items_misc.len(),
-        Event => map.draw_items_event.len(),
-    }
+    crate::editors::save_file_viewer::map_fields::row_count(map, kind)
 }
 
-/// Immutable access to cached display rows + indices by table kind.
-fn table_rows(
-    caches: &crate::editors::save_file_viewer::state::MapsDisplayCaches,
-    kind: MapsTableKind,
-) -> (&[Vec<String>], &[usize]) {
-    use MapsTableKind::*;
-    match kind {
-        Monsters => (&caches.monsters[..], &caches.monsters_indices[..]),
-        Npcs => (&caches.npcs[..], &caches.npcs_indices[..]),
-        ExtraObjects => (&caches.extra_objects[..], &caches.extra_objects_indices[..]),
-        Weapon => (&caches.draw_items_weapon, &caches.draw_items_weapon_indices),
-        Heal => (&caches.draw_items_heal, &caches.draw_items_heal_indices),
-        Edit => (&caches.draw_items_edit, &caches.draw_items_edit_indices),
-        Misc => (&caches.draw_items_misc, &caches.draw_items_misc_indices),
-        Event => (&caches.draw_items_event, &caches.draw_items_event_indices),
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn entity_table<'a>(
-    map_idx: usize,
-    kind: MapsTableKind,
-    display_cache: &'a [Vec<String>],
-    indices: &'a [usize],
-    ts: &'a TableInteractionState,
-    is_resizing: bool,
-    paragraph_cache: gui_widgets::components::paragraph_cache::ParagraphCache,
-) -> Element<'a, Message> {
-    // Build columns from the kind's default layout, then apply the
-    // per-table width overrides, active sort state, and column-filter badges.
-    let mut columns = kind.default_columns();
-    for (c, w) in columns.iter_mut().zip(&ts.column_widths) {
-        c.width_px = *w;
-    }
-    if let Some(sc) = ts.sort_column
-        && let Some(c) = columns.get_mut(sc)
-    {
-        c.sort = Some(ts.sort_ascending);
-    }
-    for (i, c) in columns.iter_mut().enumerate() {
-        c.has_filter = ts.filter.column_filters.contains_key(&i);
-    }
-
-    let selected = ts.selected_orig;
-    let filter = &ts.filter;
-    let is_highlight = filter.filter_mode == GlobalFilterMode::Highlight;
-    let highlighted = &filter.highlighted_indices;
-    let current_highlight = filter.current_highlight_orig_idx();
-    let row_flags = move |visible_idx: usize| -> RowFlags {
-        let orig = indices.get(visible_idx).copied();
-        RowFlags {
-            selected: orig == selected,
-            highlighted: is_highlight && orig.map(|o| highlighted.contains(&o)).unwrap_or(false),
-            current_highlight: is_highlight && orig == current_highlight,
+    #[test]
+    fn item_kinds_group_covers_exactly_the_ground_item_categories() {
+        for kind in MapsTableKind::all() {
+            let expected = matches!(
+                kind,
+                MapsTableKind::Weapon
+                    | MapsTableKind::Heal
+                    | MapsTableKind::Edit
+                    | MapsTableKind::Misc
+                    | MapsTableKind::Event
+            );
+            assert_eq!(is_item_kind(*kind), expected, "{kind:?}");
         }
-    };
-
-    let key = TableKey::Map(map_idx, kind);
-    let msg_fn = move |action: TableFilterAction| {
-        Message::save_file_viewer(SaveFileViewerMessage::TableFilter { key, action })
-    };
-    let filter_msg_fn = move |action: ColumnFilterAction| msg_fn(action.into());
-
-    let table = TableWidget::new(
-        display_cache,
-        indices,
-        columns,
-        0.0,
-        row_flags,
-        22.0,
-        paragraph_cache.clone(),
-    )
-    .table_state(&ts.table_state)
-    .on_select(move |visible_idx| {
-        Message::save_file_viewer(SaveFileViewerMessage::MapsTableSelect {
-            map: map_idx,
-            kind,
-            visible_idx,
-        })
-    })
-    .on_sort(move |col| {
-        Message::save_file_viewer(SaveFileViewerMessage::MapsTableSort {
-            map: map_idx,
-            kind,
-            col,
-        })
-    })
-    .on_start_resize(move |col| {
-        Message::save_file_viewer(SaveFileViewerMessage::MapsTableStartResize {
-            map: map_idx,
-            kind,
-            col,
-        })
-    })
-    .on_reset_column_width(move |col| {
-        Message::save_file_viewer(SaveFileViewerMessage::MapsTableResetColumnWidth {
-            map: map_idx,
-            kind,
-            col,
-        })
-    })
-    .on_scroll(move |x, y, vh| {
-        Message::save_file_viewer(SaveFileViewerMessage::MapsTableScroll {
-            map: map_idx,
-            kind,
-            x,
-            y,
-            viewport_height: vh,
-        })
-    })
-    .on_open_filter(move |col| msg_fn(TableFilterAction::OpenColumnFilter(col)))
-    .on_clear_filter(move |col| msg_fn(TableFilterAction::ClearColumnFilter(col)))
-    .on_quick_filter(move |col, value| msg_fn(TableFilterAction::QuickFilter(col, value)))
-    .on_next_highlight(move || msg_fn(TableFilterAction::NextHighlight))
-    .on_prev_highlight(move || msg_fn(TableFilterAction::PrevHighlight));
-
-    // Bound the table to a fixed height so its layout resolves to a finite
-    // size inside the outer scrollable (TableWidget fills whatever the parent
-    // offers, which is unbounded here).
-    let table_elem: Element<'a, Message> = container(table).height(Length::Fixed(640.0)).into();
-
-    // While resizing this table, capture cursor moves / release across the
-    // whole table area so the drag isn't interrupted by the inner widget.
-    let table_elem: Element<'a, Message> = if is_resizing {
-        mouse_area(table_elem)
-            .on_move(move |p| {
-                Message::save_file_viewer(SaveFileViewerMessage::TableResizeCursor(p.x))
-            })
-            .on_release(Message::save_file_viewer(
-                SaveFileViewerMessage::TableEndResize,
-            ))
-            .interaction(Interaction::ResizingHorizontally)
-            .into()
-    } else {
-        table_elem
-    };
-
-    let filter_bar = filter::build_filter_bar(
-        filter.filter_mode,
-        &filter.filter_query,
-        filter.is_active(),
-        &filter.highlighted_indices,
-        filter.current_highlight_pos,
-        display_cache.len(),
-        indices.len(),
-        filter_msg_fn,
-        FilterBarExtras {
-            export_csv: Some(Message::save_file_viewer(SaveFileViewerMessage::ExportCsv(
-                TableKey::Map(map_idx, kind),
-            ))),
-            ..FilterBarExtras::default()
-        },
-    );
-    let wrapped = Column::<Message>::new()
-        .push(filter_bar)
-        .push(table_elem)
-        .spacing(4);
-
-    if let Some(col) = filter.active_column_filter {
-        let modal_content = filter::build_column_filter_modal(
-            col,
-            &filter.column_filter_search,
-            &filter.column_filter_options,
-            &filter.column_filters,
-            filter_msg_fn,
-        );
-        modal::modal(
-            wrapped,
-            modal_content,
-            move || filter_msg_fn(ColumnFilterAction::CloseColumnFilterModal),
-            0.5,
-        )
-    } else {
-        wrapped.into()
+        assert_eq!(ITEM_KINDS.len(), 5);
+        assert_eq!(ENTITY_KINDS.len(), 4);
     }
-}
-
-fn empty_text(msg: &str) -> Element<'static, Message> {
-    container(
-        text(msg.to_string())
-            .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-            .size(12),
-    )
-    .padding(Padding {
-        top: 0.0,
-        right: 0.0,
-        bottom: 8.0,
-        left: 12.0,
-    })
-    .width(Fill)
-    .into()
 }

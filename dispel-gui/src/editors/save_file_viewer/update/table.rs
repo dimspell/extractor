@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
-use crate::editors::save_file_viewer::message::TableKey;
 use crate::editors::save_file_viewer::state::{
-    CharacterTableKind, InventoryCategory, JournalSection, MapsDisplayCaches, MapsTableKind,
-    SaveFileViewerState,
+    InventoryCategory, JournalSection, MapsDisplayCaches, MapsTableKind, SaveFileViewerState,
+    SlotTableKind,
 };
 
 /// Apply a single cursor-move event to whichever table resize is active.
@@ -22,66 +21,12 @@ pub fn apply_resize_cursor(state: &mut SaveFileViewerState, x: f32) {
     };
     let new_width = (drag.anchor_width + (x - anchor_x)).clamp(COL_WIDTH_MIN, COL_WIDTH_MAX);
 
-    match drag.key {
-        TableKey::Map(map, kind) => {
-            if let Some(ts) = state
-                .maps_table_states
-                .get_mut(map)
-                .and_then(|m| m.get_mut(&kind))
-                && let Some(w) = ts.column_widths.get_mut(drag.col)
-            {
-                *w = new_width;
-            }
-        }
-        TableKey::Inventory(cat) => {
-            if let Some(ts) = state.inventory_table_states.get_mut(&cat)
-                && let Some(w) = ts.column_widths.get_mut(drag.col)
-            {
-                *w = new_width;
-            }
-        }
-        TableKey::Character(kind) => {
-            if let Some(ts) = state.character_table_states.get_mut(&kind)
-                && let Some(w) = ts.column_widths.get_mut(drag.col)
-            {
-                *w = new_width;
-            }
-        }
-        TableKey::Events => {
-            if let Some(w) = state.events_table_state.column_widths.get_mut(drag.col) {
-                *w = new_width;
-            }
-        }
-        TableKey::Journal(section) => {
-            if let Some(ts) = state.journal_table_states.get_mut(&section)
-                && let Some(w) = ts.column_widths.get_mut(drag.col)
-            {
-                *w = new_width;
-            }
-        }
-        TableKey::Waypoints => {
-            if let Some(w) = state.waypoint_table_state.column_widths.get_mut(drag.col) {
-                *w = new_width;
-            }
-        }
-        TableKey::WalkMilestones => {
-            if let Some(w) = state
-                .walk_milestone_table_state
-                .column_widths
-                .get_mut(drag.col)
-            {
-                *w = new_width;
-            }
-        }
-        TableKey::WalkCompletions => {
-            if let Some(w) = state
-                .walk_completion_table_state
-                .column_widths
-                .get_mut(drag.col)
-            {
-                *w = new_width;
-            }
-        }
+    let key = drag.key;
+    let col = drag.col;
+    if let Some(ts) = super::filter::table_state_mut(state, key)
+        && let Some(w) = ts.column_widths.get_mut(col)
+    {
+        *w = new_width;
     }
 }
 
@@ -108,6 +53,7 @@ pub fn maps_table_indices(cache: &MapsDisplayCaches, kind: MapsTableKind) -> &[u
         MapsTableKind::Edit => &cache.draw_items_edit_indices,
         MapsTableKind::Misc => &cache.draw_items_misc_indices,
         MapsTableKind::Event => &cache.draw_items_event_indices,
+        MapsTableKind::PendingPlacements => &cache.pending_placements_indices,
     }
 }
 
@@ -129,15 +75,19 @@ pub fn maps_table_data(
         MapsTableKind::Edit => (&cache.draw_items_edit, &mut cache.draw_items_edit_indices),
         MapsTableKind::Misc => (&cache.draw_items_misc, &mut cache.draw_items_misc_indices),
         MapsTableKind::Event => (&cache.draw_items_event, &mut cache.draw_items_event_indices),
+        MapsTableKind::PendingPlacements => (
+            &cache.pending_placements,
+            &mut cache.pending_placements_indices,
+        ),
     }
 }
 
 /// Return the (immutable rows, mutable indices) pair for a given character
 /// table kind. The two borrows are disjoint fields of the two HashMaps.
 pub fn character_table_data<'a>(
-    cache: &'a mut HashMap<CharacterTableKind, Vec<Vec<String>>>,
-    indices: &'a mut HashMap<CharacterTableKind, Vec<usize>>,
-    kind: CharacterTableKind,
+    cache: &'a mut HashMap<SlotTableKind, Vec<Vec<String>>>,
+    indices: &'a mut HashMap<SlotTableKind, Vec<usize>>,
+    kind: SlotTableKind,
 ) -> (&'a [Vec<String>], &'a mut Vec<usize>) {
     let rows = cache.get(&kind).map(|v| &v[..]).unwrap_or(&[]);
     let idx = indices.get_mut(&kind).expect("character indices missing");
@@ -204,6 +154,177 @@ pub fn maps_table_rows(cache: &MapsDisplayCaches, kind: MapsTableKind) -> &[Vec<
         MapsTableKind::Edit => &cache.draw_items_edit,
         MapsTableKind::Misc => &cache.draw_items_misc,
         MapsTableKind::Event => &cache.draw_items_event,
+        MapsTableKind::PendingPlacements => &cache.pending_placements,
+    }
+}
+
+/// Build the display rows for one inventory category. The column order matches
+/// `InventoryCategory::default_columns` exactly (including the reserved-word
+/// columns the table still displays).
+pub fn inventory_rows(
+    cat: InventoryCategory,
+    inv: &dispel_core::references::save_file::InventoryData,
+) -> Vec<Vec<String>> {
+    match cat {
+        InventoryCategory::Weapon => inv
+            .weapon_items
+            .iter()
+            .map(|i| {
+                vec![
+                    i.name.clone(),
+                    i.description.clone(),
+                    i.base_price.to_string(),
+                    i.weapon_item_id.to_string(),
+                    i.health_points.to_string(),
+                    i.mana_points.to_string(),
+                    i.strength.to_string(),
+                    i.agility.to_string(),
+                    i.wisdom.to_string(),
+                    i.constitution.to_string(),
+                    i.to_dodge.to_string(),
+                    i.to_hit.to_string(),
+                    i.attack.to_string(),
+                    i.defense.to_string(),
+                    i.magical_strength.to_string(),
+                    i.modification_budget.to_string(),
+                    i.weapon_proc.to_string(),
+                    i.req_strength.to_string(),
+                    i.req_agility.to_string(),
+                    i.req_wisdom.to_string(),
+                    i.req_constitution.to_string(),
+                    i.item_category.to_string(),
+                    i.inventory_instance_id.to_string(),
+                ]
+            })
+            .collect(),
+        InventoryCategory::Heal => inv
+            .heal_items
+            .iter()
+            .map(|i| {
+                vec![
+                    i.name.clone(),
+                    i.description.clone(),
+                    i.base_price.to_string(),
+                    i.heal_item_id.to_string(),
+                    i.health_points.to_string(),
+                    i.mana_points.to_string(),
+                    i.restore_full_health.to_string(),
+                    i.restore_full_mana.to_string(),
+                    i.poison_heal.to_string(),
+                    i.cures_paralysis.to_string(),
+                    i.polimorph_heal.to_string(),
+                    i.reserved_0xf9.to_string(),
+                    i.item_category.to_string(),
+                    i.inventory_record_index.to_string(),
+                    hex_bytes(&i.reserved_runtime_bytes),
+                ]
+            })
+            .collect(),
+        InventoryCategory::Edit => inv
+            .edit_items
+            .iter()
+            .map(|i| {
+                vec![
+                    i.name.clone(),
+                    i.description.clone(),
+                    i.base_price.to_string(),
+                    i.edit_item_id.to_string(),
+                    i.health_points.to_string(),
+                    i.mana_points.to_string(),
+                    i.strength.to_string(),
+                    i.agility.to_string(),
+                    i.wisdom.to_string(),
+                    i.constitution.to_string(),
+                    i.to_dodge.to_string(),
+                    i.to_hit.to_string(),
+                    i.offense.to_string(),
+                    i.defense.to_string(),
+                    i.magical_power.to_string(),
+                    i.modification_cost.to_string(),
+                    i.reserved_0x108.to_string(),
+                    i.modifies_item.to_string(),
+                    i.additional_effect.to_string(),
+                    i.item_category.to_string(),
+                    i.inventory_record_index.to_string(),
+                ]
+            })
+            .collect(),
+        InventoryCategory::Event => inv
+            .event_items
+            .iter()
+            .map(|i| {
+                vec![
+                    i.name.clone(),
+                    i.description.clone(),
+                    i.base_price.to_string(),
+                    i.event_item_id.to_string(),
+                    i.item_category.to_string(),
+                    i.inventory_record_index.to_string(),
+                ]
+            })
+            .collect(),
+        InventoryCategory::Misc => inv
+            .misc_items
+            .iter()
+            .map(|i| {
+                vec![
+                    i.name.clone(),
+                    i.description.clone(),
+                    i.base_price.to_string(),
+                    i.unassigned_word.to_string(),
+                    i.misc_item_id.to_string(),
+                    i.item_category.to_string(),
+                    i.inventory_record_index.to_string(),
+                    i.inventory_instance_id.to_string(),
+                ]
+            })
+            .collect(),
+    }
+}
+
+/// Build the display rows for one character slot table (column order matches
+/// `SlotTableKind::default_columns`).
+pub fn character_rows(
+    kind: SlotTableKind,
+    slots: &dispel_core::references::save_file::InventorySlots,
+) -> Vec<Vec<String>> {
+    match kind {
+        SlotTableKind::Equipment => slots
+            .equipped_equipment
+            .iter()
+            .map(|s| {
+                vec![
+                    s.panel_slot_marker.to_string(),
+                    s.weapon_catalog_index.to_string(),
+                    s.weapon_inventory_instance_id.to_string(),
+                ]
+            })
+            .collect(),
+        SlotTableKind::BeltPotions => slots
+            .belt_potions
+            .iter()
+            .map(|s| {
+                vec![
+                    s.item_category.to_string(),
+                    s.item_catalog_index.to_string(),
+                    s.icon_x.to_string(),
+                    s.icon_y.to_string(),
+                ]
+            })
+            .collect(),
+        SlotTableKind::InventoryPlacement => slots
+            .inventory_placement
+            .iter()
+            .map(|e| {
+                vec![
+                    e.item_category.to_string(),
+                    e.item_catalog_index.to_string(),
+                    e.icon_x.to_string(),
+                    e.icon_y.to_string(),
+                    e.item_instance_index.to_string(),
+                ]
+            })
+            .collect(),
     }
 }
 

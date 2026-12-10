@@ -124,9 +124,9 @@ pub struct MagicSpell {
     #[extractor(primitive(type = "u32"))]
     pub cast_duration: u32,
 
-    /// Index into the animation data table, resolved to a pointer by the
-    /// game loader after reading the file. The raw value (typically 1)
-    /// is reinterpreted as a runtime pointer by the combat engine.
+    /// Index into the animation data table, not a direct value: the stored
+    /// number (typically 1) selects the entry the combat logic uses for the
+    /// spell's animation.
     #[extractor(primitive(type = "u32"))]
     pub animation_data_index: u32,
 

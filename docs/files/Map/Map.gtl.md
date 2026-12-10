@@ -49,9 +49,8 @@ The ground pass copies 32 rows without filtering. The tool draws RGB(0,0,0) pixe
 
 ## Relationship to `.map` Files
 
-Each tile in a `.map` file's Tile & Access block encodes a GTL index in bits 10–24 of the packed u32. The renderer blits
-from
-`gtl_base + index × 2048` (one 32×32 RGB565 tile).
+Each tile in a `.map` file's Tile & Access block encodes a GTL index in bits 10–24 of the packed u32. The renderer reads
+from byte offset `index × 2048` in the `.gtl` file (one 32×32 RGB565 tile).
 
 ## Related Files
 

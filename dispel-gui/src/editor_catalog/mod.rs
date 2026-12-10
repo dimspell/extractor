@@ -26,8 +26,8 @@
 
 use crate::editor_registry::LifecycleFns;
 use crate::editor_registry::{
-    lc_box_undo, lc_fog_map, lc_hash_map, lc_none, lc_owned, lc_owned_box, lc_sprite_map,
-    lc_standard, lc_standard_and, lc_standard_no_history, lc_tabbed,
+    lc_box_undo, lc_fog_map, lc_hash_map, lc_hash_map_history, lc_none, lc_owned, lc_owned_box,
+    lc_sprite_map, lc_standard, lc_standard_and, lc_standard_no_history, lc_tabbed,
 };
 use crate::message::{Message, MessageExt};
 
@@ -473,14 +473,22 @@ define_editor_catalog! {
         extract: None,
         lifecycle: lc_owned!(localization_manager),
     },
-    /// Read-only save-file viewer (.sav), one per tab.
+    /// Save-file viewer/editor (.sav), one per tab.
     SaveFileViewer {
         view: Some(crate::editors::save_file_viewer::view as ViewFn),
-        save: None,
+        save: Some(|_t: usize| {
+            Message::save_file_viewer(crate::editors::save_file_viewer::SaveFileViewerMessage::Save)
+        }),
         load: None, // opened by explicit file path (custom async parse in app.rs)
-        sheet: None,
+        // Not a generic spreadsheet, but it answers the navigation messages
+        // (arrow / Home / End row movement) like one.
+        sheet: Some(|sm| {
+            Message::save_file_viewer(
+                crate::editors::save_file_viewer::SaveFileViewerMessage::Spreadsheet(sm),
+            )
+        }),
         extract: None,
-        lifecycle: lc_hash_map!(save_file_viewers),
+        lifecycle: lc_hash_map_history!(save_file_viewers),
     },
     /// Save-slot manager (Save.ifo).
     SaveIfoEditor {

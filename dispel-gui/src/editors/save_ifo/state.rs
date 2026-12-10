@@ -28,8 +28,8 @@ pub struct EditorData {
 #[derive(Debug, Clone, Default)]
 pub struct TailBuffers {
     pub game_version: String,
-    pub game_tmp_key: String,
-    pub map_id: String,
+    pub all_map_ini_id: String,
+    pub entrance_row_index: String,
     pub reserved: String,
     pub journal_strides: [String; 4],
 }
@@ -90,8 +90,8 @@ impl SaveIfoEditorState {
         let ifo = &data.ifo;
         self.tail_buffers = TailBuffers {
             game_version: ifo.game_version.to_string(),
-            game_tmp_key: ifo.game_tmp_key.to_string(),
-            map_id: ifo.map_id.to_string(),
+            all_map_ini_id: ifo.all_map_ini_id.to_string(),
+            entrance_row_index: ifo.entrance_row_index.to_string(),
             reserved: ifo.reserved.to_string(),
             journal_strides: ifo.journal_strides.map(|v| v.to_string()),
         };
@@ -101,8 +101,8 @@ impl SaveIfoEditorState {
     pub fn field_value(ifo: &SaveIfo, path: &str) -> Option<String> {
         match path {
             "tail.game_version" => Some(ifo.game_version.to_string()),
-            "tail.game_tmp_key" => Some(ifo.game_tmp_key.to_string()),
-            "tail.map_id" => Some(ifo.map_id.to_string()),
+            "tail.all_map_ini_id" => Some(ifo.all_map_ini_id.to_string()),
+            "tail.entrance_row_index" => Some(ifo.entrance_row_index.to_string()),
             "tail.reserved" => Some(ifo.reserved.to_string()),
             other => {
                 let index = stride_index(other)?;
@@ -122,8 +122,8 @@ impl SaveIfoEditorState {
                 }
                 Err(_) => false,
             },
-            "tail.game_tmp_key" => Self::apply_u32(&mut ifo.game_tmp_key, value),
-            "tail.map_id" => Self::apply_u32(&mut ifo.map_id, value),
+            "tail.all_map_ini_id" => Self::apply_u32(&mut ifo.all_map_ini_id, value),
+            "tail.entrance_row_index" => Self::apply_u32(&mut ifo.entrance_row_index, value),
             "tail.reserved" => Self::apply_u32(&mut ifo.reserved, value),
             other => match stride_index(other) {
                 Some(i) if i < ifo.journal_strides.len() => {
@@ -173,8 +173,8 @@ impl SaveIfoEditorState {
     fn set_tail_buffer(&mut self, path: &str, value: String) {
         match path {
             "tail.game_version" => self.tail_buffers.game_version = value,
-            "tail.game_tmp_key" => self.tail_buffers.game_tmp_key = value,
-            "tail.map_id" => self.tail_buffers.map_id = value,
+            "tail.all_map_ini_id" => self.tail_buffers.all_map_ini_id = value,
+            "tail.entrance_row_index" => self.tail_buffers.entrance_row_index = value,
             "tail.reserved" => self.tail_buffers.reserved = value,
             other => {
                 if let Some(i) = stride_index(other)
@@ -244,8 +244,8 @@ mod tests {
         editor.load_completed(
             Vec::new(),
             SaveIfo {
-                game_tmp_key: 6,
-                map_id: 12,
+                all_map_ini_id: 6,
+                entrance_row_index: 12,
                 ..SaveIfo::default()
             },
         );
@@ -255,9 +255,9 @@ mod tests {
     #[test]
     fn test_field_change_updates_model_and_marks_dirty() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.map_id".into(), "13".into());
+        editor.update_field("tail.entrance_row_index".into(), "13".into());
         let data = editor.data.as_ref().unwrap();
-        assert_eq!(data.ifo.map_id, 13);
+        assert_eq!(data.ifo.entrance_row_index, 13);
         assert!(data.dirty);
         assert!(editor.edit_history.can_undo());
     }
@@ -265,8 +265,8 @@ mod tests {
     #[test]
     fn test_field_change_invalid_value_is_rejected() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.map_id".into(), "abc".into());
-        assert_eq!(editor.data.as_ref().unwrap().ifo.map_id, 12);
+        editor.update_field("tail.entrance_row_index".into(), "abc".into());
+        assert_eq!(editor.data.as_ref().unwrap().ifo.entrance_row_index, 12);
         assert!(!editor.data.as_ref().unwrap().dirty);
         assert!(!editor.edit_history.can_undo());
         assert!(editor.status_msg.contains("Invalid value"));
@@ -275,11 +275,11 @@ mod tests {
     #[test]
     fn test_undo_reverts_tail_field_and_buffer() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.game_tmp_key".into(), "99".into());
+        editor.update_field("tail.all_map_ini_id".into(), "99".into());
         let msg = editor.undo();
         assert!(msg.is_some());
-        assert_eq!(editor.data.as_ref().unwrap().ifo.game_tmp_key, 6);
-        assert_eq!(editor.tail_buffers.game_tmp_key, "6");
+        assert_eq!(editor.data.as_ref().unwrap().ifo.all_map_ini_id, 6);
+        assert_eq!(editor.tail_buffers.all_map_ini_id, "6");
     }
 
     #[test]
@@ -295,29 +295,29 @@ mod tests {
     #[test]
     fn test_no_change_skips_history() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.map_id".into(), "12".into());
+        editor.update_field("tail.entrance_row_index".into(), "12".into());
         assert!(!editor.edit_history.can_undo());
     }
 
     #[test]
     fn test_load_completed_resets_history_and_dirty() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.map_id".into(), "20".into());
+        editor.update_field("tail.entrance_row_index".into(), "20".into());
         editor.load_completed(Vec::new(), SaveIfo::default());
         assert!(!editor.data.as_ref().unwrap().dirty);
         assert!(!editor.edit_history.can_undo());
-        assert_eq!(editor.tail_buffers.map_id, "0");
+        assert_eq!(editor.tail_buffers.entrance_row_index, "0");
     }
 
     #[test]
     fn swapdone_preserves_unsaved_tail_edits() {
         let mut editor = editor_with_data();
-        editor.update_field("tail.map_id".into(), "99".into());
+        editor.update_field("tail.entrance_row_index".into(), "99".into());
 
         // Fresh on-disk state after a swap: different slots, different tail.
         let mut fresh = SaveIfo {
-            game_tmp_key: 7,
-            map_id: 55,
+            all_map_ini_id: 7,
+            entrance_row_index: 55,
             ..SaveIfo::default()
         };
         fresh.slots[0].flags = [1, 0, 0, 0];
@@ -330,8 +330,8 @@ mod tests {
             day: 1,
             hour: 2,
             minute: 3,
-            game_tmp_key: Some(7),
-            map_id: Some(55),
+            all_map_ini_id: Some(7),
+            entrance_row_index: Some(55),
         }];
 
         editor.apply_swapped(summaries, fresh);
@@ -342,8 +342,8 @@ mod tests {
         assert_eq!(data.summaries.len(), 1);
         assert_eq!(data.summaries[0].month, 9);
         // …but unsaved tail edits survive.
-        assert_eq!(data.ifo.map_id, 99);
+        assert_eq!(data.ifo.entrance_row_index, 99);
         assert!(data.dirty);
-        assert_eq!(editor.tail_buffers.map_id, "99");
+        assert_eq!(editor.tail_buffers.entrance_row_index, "99");
     }
 }

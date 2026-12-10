@@ -117,8 +117,8 @@ fn slot_header_row() -> Element<'static, Message> {
         header_cell("Used", 50.0),
         header_cell("Save file", 90.0),
         header_cell("Saved at", 110.0),
-        header_cell("Tmp key", 70.0),
-        header_cell("Map id", 70.0),
+        header_cell("AllMap id", 70.0),
+        header_cell("Entrance row", 70.0),
         header_cell("Swap", 80.0),
     ]
     .spacing(6)
@@ -189,8 +189,8 @@ fn slot_row(index: usize, summary: &dispel_core::SlotSummary) -> Element<'static
         ),
         sav_cell(summary),
         cell(saved_at_text(summary), 110.0),
-        cell(opt(summary.game_tmp_key), 70.0),
-        cell(opt(summary.map_id), 70.0),
+        cell(opt(summary.all_map_ini_id), 70.0),
+        cell(opt(summary.entrance_row_index), 70.0),
         row![
             swap_button(Icon::ChevronUp, index, index.wrapping_sub(1)),
             swap_button(Icon::ChevronDown, index, index + 1),
@@ -245,8 +245,12 @@ fn tail_section(editor: &SaveIfoEditorState) -> Element<'_, Message> {
     column![
         text("Global state").size(16),
         labeled_input("Game version", &buffers.game_version, "tail.game_version"),
-        labeled_input("Tmp key", &buffers.game_tmp_key, "tail.game_tmp_key"),
-        labeled_input("Map id", &buffers.map_id, "tail.map_id"),
+        labeled_input("AllMap id", &buffers.all_map_ini_id, "tail.all_map_ini_id"),
+        labeled_input(
+            "Entrance row",
+            &buffers.entrance_row_index,
+            "tail.entrance_row_index"
+        ),
         labeled_input("Reserved", &buffers.reserved, "tail.reserved"),
         strides,
     ]

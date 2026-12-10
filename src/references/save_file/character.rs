@@ -1,39 +1,52 @@
-use crate::references::extractor::read_null_terminated_windows_1250;
+use super::codec::{read_fixed_string, write_fixed_string};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use dispel_macros::BinaryRecord;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::io::{Read, Write};
+
+/// Read karma as a signed value, reinterpreting legacy unsigned words.
+fn read_karma<'de, D>(deserializer: D) -> Result<i16, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = i64::deserialize(deserializer)?;
+    if value > i16::MAX as i64 {
+        Ok((value - 65536) as i16)
+    } else {
+        Ok(value as i16)
+    }
+}
 
 pub(super) const SPRITE_PATH_COUNT: usize = 4;
 pub(super) const SPRITE_PATH_SIZE: usize = 60;
 pub(super) const CHARACTER_DATA_SIZE: usize = 112;
 pub(super) const CHARACTER_IDENTITY_SIZE: usize = 35;
+const PLAYER_NAME_SIZE: usize = 11;
+const PLAYER_CLASS_NAME_SIZE: usize = 20;
 pub(super) const LEARNED_SPELL_COUNT: usize = 41;
 const WAYPOINT_SIZE: usize = 8;
 
-pub(super) fn read_sprite_paths<R: Read>(reader: &mut R) -> std::io::Result<Vec<String>> {
+pub(super) fn read_sprite_paths<R: Read>(
+    reader: &mut R,
+) -> std::io::Result<(Vec<String>, Vec<Vec<u8>>)> {
     let mut paths = Vec::with_capacity(SPRITE_PATH_COUNT);
+    let mut raw = Vec::with_capacity(SPRITE_PATH_COUNT);
     for _ in 0..SPRITE_PATH_COUNT {
-        let mut buffer = [0u8; SPRITE_PATH_SIZE];
-        reader.read_exact(&mut buffer)?;
-        paths.push(
-            read_null_terminated_windows_1250(&buffer)
-                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?,
-        );
+        let (path, bytes) = read_fixed_string(reader, SPRITE_PATH_SIZE)?;
+        paths.push(path);
+        raw.push(bytes);
     }
-    Ok(paths)
+    Ok((paths, raw))
 }
 
 pub(super) fn write_sprite_paths<W: Write>(
     paths: &[String],
+    raw: &[Vec<u8>],
     writer: &mut W,
 ) -> std::io::Result<()> {
-    for path in paths {
-        let mut buffer = [0u8; SPRITE_PATH_SIZE];
-        let (encoded, _, _) = encoding_rs::WINDOWS_1250.encode(path);
-        let len = encoded.len().min(buffer.len());
-        buffer[..len].copy_from_slice(&encoded[..len]);
-        writer.write_all(&buffer)?;
+    for (index, path) in paths.iter().enumerate() {
+        let cached = raw.get(index).map(Vec::as_slice).unwrap_or(&[]);
+        write_fixed_string(writer, path, cached, SPRITE_PATH_SIZE)?;
     }
     Ok(())
 }
@@ -43,7 +56,7 @@ pub(super) fn write_sprite_paths<W: Write>(
 ///
 /// Layout:
 ///   `[script_event_active u32][armor_display_mode u32]
-///    [position_x: i16][position_y: i16]
+///    [screen_anchor_x: i16][screen_anchor_y: i16]
 ///    [is_moving u8][tile_value_under_player u8][busy_event_flag u8]
 ///    [target_tile_value u8][sub_action_state u8][selected_spell_id u8]
 ///    [attack_anim_frame i16][attack_action_state u8][action_mode u8]
@@ -53,13 +66,13 @@ pub(super) fn write_sprite_paths<W: Write>(
 ///    [clickable_item_count u8][active_status_effect u8][pending_status_effect u8]
 ///    [poison_tick_interval i16][poison_tick_counter i16]
 ///    [strength u16][agility u16][wisdom u16][constitution u16]
-///    [morale u16][hp_cur u16][hp_max u16][mp_cur u16][mp_max u16]
+///    [karma u16][hp_cur u16][hp_max u16][mp_cur u16][mp_max u16]
 ///    [xp u32][level u8][unspent_stat_points u8][gold u32][offense u16][defense u16]
 ///    [dodge u8][hit u8][magic_power u16][attack_mod u8]
-///    [thievery u8][lockpick u8][haggle u8][perception u8][traps u8]
+///    [thievery u8][lockpick u8][haggle u8][polearms_proficiency_seed u8][wizardry_proficiency_seed u8]
 ///    [sword_lv u8][sword_kills u16][axe_lv u8][axe_kills u16]
-///    [archery_lv u8][archery_kills u16][polearm_lv u8][polearm_kills u16]
-///    [magic_lv u8][magic_kills u16][holy_lv u8][holy_kills u16]
+///    [archery_lv u8][archery_experience u16][polearm_lv u8][polearm_experience u16]
+///    [magic_lv u8][magic_experience u16][holy_lv u8][holy_kills u16]
 ///    [dark_lv u8][dark_kills u16]
 ///    [cached_tile_value u16][combat_action_state u8][reserved_05c u16]
 ///    [reserved_05d u16][ui_hover_active u8][status_effect_stack u8]`
@@ -174,7 +187,10 @@ pub struct CharacterData {
     pub agility: u16,
     pub wisdom: u16,
     pub constitution: u16,
-    pub morale: u16,
+    /// Karma stored as a signed word. Legacy JSON above 32767 is reinterpreted
+    /// as a negative value on load.
+    #[serde(deserialize_with = "read_karma")]
+    pub karma: i16,
     pub hp_current: u16,
     pub hp_maximum: u16,
     pub mp_current: u16,
@@ -196,27 +212,27 @@ pub struct CharacterData {
     pub attack_modifier: u8,
 
     // ── Skills (5 × u8) ──
-    pub pickpocketing: u8,
-    pub lockpicking: u8,
-    pub haggling: u8,
-    pub perception: u8,
-    pub traps: u8,
+    pub swords_proficiency_seed: u8,
+    pub axes_proficiency_seed: u8,
+    pub bows_proficiency_seed: u8,
+    pub polearms_proficiency_seed: u8,
+    pub wizardry_proficiency_seed: u8,
 
     // ── Weapon skills (7 types × {level: u8, kills: u16}) ──
     pub swords_level: u8,
-    pub swords_kills: u16,
+    pub swords_experience: u16,
     pub axes_level: u8,
-    pub axes_kills: u16,
+    pub axes_experience: u16,
     pub archery_level: u8,
-    pub archery_kills: u16,
+    pub archery_experience: u16,
     pub polearm_level: u8,
-    pub polearm_kills: u16,
+    pub polearm_experience: u16,
     pub magic_level: u8,
-    pub magic_kills: u16,
+    pub magic_experience: u16,
     pub holy_magic_level: u8,
-    pub holy_magic_kills: u16,
+    pub holy_magic_experience: u16,
     pub dark_magic_level: u8,
-    pub dark_magic_kills: u16,
+    pub dark_magic_experience: u16,
 
     /// Tile value cached by the pathfinder while planning a move.
     pub cached_tile_value: u16,
@@ -394,16 +410,16 @@ pub struct CharacterState {
     pub reserved_500: u32,
 
     /// Current step of the action in progress.
-    pub action_current_step: u32,
+    pub animation_step_index: u32,
 
     /// Total steps of the action in progress.
-    pub action_total_steps: u32,
+    pub animation_step_limit: u32,
 
     /// Character map position (tile X).
-    pub position_x: u32,
+    pub screen_anchor_x: u32,
 
     /// Character map position (tile Y).
-    pub position_y: u32,
+    pub screen_anchor_y: u32,
 }
 
 impl CharacterState {
@@ -418,8 +434,14 @@ impl CharacterState {
         let waypoint_index = reader.read_u32::<LittleEndian>()?;
         let waypoint_count = reader.read_u32::<LittleEndian>()?;
 
-        let mut waypoint_data = vec![0u8; waypoint_count as usize * WAYPOINT_SIZE];
-        reader.read_exact(&mut waypoint_data)?;
+        // Read waypoints one record at a time: the count is untrusted, so it
+        // must not drive a preallocation before the bytes are read.
+        let mut waypoint_data = Vec::new();
+        let mut waypoint_record = [0u8; WAYPOINT_SIZE];
+        for _ in 0..waypoint_count {
+            reader.read_exact(&mut waypoint_record)?;
+            waypoint_data.extend_from_slice(&waypoint_record);
+        }
 
         let move_requested = reader.read_u8()?;
         let click_target_x = reader.read_u32::<LittleEndian>()?;
@@ -555,21 +577,58 @@ pub struct CharacterIdentity {
     #[binary_record(string(encoding = "WINDOWS-1250", size = 11))]
     pub player_name: String,
     /// Player class ID.
-    pub player_class_id: u16,
+    pub base_class_id: u16,
     /// Player class name (20-byte WINDOWS-1250 null-terminated).
     #[binary_record(string(encoding = "WINDOWS-1250", size = 20))]
-    pub player_class_name: String,
+    pub rank_title: String,
     /// UI index of the currently selected spell, derived from the spell ID
     /// and used by the renderer to position the spell bar.
     pub selected_spell_ui_index: u16,
 }
 
 impl CharacterIdentity {
-    pub(super) fn read_from<R: Read>(reader: &mut R) -> std::io::Result<Self> {
-        let mut identity = [0u8; CHARACTER_IDENTITY_SIZE];
-        reader.read_exact(&mut identity)?;
-        Self::parse(&identity)
+    pub(super) fn read_from<R: Read>(reader: &mut R) -> std::io::Result<(Self, Vec<u8>, Vec<u8>)> {
+        let (player_name, player_name_bytes) = read_fixed_string(reader, PLAYER_NAME_SIZE)?;
+        let base_class_id = reader.read_u16::<LittleEndian>()?;
+        let (rank_title, player_class_name_bytes) =
+            read_fixed_string(reader, PLAYER_CLASS_NAME_SIZE)?;
+        let selected_spell_ui_index = reader.read_u16::<LittleEndian>()?;
+        Ok((
+            Self {
+                player_name,
+                base_class_id,
+                rank_title,
+                selected_spell_ui_index,
+            },
+            player_name_bytes,
+            player_class_name_bytes,
+        ))
     }
+}
+
+/// Write the identity block with cached fixed-width string buffers.
+pub(super) fn write_character_identity<W: Write>(
+    identity: &CharacterIdentity,
+    player_name_raw: &[u8],
+    player_class_name_raw: &[u8],
+    writer: &mut W,
+) -> std::io::Result<()> {
+    let mut bytes = Vec::with_capacity(CHARACTER_IDENTITY_SIZE);
+    write_fixed_string(
+        &mut bytes,
+        &identity.player_name,
+        player_name_raw,
+        PLAYER_NAME_SIZE,
+    )?;
+    bytes.write_u16::<LittleEndian>(identity.base_class_id)?;
+    write_fixed_string(
+        &mut bytes,
+        &identity.rank_title,
+        player_class_name_raw,
+        PLAYER_CLASS_NAME_SIZE,
+    )?;
+    bytes.write_u16::<LittleEndian>(identity.selected_spell_ui_index)?;
+    writer.write_all(&bytes)
 }
 
 /// Learned spells block (41 bytes).

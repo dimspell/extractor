@@ -24,9 +24,9 @@ pub struct SaveIfo {
     /// The game version as a float, e.g. 1.30.
     pub game_version: f32,
     /// Key of this session's payload inside the `game.tmp` append-log.
-    pub game_tmp_key: u32,
+    pub all_map_ini_id: u32,
     /// Map/world id that was active when the game was last saved.
-    pub map_id: u32,
+    pub entrance_row_index: u32,
     /// Reserved word; observed zero in all known files.
     pub reserved: u32,
     /// Per-journal record strides used when traversing `game.tmp`.
@@ -38,8 +38,8 @@ impl Default for SaveIfo {
         Self {
             slots: vec![SaveSlotInfo::default(); SLOT_COUNT],
             game_version: 0.0,
-            game_tmp_key: 0,
-            map_id: 0,
+            all_map_ini_id: 0,
+            entrance_row_index: 0,
             reserved: 0,
             journal_strides: [0; 4],
         }
@@ -102,8 +102,8 @@ impl SaveIfo {
         }
 
         let game_version = cursor.read_f32::<LittleEndian>()?;
-        let game_tmp_key = cursor.read_u32::<LittleEndian>()?;
-        let map_id = cursor.read_u32::<LittleEndian>()?;
+        let all_map_ini_id = cursor.read_u32::<LittleEndian>()?;
+        let entrance_row_index = cursor.read_u32::<LittleEndian>()?;
         let reserved = cursor.read_u32::<LittleEndian>()?;
         let mut journal_strides = [0u32; 4];
         for count in journal_strides.iter_mut() {
@@ -124,8 +124,8 @@ impl SaveIfo {
         Ok(SaveIfo {
             slots,
             game_version,
-            game_tmp_key,
-            map_id,
+            all_map_ini_id,
+            entrance_row_index,
             reserved,
             journal_strides,
         })
@@ -152,8 +152,8 @@ impl SaveIfo {
             writer.write_all(&slot.flags)?;
         }
         writer.write_f32::<LittleEndian>(self.game_version)?;
-        writer.write_u32::<LittleEndian>(self.game_tmp_key)?;
-        writer.write_u32::<LittleEndian>(self.map_id)?;
+        writer.write_u32::<LittleEndian>(self.all_map_ini_id)?;
+        writer.write_u32::<LittleEndian>(self.entrance_row_index)?;
         writer.write_u32::<LittleEndian>(self.reserved)?;
         for count in &self.journal_strides {
             writer.write_u32::<LittleEndian>(*count)?;
@@ -183,6 +183,31 @@ impl Extractor for SaveIfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_renamed_tail_keys_keep_bytes() {
+        let ifo = SaveIfo {
+            all_map_ini_id: 0x1111_2222,
+            entrance_row_index: 0x3333_4444,
+            ..Default::default()
+        };
+        let mut original = Vec::new();
+        ifo.write_to(&mut original).unwrap();
+
+        let value = serde_json::json!({
+            "slots": ifo.slots,
+            "game_version": ifo.game_version,
+            "all_map_ini_id": ifo.all_map_ini_id,
+            "entrance_row_index": ifo.entrance_row_index,
+            "reserved": ifo.reserved,
+            "journal_strides": ifo.journal_strides,
+        });
+        let renamed: SaveIfo = serde_json::from_value(value).unwrap();
+
+        let mut output = Vec::new();
+        renamed.write_to(&mut output).unwrap();
+        assert_eq!(output, original);
+    }
 
     #[test]
     fn test_journal_strides_key_deserializes() {

@@ -258,6 +258,42 @@ macro_rules! lc_hash_map {
 }
 pub(crate) use lc_hash_map;
 
+/// Per-tab `HashMap` whose state has an `EditHistory` and `undo_edit` /
+/// `redo_edit` methods (save-file viewer).
+macro_rules! lc_hash_map_history {
+    ($field:ident) => {
+        crate::editor_registry::LifecycleFns {
+            has_undo: true,
+            has_history: true,
+            has_tab_state: true,
+            undo_redo: |r: &mut crate::editor_registry::EditorRegistry,
+                        tab: usize,
+                        _lookups: &crate::editor_registry::Lookups,
+                        op: crate::editor_registry::UndoRedoOp| {
+                r.$field.get_mut(&tab).and_then(|state| match op {
+                    crate::editor_registry::UndoRedoOp::Undo => state.undo_edit(),
+                    crate::editor_registry::UndoRedoOp::Redo => state.redo_edit(),
+                })
+            },
+            remove_tab: |r: &mut crate::editor_registry::EditorRegistry, tab: usize| {
+                r.$field.remove(&tab);
+            },
+            clear_tabs: |r: &mut crate::editor_registry::EditorRegistry| {
+                r.$field.clear();
+            },
+            edit_history: |r: &crate::editor_registry::EditorRegistry,
+                           tab: usize|
+             -> Option<&crate::components::edit_history::EditHistory> {
+                r.$field.get(&tab).map(|state| &state.edit_history)
+            },
+            clear: |r: &mut crate::editor_registry::EditorRegistry| {
+                r.$field.clear();
+            },
+        }
+    };
+}
+pub(crate) use lc_hash_map_history;
+
 /// Per-tab `HashMap` with snapshot-based undo (SpriteViewer).
 macro_rules! lc_sprite_map {
     ($field:ident) => {

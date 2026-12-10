@@ -1,5 +1,6 @@
 use super::codec::{
-    CountWidth, read_counted_records, read_records, write_counted_records, write_records,
+    CountWidth, decode_fixed_string, read_counted_records, write_counted_records,
+    write_fixed_string,
 };
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use dispel_macros::BinaryRecord;
@@ -10,6 +11,8 @@ pub(super) const EVENT_COUNT: usize = 2_251;
 pub(super) const EVENT_RECORD_SIZE: usize = 284;
 pub(super) const POST_EVENTS_RECORD_SIZE: usize = 24;
 pub(super) const RECRUITABLE_COMPANION_COUNT: usize = 8;
+const EVENT_SCRIPT_NAME_SIZE: usize = 260;
+const EVENT_SCRIPT_NAME_OFFSET: usize = 12;
 
 /// Event-script definition and its saved runtime state (284 bytes).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, BinaryRecord)]
@@ -21,35 +24,65 @@ pub struct EventRecord {
     /// Dispatch rule:
     ///
     /// - `0` = once, unconditionally
-    /// - `1` = up to `execution_limit` times, unconditionally
+    /// - `1` = up to `quest_threshold` times, unconditionally
     /// - `2` = always, unconditionally
     /// - `3` = once, while the required event has not triggered
-    /// - `4` = up to `execution_limit` times, while the required event has not triggered
+    /// - `4` = up to `quest_threshold` times, while the required event has not triggered
     /// - `5` = always, while the required event has not triggered
     /// - `6` = once, after the required event has triggered
-    /// - `7` = up to `execution_limit` times, after the required event has triggered
+    /// - `7` = up to `quest_threshold` times, after the required event has triggered
     /// - `8` = always, after the required event has triggered
     pub event_type: u32,
     /// Event script filename, or an empty string when no script is assigned.
     #[binary_record(string(encoding = "WINDOWS-1250", size = 260))]
     pub script_filename: String,
     /// Maximum trigger count used by event types `1`, `4`, and `7`.
-    pub execution_limit: u32,
+    pub quest_threshold: u32,
     /// Number of times this event has started dispatching.
-    pub execution_count: u32,
+    pub quest_progress: u32,
     /// Whether this event has started dispatching (`0`=not triggered, `1`=triggered).
-    pub has_triggered: u32,
+    pub quest_satisfied: u32,
 }
 
-pub(super) fn read_events<R: Read>(reader: &mut R) -> std::io::Result<Vec<EventRecord>> {
-    read_records(reader, EVENT_COUNT, EVENT_RECORD_SIZE, EventRecord::parse)
+pub(super) fn read_events<R: Read>(
+    reader: &mut R,
+) -> std::io::Result<(Vec<EventRecord>, Vec<Vec<u8>>)> {
+    let mut records = Vec::with_capacity(EVENT_COUNT);
+    let mut raw_names = Vec::with_capacity(EVENT_COUNT);
+    let mut data = vec![0u8; EVENT_RECORD_SIZE];
+    for _ in 0..EVENT_COUNT {
+        reader.read_exact(&mut data)?;
+        let mut record = EventRecord::parse(&data)?;
+        let name =
+            &data[EVENT_SCRIPT_NAME_OFFSET..EVENT_SCRIPT_NAME_OFFSET + EVENT_SCRIPT_NAME_SIZE];
+        record.script_filename = decode_fixed_string(name)?;
+        raw_names.push(name.to_vec());
+        records.push(record);
+    }
+    Ok((records, raw_names))
 }
 
 pub(super) fn write_events<W: Write>(
     events: &[EventRecord],
+    raw_names: &[Vec<u8>],
     writer: &mut W,
 ) -> std::io::Result<()> {
-    write_records(writer, events, |event, writer| event.write(writer))
+    for (index, event) in events.iter().enumerate() {
+        let mut bytes = Vec::with_capacity(EVENT_RECORD_SIZE);
+        event.write(&mut bytes)?;
+        let cached = raw_names.get(index).map(Vec::as_slice).unwrap_or(&[]);
+        let mut name = Vec::with_capacity(EVENT_SCRIPT_NAME_SIZE);
+        write_fixed_string(
+            &mut name,
+            &event.script_filename,
+            cached,
+            EVENT_SCRIPT_NAME_SIZE,
+        )?;
+        bytes[EVENT_SCRIPT_NAME_OFFSET..EVENT_SCRIPT_NAME_OFFSET + EVENT_SCRIPT_NAME_SIZE]
+            .copy_from_slice(&name);
+        writer.write_all(&bytes)?;
+    }
+    Ok(())
 }
 
 /// Data block between events and journal sections.
@@ -84,7 +117,7 @@ pub struct PostEventsData {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct DismissedCompanionProgression {
     /// Whether retained progression exists (`0`=none, `1`=present).
-    pub is_saved: u8,
+    pub released: u8,
     /// Companion level when the progression was retained.
     pub companion_level: u8,
     /// Player level when the progression was retained.
@@ -117,7 +150,7 @@ impl PostEventsData {
         let mut dismissed_companion_progression =
             [DismissedCompanionProgression::default(); RECRUITABLE_COMPANION_COUNT];
         for progression in &mut dismissed_companion_progression {
-            progression.is_saved = reader.read_u8()?;
+            progression.released = reader.read_u8()?;
             progression.companion_level = reader.read_u8()?;
             progression.player_level = reader.read_u8()?;
         }
@@ -158,7 +191,7 @@ impl PostEventsData {
         }
 
         for progression in &self.dismissed_companion_progression {
-            writer.write_u8(progression.is_saved)?;
+            writer.write_u8(progression.released)?;
             writer.write_u8(progression.companion_level)?;
             writer.write_u8(progression.player_level)?;
         }
@@ -168,20 +201,21 @@ impl PostEventsData {
 
 /// A single 24-byte walk milestone record.
 ///
-/// Created when walk progress approaches the end of a path or an animation
-/// reaches its movement milestone.
+/// One entry of the footprint decal track, written once per committed walk
+/// step: `{ttl, dir, mirror, slot, x, y}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct WalkMilestoneRecord {
-    /// Countdown kind. `400`, or `10`/`100`/`200`/`300` while the walk
-    /// freshness countdown is active. Descending values, not an event id.
-    pub id: u32,
-    /// Walk direction (animation-step direction, 0-7).
-    pub direction: u32,
-    /// Character movement state (`0`=idle, `1`=walking).
-    pub state: u32,
-    /// Walk-type flag. `0` (which duplicates `direction`
-    /// into this slot); observed as `1`.
-    pub walk_type: u32,
+    /// Decal lifetime (ttl) bucket: `400` by default, `10`/`100`/`200`/`300`
+    /// freshness buckets (`100` for a fresh decal). Doubles as the draw ttl.
+    pub decal_ttl: u32,
+    /// Footprint group `0`-`4` indexing the authored groups in
+    /// `footprint.spr`; not a compass direction.
+    pub footprint_group: u32,
+    /// Entity mirror flag.
+    pub mirror_byte: u32,
+    /// Decal slot/variant selected by ground freshness (`0` duplicates the
+    /// footprint group; observed `1`).
+    pub decal_slot: u32,
     /// X coordinate.
     pub x: u32,
     /// Y coordinate.
@@ -190,17 +224,18 @@ pub struct WalkMilestoneRecord {
 
 /// A single 24-byte walk completion record.
 ///
-/// The record is created when the active path reaches its completion point.
+/// One entry of the gore decal track, written when an overlay completes:
+/// `{2000, dir, diagonal, character_index, x, y}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct WalkCompletionRecord {
-    /// Countdown kind. `2000` for a completed walk cycle; not an event id.
-    pub id: u32,
+    /// Task-queue tag: `2000` for a completed walk cycle; doubles as the gore
+    /// overlay ttl.
+    pub task_tag: u32,
     /// Normalized walk direction (0-3; walk directions 4-7 map to 0-3).
     pub direction: u32,
     /// Diagonal flag: `1` when the walk direction is diagonal.
     pub diagonal: u32,
-    /// Character index (`0` for party members; `0`-`2`
-    /// observed).
+    /// Character index (`0` for party members; `0`-`2` observed).
     pub character_index: u32,
     /// X coordinate.
     pub x: u32,
@@ -211,13 +246,18 @@ pub struct WalkCompletionRecord {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn test_walk_records_describe_countdown_kinds() {
+    fn test_walk_records_describe_decal_buckets() {
         let source = include_str!("events.rs");
         let docs = include_str!("../../../docs/files/SaveFile.md");
         for text in [source, docs] {
             assert!(
-                text.contains("countdown"),
-                "countdown description is missing"
+                text.to_ascii_lowercase().contains("decal"),
+                "decal description is missing"
+            );
+            let stale_claim = format!("{} kind", "countdown");
+            assert!(
+                !text.to_ascii_lowercase().contains(&stale_claim),
+                "the stale timing claim must be gone"
             );
             let stale_claim = format!("ascending {} counter", "global");
             assert!(

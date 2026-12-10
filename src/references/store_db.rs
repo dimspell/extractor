@@ -69,7 +69,7 @@ use dispel_macros::Localizable;
 ///
 /// - Format: `(type: i16, item_id: i16)` per slot, 4 bytes each
 /// - Terminated by `type == 0`
-/// - Max 15 products per shop (the game iterates `iVar4 < 0xf`)
+/// - Max 15 products per shop (the game walks the slots in a loop)
 ///
 /// # Field Categories
 ///

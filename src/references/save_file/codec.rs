@@ -16,11 +16,9 @@
 //! represent, and the reader refuses to return a model the writer could not
 //! reproduce. The following two conditions are not validated:
 //!
-//! * `game_tmp_blob_size` is preserved verbatim on read but recomputed as
-//!   `8 + maps.len()` on write. Real saves may include padding between the map
-//!   data and the post-maps header, so rejecting a differing jump address
-//!   would reject readable saves. The synthetic round-trip fixture uses the
-//!   writer's canonical value.
+//! * `game_tmp_blob_size` and `game_tmp_blob_tail` are preserved verbatim on
+//!   both paths. Real saves may include padding between the map data and the
+//!   post-maps header, so recomputing the boundary would drop those bytes.
 //! * Reserved/unknown bytes are preserved by their owning structs rather than
 //!   checked here; they have no format invariant to validate.
 
@@ -86,6 +84,56 @@ pub(super) fn write_count<W: Write>(
     width.write(writer, section, field, value)
 }
 
+/// Decode a fixed-width Windows-1250 buffer through its first NUL byte.
+///
+/// Bytes after the NUL stay in the caller's cached copy. They do not become
+/// part of the text and are not trimmed.
+pub(super) fn decode_fixed_string(buffer: &[u8]) -> io::Result<String> {
+    let length = buffer
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(buffer.len());
+    let (text, _, had_errors) = encoding_rs::WINDOWS_1250.decode(&buffer[..length]);
+    if had_errors {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid WINDOWS-1250 string",
+        ));
+    }
+    Ok(text.into_owned())
+}
+
+/// Read one fixed-width string and keep its original bytes.
+pub(super) fn read_fixed_string<R: Read>(
+    reader: &mut R,
+    size: usize,
+) -> io::Result<(String, Vec<u8>)> {
+    let mut buffer = vec![0u8; size];
+    reader.read_exact(&mut buffer)?;
+    Ok((decode_fixed_string(&buffer)?, buffer))
+}
+
+/// Write a fixed-width string from cached bytes when the text still matches.
+///
+/// An edited string is encoded into a fresh buffer. An unchanged string keeps
+/// every original byte, including stale bytes after the first NUL.
+pub(super) fn write_fixed_string<W: Write>(
+    writer: &mut W,
+    text: &str,
+    raw: &[u8],
+    size: usize,
+) -> io::Result<()> {
+    let mut buffer = vec![0u8; size];
+    if raw.len() == size && decode_fixed_string(raw)? == text {
+        buffer.copy_from_slice(raw);
+    } else {
+        let (encoded, _, _) = encoding_rs::WINDOWS_1250.encode(text);
+        let length = encoded.len().min(size);
+        buffer[..length].copy_from_slice(&encoded[..length]);
+    }
+    writer.write_all(&buffer)
+}
+
 /// Read a count prefix followed by `record_size`-byte records.
 ///
 /// Records are read one at a time instead of preallocating `count * size`
@@ -127,18 +175,6 @@ pub(super) fn write_counted_records<W: Write, T>(
     mut write_record: impl FnMut(&T, &mut W) -> io::Result<()>,
 ) -> io::Result<()> {
     write_count(writer, width, section, field, records.len())?;
-    for record in records {
-        write_record(record, writer)?;
-    }
-    Ok(())
-}
-
-/// Write fixed-size records without a count prefix.
-pub(super) fn write_records<W: Write, T>(
-    writer: &mut W,
-    records: &[T],
-    mut write_record: impl FnMut(&T, &mut W) -> io::Result<()>,
-) -> io::Result<()> {
     for record in records {
         write_record(record, writer)?;
     }
@@ -269,20 +305,6 @@ pub(super) fn validate(save: &SaveFile, verb: &'static str) -> io::Result<()> {
         "map ID count",
         save.post_maps.map_ids.len(),
     )?;
-    if save.post_maps.number_of_visited_maps as usize != save.maps.len() {
-        return Err(invalid(
-            verb,
-            "post-maps",
-            "visited-map count does not match serialized map sections",
-        ));
-    }
-    if save.post_maps.number_of_visited_maps as usize != save.post_maps.map_ids.len() {
-        return Err(invalid(
-            verb,
-            "post-maps",
-            "visited-map count does not match map IDs",
-        ));
-    }
     if save.sprite_paths.len() != SPRITE_PATH_COUNT {
         return Err(invalid(
             verb,

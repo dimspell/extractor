@@ -1,4 +1,4 @@
-//! Shared text-encoding registry for DISPEL® game files.
+//! Shared text-encoding registry for Dispel game files.
 //!
 //! This crate is the **single source of truth** for the three text encodings
 //! used across the workspace. It owns:

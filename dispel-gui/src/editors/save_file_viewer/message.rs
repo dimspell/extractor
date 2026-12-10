@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use crate::components::filter::{ColumnFilterAction, GlobalFilterMode};
 use crate::editors::save_file_viewer::map_preview::PreviewMessage;
 use crate::editors::save_file_viewer::state::{
-    CharacterTableKind, EventsSubView, InventoryCategory, JournalSection, MapsTableKind,
-    SaveFileSection,
+    InventoryCategory, InventorySubView, JournalSection, MapsTableKind, PartySubView,
+    PostEventTableKind, RuntimeSubView, SaveFileSection, SlotTableKind, ViewportSubView,
 };
 
 /// Messages for the save file viewer.
@@ -18,18 +18,43 @@ pub enum SaveFileViewerMessage {
     Loaded(usize, Result<SaveFileLoaded, String>),
     /// Switch to a different section.
     SelectSection(SaveFileSection),
-    /// Switch between the event script table and the session sub-view.
-    SelectEventsSubView(EventsSubView),
+    /// Switch between viewport detail and cell sub-view.
+    SelectViewportSubView(ViewportSubView),
     /// Select an inventory category to view.
     SelectCategory(InventoryCategory),
-    /// Select a character table (equipment/belt/inventory placement) to view.
-    SelectCharacterKind(CharacterTableKind),
-    /// Route a hex editor message to an embedded raw-section viewer.
-    HexViewer(usize, hexedit::HexEditorMessage),
+    /// Select a slot table (equipment/belt/inventory placement) to view in
+    /// the Inventory → Slots sub-view.
+    SelectSlotKind(SlotTableKind),
+    /// Toggle the collapsible slot-grid panel of a slot table.
+    ToggleSlotGrid(SlotTableKind),
+    /// Switch the Inventory section sub-view (Items / Slots).
+    SelectInventorySubView(InventorySubView),
+    /// Switch the Runtime section sub-view (Overview / Walk Decals).
+    SelectRuntimeSubView(RuntimeSubView),
+    /// A runtime scalar field's edit buffer changed (applied per keystroke).
+    RuntimeFieldChanged { field: String, value: String },
+    /// An overview field's edit buffer changed (applied per keystroke).
+    OverviewFieldChanged { field: String, value: String },
+    /// A saved-viewport scalar field's edit buffer changed (per keystroke).
+    ViewportScalarChanged { field: String, value: String },
+    /// A camera boundary tile field changed (per keystroke).
+    ViewportBoundaryChanged {
+        index: usize,
+        field: String,
+        value: String,
+    },
     /// Select a journal sub-section (Main/Side/Trade).
     SelectJournalSection(JournalSection),
+    /// Show the Journal section's Header tab.
+    ShowJournalHeader,
+    /// A journal header field's edit buffer changed (per keystroke).
+    JournalHeaderFieldChanged { field: String, value: String },
     /// Select a map in the Maps section.
     SelectMap(usize),
+    /// Show the selected map's extra-objects trailer tab.
+    ShowMapTrailer,
+    /// A trailer header field's edit buffer changed (per keystroke).
+    MapTrailerFieldChanged { field: String, value: String },
     /// Toggle between entity table and map preview.
     TogglePreview,
     /// Async map file loaded.
@@ -40,111 +65,24 @@ pub enum SaveFileViewerMessage {
     PreviewSpritesReady(usize, Result<PreviewSpritesLoaded, String>),
     /// Select which entity sub-table (monsters, NPCs, ground items, etc.) to view.
     SelectEntityKind(MapsTableKind),
-    /// Select a row in one of a map's entity tables.
-    MapsTableSelect {
-        map: usize,
-        kind: MapsTableKind,
-        visible_idx: usize,
+    /// A field of the selected row of any viewer table changed (applied per
+    /// keystroke, like the standard editors' `FieldChanged`).
+    TableFieldChanged {
+        key: TableKey,
+        field: String,
+        value: String,
     },
-    /// Toggle sort by a column in one of a map's entity tables.
-    MapsTableSort {
-        map: usize,
-        kind: MapsTableKind,
-        col: usize,
-    },
-    /// Begin dragging a column resize handle in one of a map's entity tables.
-    MapsTableStartResize {
-        map: usize,
-        kind: MapsTableKind,
-        col: usize,
-    },
+    /// Select a row in any viewer table (opens the Inspector aside).
+    TableSelect { key: TableKey, visible_idx: usize },
+    /// Toggle sort by a column in any viewer table.
+    TableSort { key: TableKey, col: usize },
+    /// Begin dragging a column resize handle in any viewer table.
+    TableStartResize { key: TableKey, col: usize },
     /// Reset a column to its default width (double-click on resize handle).
-    MapsTableResetColumnWidth {
-        map: usize,
-        kind: MapsTableKind,
-        col: usize,
-    },
-    /// Table scrolled; persist the offset for stable re-renders.
-    MapsTableScroll {
-        map: usize,
-        kind: MapsTableKind,
-        x: f32,
-        y: f32,
-        viewport_height: f32,
-    },
-    /// Select a row in the inventory table for a category.
-    InventoryTableSelect {
-        cat: InventoryCategory,
-        visible_idx: usize,
-    },
-    /// Toggle sort by a column in the inventory table for a category.
-    InventoryTableSort { cat: InventoryCategory, col: usize },
-    /// Begin dragging a column resize handle in an inventory table.
-    InventoryTableStartResize { cat: InventoryCategory, col: usize },
-    /// Reset a column to its default width (double-click on resize handle).
-    InventoryTableResetColumnWidth { cat: InventoryCategory, col: usize },
-    /// Inventory table scrolled; persist the offset for stable re-renders.
-    InventoryTableScroll {
-        cat: InventoryCategory,
-        x: f32,
-        y: f32,
-        viewport_height: f32,
-    },
-    /// Select a row in a character table.
-    CharacterTableSelect {
-        kind: CharacterTableKind,
-        visible_idx: usize,
-    },
-    /// Toggle sort by a column in a character table.
-    CharacterTableSort {
-        kind: CharacterTableKind,
-        col: usize,
-    },
-    /// Begin dragging a column resize handle in a character table.
-    CharacterTableStartResize {
-        kind: CharacterTableKind,
-        col: usize,
-    },
-    /// Reset a column to its default width (double-click on resize handle).
-    CharacterTableResetColumnWidth {
-        kind: CharacterTableKind,
-        col: usize,
-    },
-    /// Character table scrolled; persist the offset for stable re-renders.
-    CharacterTableScroll {
-        kind: CharacterTableKind,
-        x: f32,
-        y: f32,
-        viewport_height: f32,
-    },
-    /// Select a row in the events table.
-    EventsTableSelect { visible_idx: usize },
-    /// Toggle sort by a column in the events table.
-    EventsTableSort { col: usize },
-    /// Begin dragging a column resize handle in the events table.
-    EventsTableStartResize { col: usize },
-    /// Reset a column to its default width (double-click on resize handle).
-    EventsTableResetColumnWidth { col: usize },
-    /// Events table scrolled; persist the offset for stable re-renders.
-    EventsTableScroll {
-        x: f32,
-        y: f32,
-        viewport_height: f32,
-    },
-    /// Select a row in a journal table.
-    JournalTableSelect {
-        section: JournalSection,
-        visible_idx: usize,
-    },
-    /// Toggle sort by a column in a journal table.
-    JournalTableSort { section: JournalSection, col: usize },
-    /// Begin dragging a column resize handle in a journal table.
-    JournalTableStartResize { section: JournalSection, col: usize },
-    /// Reset a column to its default width (double-click on resize handle).
-    JournalTableResetColumnWidth { section: JournalSection, col: usize },
-    /// Journal table scrolled; persist the offset for stable re-renders.
-    JournalTableScroll {
-        section: JournalSection,
+    TableResetColumnWidth { key: TableKey, col: usize },
+    /// A viewer table scrolled; persist the offset for stable re-renders.
+    TableScroll {
+        key: TableKey,
         x: f32,
         y: f32,
         viewport_height: f32,
@@ -156,7 +94,7 @@ pub enum SaveFileViewerMessage {
     TableEndResize,
     /// A unified column-filtering action routed to one of the viewer tables.
     TableFilter {
-        /// Which table (keyed identically to the per-table select/sort messages).
+        /// Which table (same key as `TableSelect`/`TableSort`).
         key: TableKey,
         /// What to do with that table's filter state.
         action: TableFilterAction,
@@ -167,6 +105,36 @@ pub enum SaveFileViewerMessage {
     CsvExported(Result<std::path::PathBuf, String>),
     /// Map preview interaction (pan, zoom, layer toggles).
     MapPreview(PreviewMessage),
+    /// Save the loaded save file back to its path (validate + backup + atomic write).
+    Save,
+    /// Result of a save attempt.
+    Saved(Result<(), String>),
+    /// A character-stat field's edit buffer changed (applied per keystroke,
+    /// like the standard editors' `FieldChanged`).
+    StatFieldChanged { field: String, value: String },
+    /// Append a default item record to a category.
+    InventoryAddItem(InventoryCategory),
+    /// Remove the selected row of a category.
+    InventoryRemoveSelected(InventoryCategory),
+    /// Switch the active post-event table (in its home section: Runtime
+    /// for walk decals, Party Members for companion tables).
+    SelectPostEventKind(PostEventTableKind),
+    /// Switch the Party Members section sub-view (Members / Companions).
+    SelectPartySubView(PartySubView),
+    /// A post-event scalar (screen shake) changed (applied per keystroke).
+    PostEventScalarChanged { field: String, value: String },
+    /// The selected-spell UI index changed (applied per keystroke).
+    SelectedSpellUiIndexChanged { value: String },
+    /// Spreadsheet-style messages routed from the global keyboard
+    /// subscription (arrow / Home / End row navigation). Only the navigation
+    /// variants are handled; everything else is ignored.
+    Spreadsheet(crate::view::editor::SpreadsheetMessage),
+    /// The editor pane grid (table | inspector) was resized.
+    ViewerPaneResized(iced::widget::pane_grid::ResizeEvent),
+    /// A pane of the editor pane grid was clicked.
+    ViewerPaneClicked(iced::widget::pane_grid::Pane),
+    /// Close the inspector aside (the X button in its header).
+    CloseInspector,
 }
 
 /// Identifies a single save-file-viewer table for filter routing.
@@ -176,18 +144,50 @@ pub enum TableKey {
     Map(usize, MapsTableKind),
     /// An inventory table for a single category.
     Inventory(InventoryCategory),
-    /// A character table (equipment/belt/inventory placement) for a single kind.
-    Character(CharacterTableKind),
+    /// A slot table (equipment/belt/inventory placement) for a single kind.
+    Slot(SlotTableKind),
     /// The single events table.
     Events,
+    /// The learned-spells table.
+    Spells,
     /// A journal table for one sub-section.
     Journal(JournalSection),
     /// Waypoint nodes from the character runtime block.
     Waypoints,
-    /// Decoded post-event walk milestones.
+    /// Decoded post-event walk milestones (footprint decal track).
     WalkMilestones,
-    /// Decoded post-event walk completions.
+    /// Decoded post-event walk completions (gore decal track).
     WalkCompletions,
+    /// Recruitable-companion world-presence flags.
+    CompanionPresence,
+    /// Dismissed-companion retained progression.
+    DismissedProgression,
+    /// Saved viewport lookup cells.
+    ViewportCells,
+    /// The party members table.
+    PartyMembers,
+}
+
+impl TableKey {
+    /// Human-readable table name, used for inspector titles.
+    pub fn label(&self) -> &'static str {
+        use crate::editors::save_file_viewer::state::PostEventTableKind;
+        match self {
+            TableKey::Map(_, kind) => kind.label(),
+            TableKey::Inventory(cat) => cat.label(),
+            TableKey::Slot(kind) => kind.label(),
+            TableKey::Events => "Events",
+            TableKey::Spells => "Spells",
+            TableKey::Journal(section) => section.label(),
+            TableKey::Waypoints => "Waypoints",
+            TableKey::WalkMilestones => PostEventTableKind::WalkMilestones.label(),
+            TableKey::WalkCompletions => PostEventTableKind::WalkCompletions.label(),
+            TableKey::CompanionPresence => PostEventTableKind::CompanionPresence.label(),
+            TableKey::DismissedProgression => PostEventTableKind::DismissedProgression.label(),
+            TableKey::ViewportCells => "Viewport Cells",
+            TableKey::PartyMembers => "Party Members",
+        }
+    }
 }
 
 /// Filtering actions shared by every viewer table (mirrors the spreadsheet editor).
@@ -300,14 +300,6 @@ impl std::fmt::Debug for PreviewSpritesLoaded {
 #[derive(Debug, Clone)]
 pub struct SaveFileLoaded {
     pub save_file: dispel_core::references::save_file::SaveFile,
-    pub hex_editors: Vec<RawHexEditorData>,
     /// Map ID → display name lookup from AllMap.ini (empty if unavailable).
     pub map_names: HashMap<u32, String>,
-}
-
-/// Data to initialize one embedded hex editor for a raw section.
-#[derive(Debug, Clone)]
-pub struct RawHexEditorData {
-    pub label: String,
-    pub data: Vec<u8>,
 }

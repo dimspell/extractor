@@ -64,8 +64,8 @@ pub struct Extra {
     pub activation_sprite_frame_mode: i32,
     /// Optional editor-facing description for the interactive object.
     ///
-    /// The executable loader stops after the preceding activation-frame mode,
-    /// so it does not copy this fourth column into the runtime definition table.
+    /// Not carried into the object definition used in play: reading stops
+    /// after the preceding activation-frame mode column.
     #[extractor(field = 3, parse_null)]
     pub description: Option<String>,
 }

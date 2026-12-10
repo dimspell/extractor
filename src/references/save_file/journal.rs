@@ -1,3 +1,4 @@
+use super::codec::{decode_fixed_string, write_fixed_string};
 use byteorder::{ReadBytesExt, WriteBytesExt};
 use dispel_macros::BinaryRecord;
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,8 @@ pub(super) const JOURNAL_HEADER_SIZE: usize = 42;
 pub(super) const JOURNAL_ENTRY_SIZE: usize = 37;
 pub(super) const JOURNAL_ENTRIES_PER_SECTION: usize = 100;
 const JOURNAL_SECTION_SIZE: usize = JOURNAL_ENTRY_SIZE * JOURNAL_ENTRIES_PER_SECTION;
+const QUEST_TITLE_SIZE: usize = 32;
+const QUEST_TITLE_OFFSET: usize = 1;
 
 /// Journal data from a save file (42-byte header + 3 sections × 100 entries).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -19,6 +22,15 @@ pub struct JournalData {
     pub side: Vec<JournalEntry>,
     /// Trading offer entries (100 × 37 bytes)
     pub trade: Vec<JournalEntry>,
+    /// Original 32-byte title buffers for the main section.
+    #[serde(default)]
+    pub main_title_bytes: Vec<Vec<u8>>,
+    /// Original 32-byte title buffers for the side section.
+    #[serde(default)]
+    pub side_title_bytes: Vec<Vec<u8>>,
+    /// Original 32-byte title buffers for the trade section.
+    #[serde(default)]
+    pub trade_title_bytes: Vec<Vec<u8>>,
 }
 
 impl JournalData {
@@ -27,35 +39,61 @@ impl JournalData {
         reader.read_exact(&mut header_data)?;
         let header = JournalHeader::parse(&header_data)?;
 
+        let (main, main_title_bytes) = read_entries(reader)?;
+        let (side, side_title_bytes) = read_entries(reader)?;
+        let (trade, trade_title_bytes) = read_entries(reader)?;
         Ok(Self {
             header,
-            main: read_entries(reader)?,
-            side: read_entries(reader)?,
-            trade: read_entries(reader)?,
+            main,
+            side,
+            trade,
+            main_title_bytes,
+            side_title_bytes,
+            trade_title_bytes,
         })
     }
 
     pub(super) fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         self.header.write(writer)?;
-        write_entries(writer, &self.main)?;
-        write_entries(writer, &self.side)?;
-        write_entries(writer, &self.trade)
+        write_entries(writer, &self.main, &self.main_title_bytes)?;
+        write_entries(writer, &self.side, &self.side_title_bytes)?;
+        write_entries(writer, &self.trade, &self.trade_title_bytes)
     }
 }
 
-fn read_entries<R: Read>(reader: &mut R) -> std::io::Result<Vec<JournalEntry>> {
+fn read_entries<R: Read>(reader: &mut R) -> std::io::Result<(Vec<JournalEntry>, Vec<Vec<u8>>)> {
     let mut data = vec![0u8; JOURNAL_SECTION_SIZE];
     reader.read_exact(&mut data)?;
-    data.as_chunks::<JOURNAL_ENTRY_SIZE>()
-        .0
-        .iter()
-        .map(|chunk| JournalEntry::parse(chunk))
-        .collect()
+    let mut entries = Vec::with_capacity(JOURNAL_ENTRIES_PER_SECTION);
+    let mut raw_titles = Vec::with_capacity(JOURNAL_ENTRIES_PER_SECTION);
+    for chunk in data.as_chunks::<JOURNAL_ENTRY_SIZE>().0 {
+        let mut entry = JournalEntry::parse(chunk)?;
+        let title = &chunk[QUEST_TITLE_OFFSET..QUEST_TITLE_OFFSET + QUEST_TITLE_SIZE];
+        entry.cached_quest_title = decode_fixed_string(title)?;
+        raw_titles.push(title.to_vec());
+        entries.push(entry);
+    }
+    Ok((entries, raw_titles))
 }
 
-fn write_entries<W: Write>(writer: &mut W, entries: &[JournalEntry]) -> std::io::Result<()> {
-    for entry in entries {
-        entry.write(writer)?;
+fn write_entries<W: Write>(
+    writer: &mut W,
+    entries: &[JournalEntry],
+    raw_titles: &[Vec<u8>],
+) -> std::io::Result<()> {
+    for (index, entry) in entries.iter().enumerate() {
+        let mut bytes = Vec::with_capacity(JOURNAL_ENTRY_SIZE);
+        entry.write(&mut bytes)?;
+        let cached = raw_titles.get(index).map(Vec::as_slice).unwrap_or(&[]);
+        let mut title = Vec::with_capacity(QUEST_TITLE_SIZE);
+        write_fixed_string(
+            &mut title,
+            &entry.cached_quest_title,
+            cached,
+            QUEST_TITLE_SIZE,
+        )?;
+        bytes[QUEST_TITLE_OFFSET..QUEST_TITLE_OFFSET + QUEST_TITLE_SIZE].copy_from_slice(&title);
+        writer.write_all(&bytes)?;
     }
     Ok(())
 }
@@ -163,13 +201,13 @@ pub struct JournalEntry {
     pub entry_index: u8,
     /// Title copied from the corresponding quest definition in `Quest.scr`.
     #[binary_record(string(encoding = "WINDOWS-1250", size = 32))]
-    pub quest_title: String,
+    pub cached_quest_title: String,
     /// ID of the quest definition.
     pub quest_id: u8,
     /// First follow-up quest ID linked to this journal entry, or `0` if absent.
-    pub follow_up_quest_id_1: u8,
+    pub successor_slot_1: u8,
     /// Second follow-up quest ID linked to this journal entry, or `0` if absent.
-    pub follow_up_quest_id_2: u8,
+    pub successor_slot_2: u8,
     /// Whether this journal entry is complete (`0`=active, `1`=completed).
     pub is_completed: u8,
 }

@@ -2,6 +2,7 @@
 
 pub mod character;
 mod codec;
+mod disk;
 pub mod events;
 pub mod game_tmp;
 pub mod inventory;
@@ -14,8 +15,8 @@ pub mod tests;
 mod writer;
 
 use super::extractor::Extractor;
-use character::CharacterData;
-pub use character::{CharacterIdentity, CharacterState, LearnedSpells};
+pub use character::{CharacterData, CharacterIdentity, CharacterState, LearnedSpells};
+pub use disk::save_to_disk;
 pub use events::{
     DismissedCompanionProgression, EventRecord, PostEventsData, WalkCompletionRecord,
     WalkMilestoneRecord,
@@ -25,10 +26,10 @@ pub use game_tmp::{
     ExtraObjectRecord, ExtraObjectTrailerRecord, MapExtraObjectsTrailer, MapSectionData,
     MonsterRecord, NpcRecord,
 };
-use inventory::InventorySlots;
 pub use inventory::{
-    BeltPotionSlot, InventoryData, InventoryEditItem, InventoryEventItem, InventoryHealItem,
-    InventoryMiscItem, InventoryWeaponItem,
+    BeltPotionSlot, EquipmentSlot, InventoryData, InventoryEditItem, InventoryEventItem,
+    InventoryHealItem, InventoryMiscItem, InventoryPlacementEntry, InventorySlots,
+    InventoryWeaponItem,
 };
 pub use journal::{JournalData, JournalEntry, JournalHeader, WorldMapMarkerDiscovery};
 pub use map_viewport::{
@@ -41,10 +42,15 @@ use std::io::{Read, Seek, Write};
 /// Complete save file structure.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SaveFile {
-    /// Jump address after all map data (first 4 bytes of the file).
+    /// Stored byte count of the copied journal blob (first 4 bytes of the file).
+    /// It is authoritative and is emitted verbatim on write.
     pub game_tmp_blob_size: u32,
     /// Per-map world state.
     pub maps: Vec<MapSectionData>,
+    /// Opaque preserve-only bytes between the parsed maps and the stored blob
+    /// boundary. The reader captures them and the writer emits them verbatim.
+    #[serde(default)]
+    pub game_tmp_blob_tail: Vec<u8>,
     /// Unknown data between maps and sprite paths.
     pub post_maps: PostMapsData,
     /// Fixed-size serialized isometric map viewport state.
@@ -74,6 +80,22 @@ pub struct SaveFile {
     pub post_events: PostEventsData,
     /// Journal entries.
     pub journal: JournalData,
+    /// Opaque preserve-only bytes after the fixed journal block. The reader
+    /// captures them and the writer appends them without a length prefix.
+    #[serde(default)]
+    pub post_journal_bytes: Vec<u8>,
+    /// Original bytes of the four fixed-width sprite path buffers.
+    #[serde(default)]
+    pub sprite_path_bytes: Vec<Vec<u8>>,
+    /// Original bytes of the 11-byte player name buffer.
+    #[serde(default)]
+    pub player_name_bytes: Vec<u8>,
+    /// Original bytes of the 20-byte player class name buffer.
+    #[serde(default)]
+    pub player_class_name_bytes: Vec<u8>,
+    /// Original bytes of the 260-byte event script name buffers.
+    #[serde(default)]
+    pub event_script_name_bytes: Vec<Vec<u8>>,
 }
 
 impl SaveFile {
@@ -85,6 +107,20 @@ impl SaveFile {
     /// Serialize this save to its binary representation.
     pub fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         writer::SaveWriter::new(self, writer).write()
+    }
+
+    /// Validate serialized save bytes by re-parsing them and checking the
+    /// serialize/parse fixpoint: the bytes must parse (parse runs the shared
+    /// consistency validation), and re-serializing the parsed model must
+    /// parse again. Byte equality with the input is deliberately NOT
+    /// required — runtime-zeroed fields make real saves differ from their
+    /// own serialization. Returns the reparsed model on success.
+    pub fn validate_serialized(data: &[u8]) -> std::io::Result<SaveFile> {
+        let save = SaveFile::parse(data)?;
+        let mut reserialized = Vec::with_capacity(data.len());
+        save.write_to(&mut reserialized)?;
+        SaveFile::parse(&reserialized)?;
+        Ok(save)
     }
 }
 

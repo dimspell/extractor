@@ -1,22 +1,47 @@
-use iced::mouse::Interaction;
-use iced::widget::{Column, Row, button, container, mouse_area, text};
+use iced::widget::{Column, Row, button, container, text};
 use iced::{Element, Fill};
 
-use crate::components::filter::{self, ColumnFilterAction, FilterBarExtras, GlobalFilterMode};
-use crate::editors::save_file_viewer::message::{
-    SaveFileViewerMessage, TableFilterAction, TableKey,
-};
+use crate::editors::save_file_viewer::inspector;
+use crate::editors::save_file_viewer::message::{SaveFileViewerMessage, TableKey};
 use crate::editors::save_file_viewer::state::{
-    InventoryCategory, SaveFileViewerState, TableFilterState,
+    InventoryCategory, InventorySubView, SaveFileViewerState,
 };
 use crate::message::Message;
 use crate::message::MessageExt;
 use crate::style;
-use gui_widgets::components::modal;
-use gui_widgets::{RowFlags, TableWidget};
 
-/// Inventory section: category buttons + TableWidget per category.
+/// Inventory section: sub-view switcher (Items / Slots). The Slots sub-view
+/// hosts the paperdoll / belt / placement slot tables (all inventory data).
 pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
+    let mut sub_buttons = Row::<Message>::new().spacing(4).padding(iced::Padding {
+        top: 8.0,
+        right: 8.0,
+        bottom: 0.0,
+        left: 8.0,
+    });
+    for sub in InventorySubView::all() {
+        let is_active = state.inventory_sub_view == *sub;
+        let mut btn = button(text(sub.label()).size(12));
+        if is_active {
+            btn = btn.style(style::active_tab_button);
+        } else {
+            btn = btn.style(style::tab_button);
+        }
+        sub_buttons = sub_buttons.push(
+            btn.on_press(Message::save_file_viewer(
+                SaveFileViewerMessage::SelectInventorySubView(*sub),
+            ))
+            .padding([4, 8]),
+        );
+    }
+
+    if state.inventory_sub_view == InventorySubView::Slots {
+        return Column::<Message>::new()
+            .push(sub_buttons)
+            .push(crate::editors::save_file_viewer::slots::view(state))
+            .into();
+    }
+
     let categories = [
         InventoryCategory::Weapon,
         InventoryCategory::Heal,
@@ -51,9 +76,16 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
         );
     }
 
-    // Content: TableWidget for the selected category
+    // Content: the table alone, or table + inspector aside in a pane grid
+    // (the same layout as the standard spreadsheet editors).
     let body: Element<'a, Message> = match active {
-        Some(cat) => inventory_table(state, cat),
+        Some(cat) => {
+            if state.show_inspector && state.viewer_pane_state.is_some() {
+                pane_grid_view(state, cat)
+            } else {
+                inventory_table(state, cat)
+            }
+        }
         None => container(text("Select a category above"))
             .width(Fill)
             .height(Fill)
@@ -61,183 +93,47 @@ pub fn view<'a>(state: &'a SaveFileViewerState) -> Element<'a, Message> {
             .into(),
     };
 
-    Column::<Message>::new().push(buttons).push(body).into()
+    Column::<Message>::new()
+        .push(sub_buttons)
+        .push(buttons)
+        .push(body)
+        .into()
 }
 
+/// Table | Inspector pane grid, wired like `view_spreadsheet`.
+fn pane_grid_view<'a>(
+    state: &'a SaveFileViewerState,
+    cat: InventoryCategory,
+) -> Element<'a, Message> {
+    crate::editors::save_file_viewer::helpers::table_inspector_pane_grid(
+        state,
+        move |s| inventory_table(s, cat),
+        move |s| inspector::table_inspector(s, TableKey::Inventory(cat)),
+    )
+}
+
+/// The inventory table of one category, with add/remove buttons in the
+/// filter bar.
 fn inventory_table<'a>(
     state: &'a SaveFileViewerState,
     cat: InventoryCategory,
 ) -> Element<'a, Message> {
-    let ts = state.inventory_table_states.get(&cat);
-    let is_resizing = state.resizing.as_ref().is_some_and(|d| {
-        matches!(d.key, crate::editors::save_file_viewer::message::TableKey::Inventory(c) if c == cat)
-    });
-
-    // Build columns from the category's default layout, then apply the
-    // per-table width overrides, active sort state, and column-filter badges.
-    let mut columns = cat.default_columns();
-    let filter_ref: Option<&TableFilterState> = ts.map(|t| &t.filter);
-    if let Some(ts) = ts {
-        for (c, w) in columns.iter_mut().zip(&ts.column_widths) {
-            c.width_px = *w;
-        }
-        if let Some(sc) = ts.sort_column
-            && let Some(c) = columns.get_mut(sc)
-        {
-            c.sort = Some(ts.sort_ascending);
-        }
-        for (i, c) in columns.iter_mut().enumerate() {
-            c.has_filter = ts.filter.column_filters.contains_key(&i);
-        }
-    }
-
-    let display_cache = match state.inventory_display_caches.get(&cat) {
-        Some(c) if !c.is_empty() => c,
-        _ => {
-            return container(text("(empty)"))
-                .width(Fill)
-                .height(Fill)
-                .padding(16)
-                .into();
-        }
-    };
-
-    let filtered_indices = match state.inventory_filtered_indices.get(&cat) {
-        Some(i) => i,
-        None => {
-            return container(text("(empty)"))
-                .width(Fill)
-                .height(Fill)
-                .padding(16)
-                .into();
-        }
-    };
-
-    let selected = ts.and_then(|t| t.selected_orig);
-    let is_highlight = filter_ref
-        .map(|f| f.filter_mode == GlobalFilterMode::Highlight)
-        .unwrap_or(false);
-    let highlighted = filter_ref.map(|f| &f.highlighted_indices);
-    let current_highlight = filter_ref.and_then(|f| f.current_highlight_orig_idx());
-    let row_flags = move |visible_idx: usize| -> RowFlags {
-        let orig = filtered_indices.get(visible_idx).copied();
-        RowFlags {
-            selected: orig == selected,
-            highlighted: is_highlight
-                && orig
-                    .map(|o| highlighted.map(|h| h.contains(&o)).unwrap_or(false))
-                    .unwrap_or(false),
-            current_highlight: is_highlight && orig == current_highlight,
-        }
-    };
-
-    let paragraph_cache = state.paragraph_cache.clone();
-    let key = TableKey::Inventory(cat);
-    let msg_fn = move |action: TableFilterAction| {
-        Message::save_file_viewer(SaveFileViewerMessage::TableFilter { key, action })
-    };
-    let filter_msg_fn = move |action: ColumnFilterAction| msg_fn(action.into());
-
-    let mut table = TableWidget::new(
-        display_cache,
-        filtered_indices,
-        columns,
-        0.0,
-        row_flags,
-        22.0,
-        paragraph_cache.clone(),
+    let selected = state
+        .inventory_table_states
+        .get(&cat)
+        .and_then(|t| t.selected_orig);
+    crate::editors::save_file_viewer::helpers::build_table(
+        state,
+        TableKey::Inventory(cat),
+        crate::components::filter::FilterBarExtras {
+            add: Some(Message::save_file_viewer(
+                SaveFileViewerMessage::InventoryAddItem(cat),
+            )),
+            remove: selected.map(|_| {
+                Message::save_file_viewer(SaveFileViewerMessage::InventoryRemoveSelected(cat))
+            }),
+            ..crate::components::filter::FilterBarExtras::default()
+        },
+        iced::Fill,
     )
-    .on_select(move |visible_idx| {
-        Message::save_file_viewer(SaveFileViewerMessage::InventoryTableSelect { cat, visible_idx })
-    })
-    .on_sort(move |col| {
-        Message::save_file_viewer(SaveFileViewerMessage::InventoryTableSort { cat, col })
-    })
-    .on_start_resize(move |col| {
-        Message::save_file_viewer(SaveFileViewerMessage::InventoryTableStartResize { cat, col })
-    })
-    .on_reset_column_width(move |col| {
-        Message::save_file_viewer(SaveFileViewerMessage::InventoryTableResetColumnWidth {
-            cat,
-            col,
-        })
-    })
-    .on_scroll(move |x, y, vh| {
-        Message::save_file_viewer(SaveFileViewerMessage::InventoryTableScroll {
-            cat,
-            x,
-            y,
-            viewport_height: vh,
-        })
-    })
-    .on_open_filter(move |col| msg_fn(TableFilterAction::OpenColumnFilter(col)))
-    .on_clear_filter(move |col| msg_fn(TableFilterAction::ClearColumnFilter(col)))
-    .on_quick_filter(move |col, value| msg_fn(TableFilterAction::QuickFilter(col, value)))
-    .on_next_highlight(move || msg_fn(TableFilterAction::NextHighlight))
-    .on_prev_highlight(move || msg_fn(TableFilterAction::PrevHighlight));
-
-    if let Some(ts) = ts {
-        table = table.table_state(&ts.table_state);
-    }
-
-    // While resizing this table, capture cursor moves / release across the
-    // whole table area so the drag isn't interrupted by the inner widget.
-    let table_elem: Element<'a, Message> = if is_resizing {
-        mouse_area(table)
-            .on_move(move |p| {
-                Message::save_file_viewer(SaveFileViewerMessage::TableResizeCursor(p.x))
-            })
-            .on_release(Message::save_file_viewer(
-                SaveFileViewerMessage::TableEndResize,
-            ))
-            .interaction(Interaction::ResizingHorizontally)
-            .into()
-    } else {
-        table.into()
-    };
-
-    let content: Element<'a, Message> = if let Some(filter) = filter_ref {
-        let filter_bar = filter::build_filter_bar(
-            filter.filter_mode,
-            &filter.filter_query,
-            filter.is_active(),
-            &filter.highlighted_indices,
-            filter.current_highlight_pos,
-            display_cache.len(),
-            filtered_indices.len(),
-            filter_msg_fn,
-            FilterBarExtras {
-                export_csv: Some(Message::save_file_viewer(SaveFileViewerMessage::ExportCsv(
-                    TableKey::Inventory(cat),
-                ))),
-                ..FilterBarExtras::default()
-            },
-        );
-        let wrapped = Column::<Message>::new()
-            .push(filter_bar)
-            .push(table_elem)
-            .spacing(8);
-
-        if let Some(col) = filter.active_column_filter {
-            let modal_content = filter::build_column_filter_modal(
-                col,
-                &filter.column_filter_search,
-                &filter.column_filter_options,
-                &filter.column_filters,
-                filter_msg_fn,
-            );
-            modal::modal(
-                wrapped,
-                modal_content,
-                move || filter_msg_fn(ColumnFilterAction::CloseColumnFilterModal),
-                0.5,
-            )
-        } else {
-            wrapped.into()
-        }
-    } else {
-        table_elem
-    };
-
-    content
 }

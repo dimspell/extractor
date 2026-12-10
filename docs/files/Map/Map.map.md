@@ -181,8 +181,8 @@ One packed u32 per tile, row-major:
 | 10–24 | GTL ground-tile index — bits 10–24 of the word     |
 | 25–31 | Unused (always 0)                                  |
 
-The index points straight into the `.gtl` pixel data: the renderer blits from
-`gtl_base + index × 2048` (one 32×32 RGB565 tile). The maximum index matches the `.gtl` tile capacity minus one.
+The index points straight into the `.gtl` pixel data: the renderer reads from
+byte offset `index × 2048` in the `.gtl` file (one 32×32 RGB565 tile). The maximum index matches the `.gtl` tile capacity minus one.
 
 Bits 0 to 9 form one access field. The tool can rewrite that field without changing the tile index. The map data sets bit 0 only; bits 1 to 9 are set at runtime. A tile blocks an entity when the collision id is not zero and is not the entity's own id.
 
@@ -198,8 +198,8 @@ shadow_and_flags: i16            -- bits 15–29 of the u32: shadow level 0–19
 
 This grid packs **two layers** in one u32:
 
-1. BTL overlay ref (bits 0 to 14): when the referenced Second Block entry has its high byte set, the renderer blits BTL pixels from
-   `btl_base + ref_id × 2048` (entry _low_ byte selects skip-black vs opaque
+1. BTL overlay ref (bits 0 to 14): when the referenced Second Block entry has its high byte set, the renderer reads BTL pixels from
+   byte offset `ref_id × 2048` in the `.btl` file (entry _low_ byte selects skip-black vs opaque
    blit). So the Second Block is `{blit_mode, draw_enable}` per overlay id.
 2. Shadow and fog level (bits 15 to 29): the value spans 0 to 199. The documented rule raises the value for light sources. The highest value wins.
 

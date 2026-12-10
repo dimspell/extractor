@@ -423,8 +423,8 @@ pub fn read_events_block(
 // Bit layout:
 //   bits 0–9      – one collision id (0–1023); 0 means no collision
 //   bits 10–24    – GTL ground-tile index: (word >> 10) & 0x7FFF.
-//                   The renderer blits from gtl_base + index * 0x800
-//                   (2048 B = one 32×32 RGB565 tile in the .gtl file).
+//                   One tile is 2048 B (32×32 RGB565) in the .gtl file,
+//                   so tile `index` starts at byte offset index * 0x800.
 //   bits 25–31    – unused (always 0)
 //
 // Access-modifying script commands rewrite exactly bits 0–9,
@@ -464,7 +464,7 @@ pub fn read_tiles_and_access_block<R: Read + Seek>(
 //
 //   bits 0–14   BTL overlay ref → indexes the u16 table read by
 //               `skip_overlay_id_table` ({lo byte: blit mode,
-//               hi byte: draw-enable}); pixels at btl_base + id * 0x800
+//               hi byte: draw-enable}); pixels at byte offset id * 0x800
 //   bit 15      bleeds into the signed-i16 view of the ref (negative ⇒ skip)
 //   bits 15–29  light level (0–199) selecting a brightness pattern from
 //               ExtraInGame/fogdata.dat; applied by the shadow renderer on

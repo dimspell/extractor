@@ -439,12 +439,8 @@ impl App {
                             })
                             .unwrap_or_default();
 
-                        let hex_editors =
-                            crate::editors::save_file_viewer::state::get_hex_editors(&save_file);
-
                         Ok(crate::editors::save_file_viewer::message::SaveFileLoaded {
                             save_file,
-                            hex_editors,
                             map_names,
                         })
                     },

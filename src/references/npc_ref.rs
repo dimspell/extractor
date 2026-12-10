@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 /// NPC placements (`NpcInGame/*.ref`).
 ///
 /// Each 672-byte little-endian record contains two 260-byte Windows-1250
-/// strings, followed by a 36-word configuration block. The original loader
-/// copies the waypoint block, activation rectangle, movement mode, and
-/// interaction fields directly into the NPC runtime object.
+/// strings, followed by a 36-word configuration block that holds the waypoint
+/// block, activation rectangle, movement mode, and interaction fields, one
+/// group after another.
 /// See `docs/files/NpcInGame/NpcMapFiles.ref.md` for the complete offset table.
 #[derive(
     Debug,

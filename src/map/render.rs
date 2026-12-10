@@ -557,8 +557,8 @@ pub fn plot_roofs(
 // Shadow overlay – the lighting pass
 //
 // Applied near the end of the world render sequence. The pass only runs on
-// maps flagged Dark in AllMap.ini, toggleable at runtime via the
-// "Turn off the light" / "Honey, It's too dark" cheat codes.
+// maps flagged Dark in AllMap.ini, toggleable in play with the dark-map
+// cheat codes.
 //
 // Per tile, with level = (access_ref_word >> 15) & 0x7FFF:
 //   level ≥ 124    → untouched by the pass (levels above the fade-table

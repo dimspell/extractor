@@ -2,7 +2,9 @@ use iced::Task;
 
 use crate::components::filter::ColumnFilterOption;
 use crate::editors::save_file_viewer::message::{TableFilterAction, TableKey};
-use crate::editors::save_file_viewer::state::{SaveFileViewerState, TableFilterState};
+use crate::editors::save_file_viewer::state::{
+    SaveFileViewerState, TableFilterState, TableInteractionState,
+};
 use crate::message::Message;
 
 use super::table::{
@@ -159,12 +161,12 @@ fn table_filter_access(
             );
             Some((filter, rows, indices))
         }
-        TableKey::Character(kind) => {
-            let ts = state.character_table_states.get_mut(&kind)?;
+        TableKey::Slot(kind) => {
+            let ts = state.slot_table_states.get_mut(&kind)?;
             let filter = &mut ts.filter;
             let (rows, indices) = character_table_data(
-                &mut state.character_display_caches,
-                &mut state.character_filtered_indices,
+                &mut state.slot_display_caches,
+                &mut state.slot_filtered_indices,
                 kind,
             );
             Some((filter, rows, indices))
@@ -176,6 +178,10 @@ fn table_filter_access(
                 &mut state.events_filtered_indices,
             );
             Some((filter, rows, indices))
+        }
+        TableKey::Spells => {
+            let filter = &mut state.spells_table_state.filter;
+            Some((filter, &state.spells_cache[..], &mut state.spells_indices))
         }
         TableKey::Journal(section) => {
             let ts = state.journal_table_states.get_mut(&section)?;
@@ -192,16 +198,208 @@ fn table_filter_access(
             &state.waypoint_cache,
             &mut state.waypoint_indices,
         )),
+        TableKey::WalkMilestones => {
+            let kind = crate::editors::save_file_viewer::state::PostEventTableKind::WalkMilestones;
+            Some((
+                &mut state.post_event_table_states.get_mut(&kind)?.filter,
+                &state.walk_milestone_cache,
+                &mut state.walk_milestone_indices,
+            ))
+        }
+        TableKey::WalkCompletions => {
+            let kind = crate::editors::save_file_viewer::state::PostEventTableKind::WalkCompletions;
+            Some((
+                &mut state.post_event_table_states.get_mut(&kind)?.filter,
+                &state.walk_completion_cache,
+                &mut state.walk_completion_indices,
+            ))
+        }
+        TableKey::CompanionPresence => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::CompanionPresence;
+            Some((
+                &mut state.post_event_table_states.get_mut(&kind)?.filter,
+                &state.presence_cache,
+                &mut state.presence_indices,
+            ))
+        }
+        TableKey::DismissedProgression => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::DismissedProgression;
+            Some((
+                &mut state.post_event_table_states.get_mut(&kind)?.filter,
+                &state.dismissed_cache,
+                &mut state.dismissed_indices,
+            ))
+        }
+        TableKey::ViewportCells => Some((
+            &mut state.viewport_cell_table_state.filter,
+            &state.viewport_cell_cache,
+            &mut state.viewport_cell_indices,
+        )),
+        TableKey::PartyMembers => Some((
+            &mut state.party_table_state.filter,
+            &state.party_display_cache,
+            &mut state.party_indices,
+        )),
+    }
+}
+
+/// Immutable access to a table's interaction state by key.
+pub(crate) fn table_state_ref(
+    state: &SaveFileViewerState,
+    key: TableKey,
+) -> Option<&TableInteractionState> {
+    match key {
+        TableKey::Map(map, kind) => state.maps_table_states.get(map)?.get(&kind),
+        TableKey::Inventory(cat) => state.inventory_table_states.get(&cat),
+        TableKey::Slot(kind) => state.slot_table_states.get(&kind),
+        TableKey::Events => Some(&state.events_table_state),
+        TableKey::Spells => Some(&state.spells_table_state),
+        TableKey::Journal(section) => state.journal_table_states.get(&section),
+        TableKey::Waypoints => Some(&state.waypoint_table_state),
+        TableKey::WalkMilestones
+        | TableKey::WalkCompletions
+        | TableKey::CompanionPresence
+        | TableKey::DismissedProgression => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::from_table_key(key)
+                    .expect("post-event key");
+            state.post_event_table_states.get(&kind)
+        }
+        TableKey::ViewportCells => Some(&state.viewport_cell_table_state),
+        TableKey::PartyMembers => Some(&state.party_table_state),
+    }
+}
+
+/// Mutable access to a table's interaction state by key.
+pub(crate) fn table_state_mut(
+    state: &mut SaveFileViewerState,
+    key: TableKey,
+) -> Option<&mut TableInteractionState> {
+    match key {
+        TableKey::Map(map, kind) => state.maps_table_states.get_mut(map)?.get_mut(&kind),
+        TableKey::Inventory(cat) => state.inventory_table_states.get_mut(&cat),
+        TableKey::Slot(kind) => state.slot_table_states.get_mut(&kind),
+        TableKey::Events => Some(&mut state.events_table_state),
+        TableKey::Spells => Some(&mut state.spells_table_state),
+        TableKey::Journal(section) => state.journal_table_states.get_mut(&section),
+        TableKey::Waypoints => Some(&mut state.waypoint_table_state),
+        TableKey::WalkMilestones
+        | TableKey::WalkCompletions
+        | TableKey::CompanionPresence
+        | TableKey::DismissedProgression => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::from_table_key(key)
+                    .expect("post-event key");
+            state.post_event_table_states.get_mut(&kind)
+        }
+        TableKey::ViewportCells => Some(&mut state.viewport_cell_table_state),
+        TableKey::PartyMembers => Some(&mut state.party_table_state),
+    }
+}
+
+/// Immutable access to a table's display rows and filtered indices by key.
+pub(crate) fn table_rows_indices_ref(
+    state: &SaveFileViewerState,
+    key: TableKey,
+) -> Option<(&[Vec<String>], &[usize])> {
+    match key {
+        TableKey::Map(map, kind) => {
+            let cache = state.maps_display_caches.get(map)?;
+            Some((
+                super::table::maps_table_rows(cache, kind),
+                super::table::maps_table_indices(cache, kind),
+            ))
+        }
+        TableKey::Inventory(cat) => Some((
+            state.inventory_display_caches.get(&cat)?,
+            state.inventory_filtered_indices.get(&cat)?,
+        )),
+        TableKey::Slot(kind) => Some((
+            state.slot_display_caches.get(&kind)?,
+            state.slot_filtered_indices.get(&kind)?,
+        )),
+        TableKey::Events => Some((&state.events_display_cache, &state.events_filtered_indices)),
+        TableKey::Spells => Some((&state.spells_cache[..], &state.spells_indices)),
+        TableKey::Journal(section) => Some((
+            state.journal_display_caches.get(&section)?,
+            state.journal_filtered_indices.get(&section)?,
+        )),
+        TableKey::Waypoints => Some((&state.waypoint_cache, &state.waypoint_indices)),
+        TableKey::WalkMilestones => {
+            Some((&state.walk_milestone_cache, &state.walk_milestone_indices))
+        }
+        TableKey::WalkCompletions => {
+            Some((&state.walk_completion_cache, &state.walk_completion_indices))
+        }
+        TableKey::CompanionPresence => Some((&state.presence_cache, &state.presence_indices)),
+        TableKey::DismissedProgression => Some((&state.dismissed_cache, &state.dismissed_indices)),
+        TableKey::ViewportCells => Some((&state.viewport_cell_cache, &state.viewport_cell_indices)),
+        TableKey::PartyMembers => Some((&state.party_display_cache, &state.party_indices)),
+    }
+}
+
+/// Mutable access to a table's display rows and filtered indices by key
+/// (the same pair `table_filter_access` returns, without the filter state).
+pub(crate) fn table_rows_indices_mut(
+    state: &mut SaveFileViewerState,
+    key: TableKey,
+) -> Option<(&[Vec<String>], &mut Vec<usize>)> {
+    match key {
+        TableKey::Map(map, kind) => {
+            let (rows, indices) = maps_table_data(state.maps_display_caches.get_mut(map)?, kind);
+            Some((rows, indices))
+        }
+        TableKey::Inventory(cat) => {
+            let (rows, indices) = inventory_table_data(
+                &mut state.inventory_display_caches,
+                &mut state.inventory_filtered_indices,
+                cat,
+            );
+            Some((rows, indices))
+        }
+        TableKey::Slot(kind) => {
+            let (rows, indices) = character_table_data(
+                &mut state.slot_display_caches,
+                &mut state.slot_filtered_indices,
+                kind,
+            );
+            Some((rows, indices))
+        }
+        TableKey::Events => {
+            let (rows, indices) = events_table_data(
+                &mut state.events_display_cache,
+                &mut state.events_filtered_indices,
+            );
+            Some((rows, indices))
+        }
+        TableKey::Spells => Some((&state.spells_cache[..], &mut state.spells_indices)),
+        TableKey::Journal(section) => {
+            let (rows, indices) = journal_table_data(
+                &mut state.journal_display_caches,
+                &mut state.journal_filtered_indices,
+                section,
+            );
+            Some((rows, indices))
+        }
+        TableKey::Waypoints => Some((&state.waypoint_cache, &mut state.waypoint_indices)),
         TableKey::WalkMilestones => Some((
-            &mut state.walk_milestone_table_state.filter,
             &state.walk_milestone_cache,
             &mut state.walk_milestone_indices,
         )),
         TableKey::WalkCompletions => Some((
-            &mut state.walk_completion_table_state.filter,
             &state.walk_completion_cache,
             &mut state.walk_completion_indices,
         )),
+        TableKey::CompanionPresence => Some((&state.presence_cache, &mut state.presence_indices)),
+        TableKey::DismissedProgression => {
+            Some((&state.dismissed_cache, &mut state.dismissed_indices))
+        }
+        TableKey::ViewportCells => {
+            Some((&state.viewport_cell_cache, &mut state.viewport_cell_indices))
+        }
+        TableKey::PartyMembers => Some((&state.party_display_cache, &mut state.party_indices)),
     }
 }
 
@@ -293,7 +491,7 @@ fn unique_values(rows: &[Vec<String>], col: usize) -> Vec<ColumnFilterOption> {
 
 /// Return the visible (filtered) indices for the table identified by `key`,
 /// used to translate an original index to a visible position for scrolling.
-fn filtered_indices_for(state: &SaveFileViewerState, key: TableKey) -> Option<&[usize]> {
+pub(crate) fn filtered_indices_for(state: &SaveFileViewerState, key: TableKey) -> Option<&[usize]> {
     use super::table::maps_table_indices;
     match key {
         TableKey::Map(map, kind) => state
@@ -301,12 +499,17 @@ fn filtered_indices_for(state: &SaveFileViewerState, key: TableKey) -> Option<&[
             .get(map)
             .map(|c| maps_table_indices(c, kind)),
         TableKey::Inventory(cat) => state.inventory_filtered_indices.get(&cat).map(|v| &v[..]),
-        TableKey::Character(kind) => state.character_filtered_indices.get(&kind).map(|v| &v[..]),
+        TableKey::Slot(kind) => state.slot_filtered_indices.get(&kind).map(|v| &v[..]),
         TableKey::Events => Some(&state.events_filtered_indices),
+        TableKey::Spells => Some(&state.spells_indices),
         TableKey::Journal(section) => state.journal_filtered_indices.get(&section).map(|v| &v[..]),
         TableKey::Waypoints => Some(&state.waypoint_indices),
         TableKey::WalkMilestones => Some(&state.walk_milestone_indices),
         TableKey::WalkCompletions => Some(&state.walk_completion_indices),
+        TableKey::CompanionPresence => Some(&state.presence_indices),
+        TableKey::DismissedProgression => Some(&state.dismissed_indices),
+        TableKey::ViewportCells => Some(&state.viewport_cell_indices),
+        TableKey::PartyMembers => Some(&state.party_indices),
     }
 }
 
@@ -339,8 +542,8 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
                 ts.filter.navigate_prev_highlight();
             }
         }
-        TableKey::Character(kind) => {
-            let Some(ts) = state.character_table_states.get_mut(&kind) else {
+        TableKey::Slot(kind) => {
+            let Some(ts) = state.slot_table_states.get_mut(&kind) else {
                 return Task::none();
             };
             if next {
@@ -354,6 +557,13 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
                 state.events_table_state.filter.navigate_next_highlight();
             } else {
                 state.events_table_state.filter.navigate_prev_highlight();
+            }
+        }
+        TableKey::Spells => {
+            if next {
+                state.spells_table_state.filter.navigate_next_highlight();
+            } else {
+                state.spells_table_state.filter.navigate_prev_highlight();
             }
         }
         TableKey::Journal(section) => {
@@ -373,30 +583,49 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
                 state.waypoint_table_state.filter.navigate_prev_highlight();
             }
         }
-        TableKey::WalkMilestones => {
+        TableKey::WalkMilestones | TableKey::WalkCompletions => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::from_table_key(key)
+                    .expect("post-event key");
+            if let Some(ts) = state.post_event_table_states.get_mut(&kind) {
+                if next {
+                    ts.filter.navigate_next_highlight();
+                } else {
+                    ts.filter.navigate_prev_highlight();
+                }
+            }
+        }
+        TableKey::CompanionPresence | TableKey::DismissedProgression => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::from_table_key(key)
+                    .expect("post-event key");
+            if let Some(ts) = state.post_event_table_states.get_mut(&kind) {
+                if next {
+                    ts.filter.navigate_next_highlight();
+                } else {
+                    ts.filter.navigate_prev_highlight();
+                }
+            }
+        }
+        TableKey::ViewportCells => {
             if next {
                 state
-                    .walk_milestone_table_state
+                    .viewport_cell_table_state
                     .filter
                     .navigate_next_highlight();
             } else {
                 state
-                    .walk_milestone_table_state
+                    .viewport_cell_table_state
                     .filter
                     .navigate_prev_highlight();
             }
         }
-        TableKey::WalkCompletions => {
+        TableKey::PartyMembers => {
+            let ts = &mut state.party_table_state;
             if next {
-                state
-                    .walk_completion_table_state
-                    .filter
-                    .navigate_next_highlight();
+                ts.filter.navigate_next_highlight();
             } else {
-                state
-                    .walk_completion_table_state
-                    .filter
-                    .navigate_prev_highlight();
+                ts.filter.navigate_prev_highlight();
             }
         }
     }
@@ -414,11 +643,12 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
             .inventory_table_states
             .get(&cat)
             .and_then(|ts| ts.filter.current_highlight_orig_idx()),
-        TableKey::Character(kind) => state
-            .character_table_states
+        TableKey::Slot(kind) => state
+            .slot_table_states
             .get(&kind)
             .and_then(|ts| ts.filter.current_highlight_orig_idx()),
         TableKey::Events => state.events_table_state.filter.current_highlight_orig_idx(),
+        TableKey::Spells => state.spells_table_state.filter.current_highlight_orig_idx(),
         TableKey::Journal(section) => state
             .journal_table_states
             .get(&section)
@@ -427,14 +657,29 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
             .waypoint_table_state
             .filter
             .current_highlight_orig_idx(),
-        TableKey::WalkMilestones => state
-            .walk_milestone_table_state
+        TableKey::WalkMilestones | TableKey::WalkCompletions => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::from_table_key(key)
+                    .expect("post-event key");
+            state
+                .post_event_table_states
+                .get(&kind)
+                .and_then(|ts| ts.filter.current_highlight_orig_idx())
+        }
+        TableKey::CompanionPresence | TableKey::DismissedProgression => {
+            let kind =
+                crate::editors::save_file_viewer::state::PostEventTableKind::from_table_key(key)
+                    .expect("post-event key");
+            state
+                .post_event_table_states
+                .get(&kind)
+                .and_then(|ts| ts.filter.current_highlight_orig_idx())
+        }
+        TableKey::ViewportCells => state
+            .viewport_cell_table_state
             .filter
             .current_highlight_orig_idx(),
-        TableKey::WalkCompletions => state
-            .walk_completion_table_state
-            .filter
-            .current_highlight_orig_idx(),
+        TableKey::PartyMembers => state.party_table_state.filter.current_highlight_orig_idx(),
     };
 
     let Some(orig) = orig else {
@@ -461,8 +706,8 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
                 ts.table_state.scroll_offset.y = fidx as f32 * FILTER_ROW_HEIGHT;
             }
         }
-        (TableKey::Character(kind), Some(fidx)) => {
-            if let Some(ts) = state.character_table_states.get_mut(&kind) {
+        (TableKey::Slot(kind), Some(fidx)) => {
+            if let Some(ts) = state.slot_table_states.get_mut(&kind) {
                 ts.selected_orig = Some(orig);
                 ts.table_state.scroll_offset.y = fidx as f32 * FILTER_ROW_HEIGHT;
             }
@@ -470,6 +715,10 @@ fn navigate_highlight(state: &mut SaveFileViewerState, key: TableKey, next: bool
         (TableKey::Events, Some(fidx)) => {
             state.events_table_state.selected_orig = Some(orig);
             state.events_table_state.table_state.scroll_offset.y = fidx as f32 * FILTER_ROW_HEIGHT;
+        }
+        (TableKey::Spells, Some(fidx)) => {
+            state.spells_table_state.selected_orig = Some(orig);
+            state.spells_table_state.table_state.scroll_offset.y = fidx as f32 * FILTER_ROW_HEIGHT;
         }
         (TableKey::Journal(section), Some(fidx)) => {
             if let Some(ts) = state.journal_table_states.get_mut(&section) {

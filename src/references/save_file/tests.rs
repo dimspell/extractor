@@ -10,7 +10,7 @@ use super::game_tmp::{
     DRAW_ITEM_WEAPON_SIZE, EXTRA_OBJECT_TRAILER_FIXED_SIZE, EXTRA_OBJECT_TRAILER_RECORD_SIZE,
     read_maps, write_maps,
 };
-use super::inventory::{INVENTORY_SLOTS_SIZE, InventoryData, InventorySlots};
+use super::inventory::{INVENTORY_SLOTS_SIZE, InventoryData, InventoryHealItem, InventorySlots};
 use super::journal::{JOURNAL_ENTRY_SIZE, JOURNAL_HEADER_SIZE, JournalData};
 use super::map_viewport::{MAP_VIEWPORT_STATE_SIZE, MapViewportState, PostMapsData};
 use super::party_members::PartyMemberBinaryRecord;
@@ -19,6 +19,63 @@ use super::{
 };
 use crate::references::extractor::Extractor;
 use std::io::{Cursor, Write};
+
+#[test]
+fn test_validate_serialized_accepts_synthetic_save_round_trip() {
+    let save = synthetic_save();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+
+    let reparsed = SaveFile::validate_serialized(&bytes)
+        .expect("a freshly serialized synthetic save must validate");
+    assert_eq!(reparsed.character.gold, save.character.gold);
+    assert_eq!(
+        reparsed.inventory.heal_items.len(),
+        save.inventory.heal_items.len()
+    );
+}
+
+#[test]
+fn test_validate_serialized_rejects_truncated_bytes() {
+    let save = synthetic_save();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    let truncated = &bytes[..bytes.len() - 7];
+
+    let err = SaveFile::validate_serialized(truncated)
+        .expect_err("truncated serialized bytes must be rejected");
+    assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+}
+
+#[test]
+fn test_validate_serialized_accepts_length_changing_inventory_edit() {
+    let mut save = synthetic_save();
+    save.inventory.heal_items.push(InventoryHealItem::default());
+    save.inventory.heal_items[0].health_points += 1;
+
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    let original_len = synthetic_save_bytes_len();
+    assert_ne!(
+        bytes.len(),
+        original_len,
+        "adding an item record must change the serialized length"
+    );
+
+    let reparsed = SaveFile::validate_serialized(&bytes)
+        .expect("a length-changing inventory edit must still validate");
+    assert_eq!(
+        reparsed.inventory.heal_items.len(),
+        save.inventory.heal_items.len()
+    );
+}
+
+fn synthetic_save_bytes_len() -> usize {
+    let save = synthetic_save();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    bytes.len()
+}
 
 #[test]
 fn test_save_file_round_trips_synthetic_fixture_without_user_files() {
@@ -41,8 +98,97 @@ fn test_save_file_round_trips_synthetic_fixture_without_user_files() {
     assert_eq!(parsed.maps[0].draw_items_weapon[0].weapon_item_id, 11);
     assert_eq!(parsed.inventory.weapon_items[0].weapon_item_id, 31);
     assert_eq!(parsed.party_members[0].name, "hero");
-    assert_eq!(parsed.post_events.walk_milestones[0].id, 400);
-    assert_eq!(parsed.journal.main[0].quest_title, "main quest");
+    assert_eq!(parsed.post_events.walk_milestones[0].decal_ttl, 400);
+    assert_eq!(parsed.journal.main[0].cached_quest_title, "main quest");
+}
+
+#[test]
+fn test_noncanonical_blob_lengths_preserve_stored_size_and_padding() {
+    let save = synthetic_save();
+    let mut canonical = Vec::new();
+    save.write_to(&mut canonical).unwrap();
+    let boundary = u32::from_le_bytes(canonical[..4].try_into().unwrap()) as usize;
+
+    for padding in [500usize, 4, 532] {
+        let mut bytes = canonical.clone();
+        let new_boundary = (boundary + padding) as u32;
+        bytes[..4].copy_from_slice(&new_boundary.to_le_bytes());
+        let filler: Vec<u8> = (0..padding).map(|index| (0x5a + index) as u8).collect();
+        bytes.splice(boundary..boundary, filler.iter().copied());
+
+        let parsed = SaveFile::parse(&bytes).unwrap();
+        let mut written = Vec::new();
+        parsed.write_to(&mut written).unwrap();
+
+        assert_eq!(parsed.game_tmp_blob_size, new_boundary);
+        assert_eq!(written, bytes, "padding {padding} changed save bytes");
+    }
+}
+
+#[test]
+fn test_parse_save_file_rejects_blob_length_before_maps() {
+    let save = synthetic_save();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    bytes[..4].copy_from_slice(&0u32.to_le_bytes());
+
+    let error = SaveFile::parse(&bytes).unwrap_err();
+
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    assert!(error.to_string().contains("before the map data"), "{error}");
+}
+
+#[test]
+fn test_post_journal_bytes_survive_parse_and_write() {
+    let save = synthetic_save();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    let tail = [0u8, 0x5a, 0xff, 0x10, 0x00, 0xa5, 0x7f, 0x33];
+    bytes.extend_from_slice(&tail);
+
+    let parsed = SaveFile::parse(&bytes).unwrap();
+    let mut written = Vec::new();
+    parsed.write_to(&mut written).unwrap();
+
+    assert_eq!(written, bytes);
+}
+
+#[test]
+fn test_sprite_path_buffers_keep_bytes_after_first_nul() {
+    let mut save = synthetic_save();
+    save.sprite_paths[0] = "hero.spr".into();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    let boundary = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+    let sprite_start = boundary + 40 + 4 + MAP_VIEWPORT_STATE_SIZE;
+    bytes[sprite_start + 9..sprite_start + 13].copy_from_slice(&[0xde, 0xad, 0xbe, 0xef]);
+
+    let parsed = SaveFile::parse(&bytes).unwrap();
+    assert_eq!(parsed.sprite_paths[0], "hero.spr");
+
+    let mut written = Vec::new();
+    parsed.write_to(&mut written).unwrap();
+    assert_eq!(written, bytes);
+}
+
+#[test]
+fn test_world_object_count_and_two_records_survive_parse_and_write() {
+    let save = synthetic_save();
+    let mut bytes = Vec::new();
+    save.write_to(&mut bytes).unwrap();
+    let boundary = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+    bytes[boundary..boundary + 4].copy_from_slice(&2u32.to_le_bytes());
+    let records = [
+        0x11u8, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+        0x01,
+    ];
+    bytes.splice(boundary + 4..boundary + 4, records.iter().copied());
+
+    let parsed = SaveFile::parse(&bytes).unwrap();
+    let mut written = Vec::new();
+    parsed.write_to(&mut written).unwrap();
+
+    assert_eq!(written, bytes);
 }
 
 #[test]
@@ -53,7 +199,7 @@ fn test_save_file_counts_match_serialized_records_across_sections() {
     let parsed = SaveFile::parse(&bytes).unwrap();
 
     assert_eq!(
-        parsed.post_maps.number_of_visited_maps as usize,
+        parsed.post_maps.journal_block_count as usize,
         parsed.maps.len()
     );
     assert_eq!(parsed.post_maps.map_ids.len(), parsed.maps.len());
@@ -107,16 +253,21 @@ fn test_parse_save_file_rejects_truncated_input_at_sampled_offsets() {
 }
 
 #[test]
-fn test_parse_save_file_rejects_cross_section_count_mismatch() {
+fn test_parse_save_file_accepts_cross_section_count_mismatch() {
     let save = synthetic_save();
     let mut bytes = Vec::new();
     save.write_to(&mut bytes).unwrap();
     // Header map count at byte 4; post-maps repeats its own count later.
     bytes[4..8].copy_from_slice(&0u32.to_le_bytes());
 
-    let error = SaveFile::parse(&bytes).unwrap_err();
-    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
-    assert!(error.to_string().contains("post-maps"), "{error}");
+    let parsed = SaveFile::parse(&bytes).unwrap();
+    assert_eq!(parsed.maps.len(), 0);
+    assert_eq!(parsed.post_maps.journal_block_count, 1);
+    assert_eq!(parsed.post_maps.map_ids, vec![7]);
+
+    let mut written = Vec::new();
+    parsed.write_to(&mut written).unwrap();
+    assert_eq!(written, bytes);
 }
 
 #[test]
@@ -165,13 +316,102 @@ fn test_event_record_fields_match_the_284_byte_runtime_layout() {
     assert_eq!(event.required_event_id, 17);
     assert_eq!(event.event_type, 7);
     assert_eq!(event.script_filename, "quest.scr");
-    assert_eq!(event.execution_limit, 5);
-    assert_eq!(event.execution_count, 3);
-    assert_eq!(event.has_triggered, 1);
+    assert_eq!(event.quest_threshold, 5);
+    assert_eq!(event.quest_progress, 3);
+    assert_eq!(event.quest_satisfied, 1);
 
     let mut serialized = Vec::new();
     event.write(&mut serialized).unwrap();
     assert_eq!(serialized, data);
+}
+
+#[test]
+fn test_renamed_event_fields_preserve_bytes() {
+    let mut data = vec![0u8; EVENT_RECORD_SIZE];
+    data[0..4].copy_from_slice(&7u32.to_le_bytes());
+    data[4..8].copy_from_slice(&9u32.to_le_bytes());
+    data[8..12].copy_from_slice(&6u32.to_le_bytes());
+    data[12..20].copy_from_slice(b"invented");
+    data[272..276].copy_from_slice(&5u32.to_le_bytes());
+    data[276..280].copy_from_slice(&3u32.to_le_bytes());
+    data[280..284].copy_from_slice(&1u32.to_le_bytes());
+
+    let renamed: EventRecord = serde_json::from_value(serde_json::json!({
+        "event_id": 7,
+        "required_event_id": 9,
+        "event_type": 6,
+        "script_filename": "invented",
+        "quest_threshold": 5,
+        "quest_progress": 3,
+        "quest_satisfied": 1,
+    }))
+    .unwrap();
+
+    let mut output = Vec::new();
+    renamed.write(&mut output).unwrap();
+    assert_eq!(output, data);
+}
+
+#[test]
+fn test_renamed_journal_fields_preserve_bytes() {
+    let mut data = vec![0u8; super::journal::JOURNAL_ENTRY_SIZE];
+    data[0] = 4;
+    data[1..12].copy_from_slice(b"invented\0\0\0");
+    data[33] = 42;
+    data[34] = 7;
+    data[35] = 9;
+    data[36] = 1;
+
+    let renamed: super::JournalEntry = serde_json::from_value(serde_json::json!({
+        "entry_index": 4,
+        "cached_quest_title": "invented",
+        "quest_id": 42,
+        "successor_slot_1": 7,
+        "successor_slot_2": 9,
+        "is_completed": 1,
+    }))
+    .unwrap();
+
+    let mut output = Vec::new();
+    renamed.write(&mut output).unwrap();
+    assert_eq!(output, data);
+}
+
+#[test]
+fn test_renamed_post_maps_fields_preserve_bytes() {
+    let mut data = vec![0u8; 48];
+    data[0..4].copy_from_slice(&0u32.to_le_bytes());
+    data[4..8].copy_from_slice(&1.5f32.to_le_bytes());
+    data[8..12].copy_from_slice(&11u32.to_le_bytes());
+    data[12..16].copy_from_slice(&12u32.to_le_bytes());
+    data[16..20].copy_from_slice(&13u32.to_le_bytes());
+    data[20..24].copy_from_slice(&329u32.to_le_bytes());
+    data[24..28].copy_from_slice(&349u32.to_le_bytes());
+    data[28..32].copy_from_slice(&0u32.to_le_bytes());
+    data[32..36].copy_from_slice(&200u32.to_le_bytes());
+    data[36..40].copy_from_slice(&2u32.to_le_bytes());
+    data[40..44].copy_from_slice(&7u32.to_le_bytes());
+    data[44..48].copy_from_slice(&9u32.to_le_bytes());
+
+    let renamed: PostMapsData = serde_json::from_value(serde_json::json!({
+        "world_object_count": 0,
+        "world_object_bytes": [],
+        "game_version": 1.5,
+        "current_allmap_id": 11,
+        "entrance_row_index": 12,
+        "avatar_layer_index": 13,
+        "monster_record_stride": 329,
+        "npc_record_stride": 349,
+        "spell_state_stride": 0,
+        "extra_record_stride": 200,
+        "journal_block_count": 2,
+        "map_ids": [7, 9],
+    }))
+    .unwrap();
+
+    let mut output = Vec::new();
+    renamed.write_to(&mut output).unwrap();
+    assert_eq!(output, data);
 }
 
 #[test]
@@ -209,10 +449,10 @@ fn test_journal_entry_uses_a_32_byte_title_buffer() {
     let entry = JournalEntry::parse(&data).unwrap();
 
     assert_eq!(entry.entry_index, 9);
-    assert_eq!(entry.quest_title, "123456789012345678901234567890");
+    assert_eq!(entry.cached_quest_title, "123456789012345678901234567890");
     assert_eq!(entry.quest_id, 42);
-    assert_eq!(entry.follow_up_quest_id_1, 43);
-    assert_eq!(entry.follow_up_quest_id_2, 44);
+    assert_eq!(entry.successor_slot_1, 43);
+    assert_eq!(entry.successor_slot_2, 44);
     assert_eq!(entry.is_completed, 1);
 
     let mut serialized = Vec::new();
@@ -226,9 +466,10 @@ fn test_read_sprite_paths_reads_four_fixed_windows_1250_strings() {
     data[..8].copy_from_slice(b"one.spr\0");
     data[SPRITE_PATH_SIZE..SPRITE_PATH_SIZE + 8].copy_from_slice(b"two.spr\0");
 
-    let paths = read_sprite_paths(&mut Cursor::new(data)).unwrap();
+    let (paths, raw) = read_sprite_paths(&mut Cursor::new(data)).unwrap();
 
     assert_eq!(paths, ["one.spr", "two.spr", "", ""]);
+    assert_eq!(raw.len(), SPRITE_PATH_COUNT);
 }
 
 #[test]
@@ -405,8 +646,8 @@ fn test_npc_record_decodes_path_step_animation_state_at_exact_offsets() {
     assert_eq!(parsed.event_npc_origin, 1);
     assert_eq!(parsed.current_waypoint_index, 2);
     assert_eq!(parsed.player_interaction_latched, 1);
-    assert_eq!(parsed.reserved_runtime_90, 0x1122_3344);
-    assert_eq!(parsed.reserved_runtime_94, 0x5566_7788);
+    assert_eq!(parsed.padding_0x90, 0x1122_3344);
+    assert_eq!(parsed.footprint_flag, 0x5566_7788);
     assert_eq!(parsed.start_dialogue_on_arrival, 1);
     assert_eq!(parsed.arrival_dialogue_id, 4321);
     let mut output = Vec::new();
@@ -431,6 +672,133 @@ fn test_extra_object_decodes_runtime_tail_at_exact_offsets() {
     let mut output = Vec::new();
     parsed.write(&mut output).unwrap();
     assert_eq!(output, bytes);
+}
+
+#[test]
+fn test_character_data_renamed_fields_keep_bytes() {
+    let mut data = CharacterData::parse(&[0u8; CHARACTER_DATA_SIZE]).unwrap();
+    data.karma = -36;
+    data.swords_experience = 4321;
+    data.axes_experience = 3210;
+    data.archery_experience = 2109;
+    data.polearm_experience = 1908;
+    data.magic_experience = 1807;
+    data.holy_magic_experience = 1706;
+    data.dark_magic_experience = 1605;
+    data.swords_proficiency_seed = 9;
+    data.axes_proficiency_seed = 8;
+    data.bows_proficiency_seed = 7;
+    data.polearms_proficiency_seed = 6;
+    data.wizardry_proficiency_seed = 5;
+
+    let mut encoded = Vec::new();
+    data.write(&mut encoded).unwrap();
+    assert_eq!(encoded.len(), CHARACTER_DATA_SIZE);
+
+    let parsed = CharacterData::parse(&encoded).unwrap();
+    assert_eq!(parsed.karma, -36);
+    assert_eq!(parsed.swords_experience, 4321);
+    assert_eq!(parsed.swords_proficiency_seed, 9);
+    assert_eq!(parsed.wizardry_proficiency_seed, 5);
+    let mut again = Vec::new();
+    parsed.write(&mut again).unwrap();
+    assert_eq!(again, encoded);
+}
+
+#[test]
+fn test_legacy_unsigned_karma_deserializes_as_signed() {
+    let mut value = serde_json::to_value(CharacterData::default()).unwrap();
+    value["karma"] = serde_json::json!(65500);
+
+    let parsed: CharacterData = serde_json::from_value(value).unwrap();
+
+    assert_eq!(parsed.karma, -36);
+}
+
+#[test]
+fn test_character_state_renamed_fields_keep_bytes() {
+    let mut data =
+        super::character::CharacterState::read_from(&mut Cursor::new(vec![0u8; 96])).unwrap();
+    data.animation_mode = 3;
+    data.entity_action_state = 4;
+    data.animation_step_index = 5;
+    data.animation_step_limit = 6;
+    data.click_target_x = 7;
+    data.click_target_y = 8;
+    data.store_ui_input_gate = 1;
+    data.spell_targeting_latch = 2;
+    data.warp_armed = 3;
+    data.warp_execute = 4;
+    data.status_form_sprite_id = 9;
+    data.destination_map_id = 10;
+    data.scripted_move_halt_at_arrival = 1;
+    data.scripted_move_mode = 2;
+    data.title_tier = 3;
+    data.self_target_latch = 1;
+    data.ceremony_lock = 4;
+    data.freeze_latch = 5;
+    data.inventory_instance_id_next = 11;
+    data.screen_anchor_x = 12;
+    data.screen_anchor_y = 13;
+    data.title_attack_bonus = 14;
+    data.title_defense_bonus = 15;
+    data.title_accuracy_bonus = 16;
+    data.title_dodge_bonus = 17;
+    data.title_magic_bonus = 18;
+
+    let mut encoded = Vec::new();
+    data.write_to(&mut encoded).unwrap();
+    let parsed = super::character::CharacterState::read_from(&mut Cursor::new(&encoded)).unwrap();
+    assert_eq!(parsed.animation_mode, 3);
+    assert_eq!(parsed.title_magic_bonus, 18);
+    assert_eq!(parsed.screen_anchor_y, 13);
+    let mut again = Vec::new();
+    parsed.write_to(&mut again).unwrap();
+    assert_eq!(again, encoded);
+}
+
+#[test]
+fn test_character_state_huge_waypoint_count_errors_instead_of_preallocating() {
+    // waypoint_count sits at offset 18 (5 u16 serials + 3 u32 words). A
+    // truncated save claiming u32::MAX waypoints must fail on the first
+    // missing record, not allocate count * 8 bytes up front.
+    let mut data = vec![0u8; 22];
+    data[18..22].copy_from_slice(&u32::MAX.to_le_bytes());
+    let err = super::character::CharacterState::read_from(&mut Cursor::new(data))
+        .expect_err("truncated waypoint data must be an error, not a huge allocation");
+    assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+}
+
+#[test]
+fn test_character_state_waypoints_round_trip_byte_exact() {
+    // 96-byte fixed layout plus two 8-byte waypoint records.
+    let mut data = vec![0u8; 96 + 2 * 8];
+    data[18..22].copy_from_slice(&2u32.to_le_bytes());
+    data[22..38].copy_from_slice(&[0x11u8; 16]);
+
+    let parsed = super::character::CharacterState::read_from(&mut Cursor::new(&data)).unwrap();
+    assert_eq!(parsed.waypoint_count, 2);
+    assert_eq!(parsed.waypoint_data, vec![0x11u8; 16]);
+
+    let mut encoded = Vec::new();
+    parsed.write_to(&mut encoded).unwrap();
+    assert_eq!(encoded, data);
+}
+
+#[test]
+fn test_character_identity_renamed_fields_keep_bytes() {
+    let mut data = super::character::CharacterIdentity::parse(&[0u8; 35]).unwrap();
+    data.base_class_id = 2;
+    data.rank_title = "invented rank".into();
+
+    let mut encoded = Vec::new();
+    data.write(&mut encoded).unwrap();
+    let parsed = super::character::CharacterIdentity::parse(&encoded).unwrap();
+    assert_eq!(parsed.base_class_id, 2);
+    assert_eq!(parsed.rank_title, "invented rank");
+    let mut again = Vec::new();
+    parsed.write(&mut again).unwrap();
+    assert_eq!(again, encoded);
 }
 
 #[test]
@@ -460,8 +828,9 @@ fn test_write_sprite_paths_round_trips_fixed_width_strings() {
     ];
     let mut output = Vec::new();
 
-    write_sprite_paths(&paths, &mut output).unwrap();
-    let parsed = read_sprite_paths(&mut Cursor::new(output)).unwrap();
+    let raw = vec![vec![0u8; SPRITE_PATH_SIZE]; paths.len()];
+    write_sprite_paths(&paths, &raw, &mut output).unwrap();
+    let (parsed, _) = read_sprite_paths(&mut Cursor::new(output)).unwrap();
 
     assert_eq!(parsed, paths);
 }
@@ -608,7 +977,7 @@ fn test_read_post_events_accepts_empty_record_collection() {
     assert_eq!(
         post_events.dismissed_companion_progression,
         [DismissedCompanionProgression {
-            is_saved: 4,
+            released: 4,
             companion_level: 4,
             player_level: 4,
         }; 8]
@@ -624,7 +993,7 @@ fn test_write_post_events_round_trips_empty_record_collection() {
         walk_completions: Vec::new(),
         recruitable_companion_world_presence: [3; 8],
         dismissed_companion_progression: [DismissedCompanionProgression {
-            is_saved: 4,
+            released: 4,
             companion_level: 5,
             player_level: 6,
         }; 8],
@@ -693,21 +1062,35 @@ fn test_map_viewport_named_fields_preserve_the_binary_layout() {
 }
 
 #[test]
-fn test_read_post_maps_rejects_mismatched_duplicate_count() {
+fn test_read_post_maps_accepts_mismatched_duplicate_count() {
     let mut data = vec![0u8; 36];
     data.extend_from_slice(&2u32.to_le_bytes());
+    data.extend_from_slice(&7u32.to_le_bytes());
+    data.extend_from_slice(&9u32.to_le_bytes());
 
-    let error = PostMapsData::read_from(&mut Cursor::new(data), 1).unwrap_err();
+    let parsed = PostMapsData::read_from(&mut Cursor::new(data), 1).unwrap();
 
-    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
-    assert!(error.to_string().contains("expected 1"));
+    assert_eq!(parsed.journal_block_count, 2);
+    assert_eq!(parsed.map_ids, vec![7, 9]);
+}
+
+#[test]
+fn test_post_maps_huge_journal_count_errors_instead_of_preallocating() {
+    // journal_block_count sits right after the 36-byte fixed header. A
+    // truncated save claiming u32::MAX map ids must fail on the first
+    // missing id, not allocate count * 4 bytes up front.
+    let mut data = vec![0u8; 36];
+    data.extend_from_slice(&u32::MAX.to_le_bytes());
+    let err = PostMapsData::read_from(&mut Cursor::new(data), 1)
+        .expect_err("truncated journal map ids must be an error, not a huge allocation");
+    assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
 }
 
 #[test]
 fn test_write_post_maps_round_trips_header_and_map_ids() {
     let post_maps = PostMapsData {
         game_version: 1.45,
-        number_of_visited_maps: 2,
+        journal_block_count: 2,
         map_ids: vec![7, 9],
         ..Default::default()
     };
@@ -789,12 +1172,8 @@ fn test_write_save_file_validates_fixed_collection_lengths_before_output() {
 }
 
 #[test]
-fn test_write_save_file_validates_cross_field_counts_before_output() {
+fn test_write_save_file_validates_fixed_collection_counts_before_output() {
     let cases = [
-        (
-            "post-maps",
-            invalid_save(|save| save.post_maps.number_of_visited_maps = 1),
-        ),
         (
             "party members",
             invalid_save(|save| save.party_members_count = 1),
@@ -811,6 +1190,23 @@ fn test_write_save_file_validates_cross_field_counts_before_output() {
 }
 
 #[test]
+fn test_write_save_file_accepts_mismatched_visited_counts() {
+    let mut save = synthetic_save();
+    save.post_maps.journal_block_count = 0;
+    save.post_maps.map_ids.clear();
+    let mut bytes = Vec::new();
+
+    save.write_to(&mut bytes).unwrap();
+    let parsed = SaveFile::parse(&bytes).unwrap();
+
+    assert_eq!(parsed.post_maps.journal_block_count, 0);
+    assert_eq!(parsed.maps.len(), 1);
+    let mut written = Vec::new();
+    parsed.write_to(&mut written).unwrap();
+    assert_eq!(written, bytes);
+}
+
+#[test]
 fn test_write_save_file_reports_section_and_output_offset() {
     let save = valid_save();
     let mut writer = FailAfter::new(10);
@@ -824,7 +1220,7 @@ fn test_write_save_file_reports_section_and_output_offset() {
 
 /// A complete, writer-canonical save built entirely in memory. Every counted
 /// section has one record so count prefixes and offsets are exercised.
-fn synthetic_save() -> SaveFile {
+pub(crate) fn synthetic_save() -> SaveFile {
     let mut save = valid_save();
 
     // These two structs hold fixed-length vectors; `Default` leaves them empty
@@ -836,7 +1232,7 @@ fn synthetic_save() -> SaveFile {
 
     let trailer_records = vec![super::ExtraObjectTrailerRecord {
         item_category: 1,
-        global_item_index: 5,
+        global_item_id: 5,
         ..Default::default()
     }];
     let draw_items_weapon = vec![super::DrawItemWeaponItem {
@@ -886,9 +1282,9 @@ fn synthetic_save() -> SaveFile {
         extra_objects_trailer: super::MapExtraObjectsTrailer {
             tail_size: tail_size as u32,
             records: trailer_records,
-            automatic_placement_active: 1,
-            automatic_placement_value: 2,
-            automatic_placement_global_item_index: 3,
+            give_offer_active: 1,
+            pending_target_object_id: 2,
+            armed_item_global_id: 3,
         },
         draw_items_weapon,
         draw_items_heal,
@@ -896,8 +1292,11 @@ fn synthetic_save() -> SaveFile {
         draw_items_misc,
         draw_items_event,
     }];
-    save.post_maps.number_of_visited_maps = 1;
+    save.post_maps.journal_block_count = 1;
     save.post_maps.map_ids = vec![7];
+    let mut map_bytes = Vec::new();
+    super::game_tmp::write_maps(&save.maps, &mut map_bytes).unwrap();
+    save.game_tmp_blob_size = (8 + map_bytes.len()) as u32;
 
     save.inventory.event_items = vec![super::InventoryEventItem {
         name: "event".into(),
@@ -934,21 +1333,22 @@ fn synthetic_save() -> SaveFile {
         ..Default::default()
     }];
     save.post_events.walk_milestones = vec![super::WalkMilestoneRecord {
-        id: 400,
+        decal_ttl: 400,
         x: 3,
         y: 4,
         ..Default::default()
     }];
     save.post_events.walk_completions = vec![super::WalkCompletionRecord {
-        id: 2000,
+        task_tag: 2000,
         ..Default::default()
     }];
-    save.journal.main[0].quest_title = "main quest".into();
+    save.journal.main[0].cached_quest_title = "main quest".into();
     save
 }
 
 fn valid_save() -> SaveFile {
     SaveFile {
+        game_tmp_blob_size: 8,
         sprite_paths: vec![String::new(); 4],
         learned_spells: super::LearnedSpells {
             spells: vec![0; 41],

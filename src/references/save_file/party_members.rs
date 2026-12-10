@@ -1,5 +1,5 @@
 use super::codec::{CountWidth, write_count};
-use crate::references::extractor::read_null_terminated_windows_1250;
+use super::codec::{decode_fixed_string, write_fixed_string};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use dispel_macros::BinaryRecord;
 use serde::{Deserialize, Serialize};
@@ -336,6 +336,9 @@ impl PartyMemberCombatSnapshot {
 pub struct PartyMember {
     /// Party character display name, stored in a 21-byte Windows-1250 buffer.
     pub name: String,
+    /// Original bytes of the name buffer, kept for byte-exact writes.
+    #[serde(default)]
+    pub name_bytes: Vec<u8>,
     /// Serialized companion statistics, AI, movement, and combat state.
     pub record: PartyMemberBinaryRecord,
     /// Combat-only state appended after the base record when present.
@@ -395,12 +398,12 @@ impl PartyMember {
         data: &[u8],
         combat_snapshot: Option<PartyMemberCombatSnapshot>,
     ) -> std::io::Result<Self> {
-        let name = read_null_terminated_windows_1250(&data[0..Self::NAME_SIZE])
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let name = decode_fixed_string(&data[0..Self::NAME_SIZE])?;
         let parsed = PartyMemberBinaryRecord::parse(&data[Self::NAME_SIZE..])?;
 
         Ok(Self {
             name,
+            name_bytes: data[0..Self::NAME_SIZE].to_vec(),
             record: parsed,
             combat_snapshot,
         })
@@ -416,11 +419,7 @@ impl PartyMember {
             ));
         }
 
-        let mut name_buf = [0u8; Self::NAME_SIZE];
-        let (encoded, _, _) = encoding_rs::WINDOWS_1250.encode(&self.name);
-        let len = encoded.len().min(Self::NAME_SIZE);
-        name_buf[..len].copy_from_slice(&encoded[..len]);
-        writer.write_all(&name_buf)?;
+        write_fixed_string(writer, &self.name, &self.name_bytes, Self::NAME_SIZE)?;
         self.record.write(writer)?;
         if let Some(snapshot) = &self.combat_snapshot {
             if snapshot.serialized_snapshot.len() != PartyMemberCombatSnapshot::SERIALIZED_SIZE {

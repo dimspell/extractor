@@ -40,8 +40,8 @@ impl RecordPatcher for SaveIfoPatcher {
 
         match field {
             "tail.game_version" => ifo.game_version = parse_f32(field, new)?,
-            "tail.game_tmp_key" => ifo.game_tmp_key = parse_u32(field, new)?,
-            "tail.map_id" => ifo.map_id = parse_u32(field, new)?,
+            "tail.all_map_ini_id" => ifo.all_map_ini_id = parse_u32(field, new)?,
+            "tail.entrance_row_index" => ifo.entrance_row_index = parse_u32(field, new)?,
             "tail.reserved" => ifo.reserved = parse_u32(field, new)?,
             other => {
                 let index = stride_index(other)
@@ -96,8 +96,8 @@ mod tests {
         let ifo = SaveIfo {
             slots: vec![SaveSlotInfo::default(); SLOT_COUNT],
             game_version: 1.4,
-            game_tmp_key: 6,
-            map_id: 12,
+            all_map_ini_id: 6,
+            entrance_row_index: 12,
             reserved: 0,
             journal_strides: [329, 349, 0, 200],
         };
@@ -114,10 +114,14 @@ mod tests {
     fn patches_each_tail_field() {
         let original = sample_bytes();
 
-        let patched = apply(&original, "tail.map_id", Value::String("13".into()));
+        let patched = apply(
+            &original,
+            "tail.entrance_row_index",
+            Value::String("13".into()),
+        );
         let ifo = SaveIfo::parse(&patched).unwrap();
-        assert_eq!(ifo.map_id, 13);
-        assert_eq!(ifo.game_tmp_key, 6); // untouched
+        assert_eq!(ifo.entrance_row_index, 13);
+        assert_eq!(ifo.all_map_ini_id, 6); // untouched
 
         let patched = apply(&original, "tail.game_version", Value::F64(1.5));
         let ifo = SaveIfo::parse(&patched).unwrap();
@@ -148,12 +152,12 @@ mod tests {
         );
         assert!(
             SaveIfoPatcher
-                .apply_field(&bytes, 1, "tail.map_id", &Value::I64(1))
+                .apply_field(&bytes, 1, "tail.entrance_row_index", &Value::I64(1))
                 .is_err()
         );
         assert!(
             SaveIfoPatcher
-                .apply_field(&bytes, 0, "tail.map_id", &Value::Bool(true))
+                .apply_field(&bytes, 0, "tail.entrance_row_index", &Value::Bool(true))
                 .is_err()
         );
     }

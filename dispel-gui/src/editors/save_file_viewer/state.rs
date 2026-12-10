@@ -1,12 +1,19 @@
+use crate::components::edit_history::{EditAction, EditHistory};
 use crate::components::filter::{ColumnFilterOption, GlobalFilterMode};
-use crate::editors::save_file_viewer::RawHexEditorData;
 use crate::editors::save_file_viewer::message::TableKey;
-use dispel_core::SaveFile;
 use gui_widgets::TableColumn;
 use gui_widgets::components::paragraph_cache::ParagraphCache;
-use hexedit::HexEditorState;
+use iced::widget::pane_grid::{self, Pane};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
+
+/// Pane content of the viewer's editor pane grid (table + inspector aside),
+/// mirroring the spreadsheet's `SpreadsheetPaneContent`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewerPaneContent {
+    Table,
+    Inspector,
+}
 
 /// Section tabs displayed in the save file viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,11 +24,10 @@ pub enum SaveFileSection {
     Stats,
     Inventory,
     PartyMembers,
-    Character,
+    Spells,
     Runtime,
     Events,
     Journal,
-    Raw,
 }
 
 impl SaveFileSection {
@@ -34,11 +40,10 @@ impl SaveFileSection {
             SaveFileSection::Stats => "Stats",
             SaveFileSection::Inventory => "Inventory",
             SaveFileSection::PartyMembers => "Party Members",
-            SaveFileSection::Character => "Character",
+            SaveFileSection::Spells => "Spells",
             SaveFileSection::Runtime => "Runtime",
             SaveFileSection::Events => "Events",
             SaveFileSection::Journal => "Journal",
-            SaveFileSection::Raw => "Raw",
         }
     }
 
@@ -52,26 +57,90 @@ impl SaveFileSection {
             Stats,
             Inventory,
             PartyMembers,
-            Character,
+            Spells,
             Runtime,
             Events,
             Journal,
-            Raw,
         ]
     }
 }
 
-/// One embedded hex editor for a raw/unknown block.
-pub struct RawHexViewer {
-    pub label: String,
-    pub state: HexEditorState,
+/// Sub-view shown inside the Inventory section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InventorySubView {
+    Items,
+    Slots,
 }
 
-/// Sub-view shown inside the Events section.
+impl InventorySubView {
+    pub fn all() -> &'static [InventorySubView] {
+        &[InventorySubView::Items, InventorySubView::Slots]
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            InventorySubView::Items => "Items",
+            InventorySubView::Slots => "Slots",
+        }
+    }
+}
+
+/// Sub-view shown inside the Runtime section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EventsSubView {
-    Scripts,
-    Session,
+pub enum RuntimeSubView {
+    Overview,
+    Waypoints,
+    CameraShake,
+    WalkDecals,
+}
+
+impl RuntimeSubView {
+    pub fn all() -> &'static [RuntimeSubView] {
+        &[
+            RuntimeSubView::Overview,
+            RuntimeSubView::Waypoints,
+            RuntimeSubView::CameraShake,
+            RuntimeSubView::WalkDecals,
+        ]
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            RuntimeSubView::Overview => "Overview",
+            RuntimeSubView::Waypoints => "Waypoints",
+            RuntimeSubView::CameraShake => "Camera Shake",
+            RuntimeSubView::WalkDecals => "Walk Decals",
+        }
+    }
+}
+
+/// Sub-view shown inside the Party Members section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartySubView {
+    Members,
+    Companions,
+}
+
+impl PartySubView {
+    pub fn all() -> &'static [PartySubView] {
+        &[PartySubView::Members, PartySubView::Companions]
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            PartySubView::Members => "Members",
+            PartySubView::Companions => "Companions",
+        }
+    }
+}
+
+/// Sub-view shown inside the Saved Viewport section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewportSubView {
+    Detail,
+    Cells,
+    /// The map preview of the active map (loaded on demand).
+    Map,
 }
 
 /// Identifies one of the entity tables rendered for a map.
@@ -85,9 +154,26 @@ pub enum MapsTableKind {
     Edit,
     Misc,
     Event,
+    PendingPlacements,
 }
 
 impl MapsTableKind {
+    /// Human-readable label for each table kind.
+    pub fn label(&self) -> &'static str {
+        use MapsTableKind::*;
+        match self {
+            Monsters => "Monsters",
+            Npcs => "NPCs",
+            ExtraObjects => "Extra Objects",
+            Weapon => "Weapons",
+            Heal => "Heals",
+            Edit => "Edits",
+            Misc => "Misc",
+            Event => "Events",
+            PendingPlacements => "Pending Drops",
+        }
+    }
+
     /// All table kinds in the order they are rendered for a map.
     pub fn all() -> &'static [MapsTableKind] {
         use MapsTableKind::*;
@@ -100,6 +186,7 @@ impl MapsTableKind {
             Edit,
             Misc,
             Event,
+            PendingPlacements,
         ]
     }
 
@@ -147,7 +234,7 @@ impl MapsTableKind {
                 ("target_position_y", 60.0),
                 ("status_effect_ticks_remaining", 60.0),
                 ("status_effect_type", 60.0),
-                ("awake_flag", 60.0),
+                ("polymorph_transition_gate", 60.0),
                 ("combat_target_entity_index", 60.0),
                 ("event_id_on_kill", 60.0),
                 ("status_effect_parameter", 60.0),
@@ -155,13 +242,13 @@ impl MapsTableKind {
                 ("current_position_y", 60.0),
                 ("spawn_position_x", 60.0),
                 ("spawn_position_y", 60.0),
-                ("home_position_x", 60.0),
-                ("home_position_y", 60.0),
+                ("path_target_x", 60.0),
+                ("path_target_y", 60.0),
                 ("render_direction_flag", 60.0),
                 ("cell_offset_x", 60.0),
                 ("cell_offset_y", 60.0),
                 ("own_entity_id", 60.0),
-                ("constructor_marker", 60.0),
+                ("marker_byte", 60.0),
                 ("movement_animation_frame", 60.0),
                 ("dead_or_removed_flag", 60.0),
                 ("sprite_render_override_pending", 60.0),
@@ -202,10 +289,10 @@ impl MapsTableKind {
                 ("sight_backup", 60.0),
                 ("patrol_countdown_backup", 60.0),
                 ("hidden_or_delisted_flag", 60.0),
-                ("path_buffer_position_x", 60.0),
-                ("path_buffer_position_y", 60.0),
-                ("nested_summon_flag", 60.0),
-                ("nested_summon_record", 320.0),
+                ("path_waypoint_x", 60.0),
+                ("path_waypoint_y", 60.0),
+                ("polymorph_form_present", 60.0),
+                ("polymorph_form_record", 320.0),
             ],
             Npcs => &[
                 ("name", 160.0),
@@ -239,8 +326,8 @@ impl MapsTableKind {
                 ("current_waypoint_index", 60.0),
                 ("player_interaction_latched", 60.0),
                 ("wait_tick_counter", 60.0),
-                ("reserved_runtime_90", 60.0),
-                ("reserved_runtime_94", 60.0),
+                ("padding_0x90", 60.0),
+                ("footprint_flag", 60.0),
                 ("npc_ref_party_member_slot", 60.0),
                 ("npc_ref_show_on_event_id", 60.0),
                 ("npc_ref_movement_mode", 60.0),
@@ -249,25 +336,25 @@ impl MapsTableKind {
                 ("waypoint1_y", 60.0),
                 ("waypoint1_wait_time", 60.0),
                 ("waypoint1_facing_direction", 60.0),
-                ("waypoint1_reserved", 60.0),
+                ("waypoint1_animation_category", 60.0),
                 ("waypoint2_filled", 60.0),
                 ("waypoint2_x", 60.0),
                 ("waypoint2_y", 60.0),
                 ("waypoint2_wait_time", 60.0),
                 ("waypoint2_facing_direction", 60.0),
-                ("waypoint2_reserved", 60.0),
+                ("waypoint2_animation_category", 60.0),
                 ("waypoint3_filled", 60.0),
                 ("waypoint3_x", 60.0),
                 ("waypoint3_y", 60.0),
                 ("waypoint3_wait_time", 60.0),
                 ("waypoint3_facing_direction", 60.0),
-                ("waypoint3_reserved", 60.0),
+                ("waypoint3_animation_category", 60.0),
                 ("waypoint4_filled", 60.0),
                 ("waypoint4_x", 60.0),
                 ("waypoint4_y", 60.0),
                 ("waypoint4_wait_time", 60.0),
                 ("waypoint4_facing_direction", 60.0),
-                ("waypoint4_reserved", 60.0),
+                ("waypoint4_animation_category", 60.0),
                 ("activation_rect_x1", 60.0),
                 ("activation_rect_y1", 60.0),
                 ("activation_rect_x2", 60.0),
@@ -298,14 +385,14 @@ impl MapsTableKind {
                 ("direction", 60.0),
                 ("interaction_state", 60.0),
                 ("requires_key", 60.0),
-                ("required_item_and_padding", 60.0),
-                ("required_item2_and_padding", 60.0),
+                ("required_item", 60.0),
+                ("required_item2", 60.0),
                 ("requirement_range_2_start", 60.0),
                 ("requirement_range_2_end", 60.0),
                 ("requirement_range_3_start", 60.0),
                 ("requirement_range_3_end", 60.0),
                 ("gold_amount", 60.0),
-                ("loot_item_and_padding", 60.0),
+                ("loot_item", 60.0),
                 ("loot_item_count", 60.0),
                 ("additional_loot_1", 60.0),
                 ("additional_loot_1_count", 60.0),
@@ -314,8 +401,8 @@ impl MapsTableKind {
                 ("loot_delivery_mode", 60.0),
                 ("is_trapped", 60.0),
                 ("trap_spell_id", 60.0),
-                ("interaction_config_reserved_1", 60.0),
-                ("interaction_config_reserved_2", 60.0),
+                ("padding_0x78", 60.0),
+                ("padding_0x7c", 60.0),
                 ("use_counter", 60.0),
                 ("interaction_event_id", 60.0),
                 ("interaction_message_id", 60.0),
@@ -352,15 +439,10 @@ impl MapsTableKind {
                 ("magical_strength", 60.0),
                 ("modification_budget", 60.0),
                 ("weapon_proc", 60.0),
-                ("padding3", 60.0),
                 ("req_strength", 60.0),
-                ("padding4", 60.0),
                 ("req_agility", 60.0),
-                ("padding5", 60.0),
                 ("req_wisdom", 60.0),
-                ("padding6", 60.0),
-                ("padding7", 60.0),
-                ("padding8", 60.0),
+                ("req_constitution", 60.0),
                 ("map_coordinate_x", 60.0),
                 ("map_coordinate_y", 60.0),
                 ("ground_item_object_id", 60.0),
@@ -378,7 +460,8 @@ impl MapsTableKind {
                 ("poison_heal", 60.0),
                 ("cures_paralysis", 60.0),
                 ("polimorph_heal", 60.0),
-                ("reserved_trailer", 80.0),
+                ("reserved_0xf9", 60.0),
+                ("stock_instance_count", 60.0),
                 ("map_coordinate_x", 60.0),
                 ("map_coordinate_y", 60.0),
                 ("ground_item_object_id", 60.0),
@@ -400,8 +483,8 @@ impl MapsTableKind {
                 ("offense", 60.0),
                 ("defense", 60.0),
                 ("magical_power", 60.0),
-                ("item_destroying_power", 60.0),
-                ("unknown_3", 60.0),
+                ("modification_cost", 60.0),
+                ("reserved_0x108", 60.0),
                 ("modifies_item", 60.0),
                 ("additional_effect", 60.0),
                 ("map_coordinate_x", 60.0),
@@ -432,6 +515,17 @@ impl MapsTableKind {
                 ("map_coordinate_y", 60.0),
                 ("ground_item_object_id", 60.0),
                 ("ground_item_object_id_padding", 80.0),
+            ],
+            PendingPlacements => &[
+                ("item_category", 80.0),
+                ("padding_0x01", 60.0),
+                ("global_item_id", 80.0),
+                ("landing_draw_count", 80.0),
+                ("landing_draw_limit", 80.0),
+                ("category_table_index", 80.0),
+                ("owner_player_id", 80.0),
+                ("map_x", 80.0),
+                ("map_y", 80.0),
             ],
         };
         defs.iter()
@@ -558,9 +652,24 @@ pub struct MapsDisplayCaches {
     pub draw_items_misc_indices: Vec<usize>,
     pub draw_items_event: Vec<Vec<String>>,
     pub draw_items_event_indices: Vec<usize>,
+    pub pending_placements: Vec<Vec<String>>,
+    pub pending_placements_indices: Vec<usize>,
 }
 
-/// Columns for the read-only waypoint table.
+/// Columns for the party members table.
+pub fn party_columns() -> Vec<TableColumn> {
+    ["#", "name", "class", "level", "hp", "mp"]
+        .into_iter()
+        .map(|label| TableColumn {
+            width_px: 90.0,
+            label: label.to_string(),
+            sort: None,
+            has_filter: false,
+        })
+        .collect()
+}
+
+/// Columns for the waypoint table.
 pub fn waypoint_columns() -> Vec<TableColumn> {
     ["#", "x", "y", "raw"]
         .into_iter()
@@ -575,20 +684,69 @@ pub fn waypoint_columns() -> Vec<TableColumn> {
 
 /// Columns for the decoded walk milestone table.
 pub fn walk_milestone_columns() -> Vec<TableColumn> {
-    ["decal bucket", "direction", "state", "class", "x", "y"]
-        .into_iter()
-        .map(|label| TableColumn {
-            width_px: 80.0,
-            label: label.to_string(),
-            sort: None,
-            has_filter: false,
-        })
-        .collect()
+    [
+        "decal ttl",
+        "footprint group",
+        "mirror",
+        "decal slot",
+        "x",
+        "y",
+    ]
+    .into_iter()
+    .map(|label| TableColumn {
+        width_px: 80.0,
+        label: label.to_string(),
+        sort: None,
+        has_filter: false,
+    })
+    .collect()
+}
+
+/// Default columns for any viewer table, looked up by its `TableKey`.
+pub fn columns_for_key(key: TableKey) -> Vec<TableColumn> {
+    match key {
+        TableKey::Map(_, kind) => kind.default_columns(),
+        TableKey::Inventory(cat) => cat.default_columns(),
+        TableKey::Slot(kind) => kind.default_columns(),
+        TableKey::Events => events_default_columns(),
+        TableKey::Spells => spell_columns(),
+        TableKey::Journal(section) => section.default_columns(),
+        TableKey::Waypoints => waypoint_columns(),
+        TableKey::WalkMilestones => walk_milestone_columns(),
+        TableKey::WalkCompletions => walk_completion_columns(),
+        TableKey::CompanionPresence | TableKey::DismissedProgression => {
+            PostEventTableKind::from_table_key(key)
+                .expect("post-event key")
+                .default_columns()
+        }
+        TableKey::ViewportCells => viewport_cell_columns(),
+        TableKey::PartyMembers => party_columns(),
+    }
+}
+
+/// Columns for the saved viewport cell table.
+pub fn viewport_cell_columns() -> Vec<TableColumn> {
+    [
+        "#",
+        "screen_x",
+        "screen_y",
+        "map_x",
+        "map_y",
+        "map_tile_index",
+    ]
+    .into_iter()
+    .map(|label| TableColumn {
+        width_px: 90.0,
+        label: label.to_string(),
+        sort: None,
+        has_filter: false,
+    })
+    .collect()
 }
 
 /// Columns for the decoded walk completion table.
 pub fn walk_completion_columns() -> Vec<TableColumn> {
-    ["value", "direction", "diagonal", "sprite", "x", "y"]
+    ["task tag", "direction", "diagonal", "character", "x", "y"]
         .into_iter()
         .map(|label| TableColumn {
             width_px: 80.0,
@@ -602,10 +760,23 @@ pub fn walk_completion_columns() -> Vec<TableColumn> {
 /// State for a single save file viewer tab.
 pub struct SaveFileViewerState {
     pub save_file: Option<dispel_core::references::save_file::SaveFile>,
-    pub raw_hex_viewers: Vec<RawHexViewer>,
+    /// Path of the loaded `.sav` file; set on `Load`, used by `Save`.
+    pub file_path: Option<std::path::PathBuf>,
+    /// Undo/redo history of committed stat-field edits.
+    pub edit_history: EditHistory,
+    /// No dedicated editing state: like the standard spreadsheet editors,
+    /// the field `text_input`s bind to the model values and every keystroke
+    /// is validated and applied immediately (`StatFieldChanged` /
+    /// `InventoryFieldChanged` / `SlotFieldChanged`). Invalid input leaves
+    /// the model unchanged, so the controlled input snaps back.
+    /// Whether the inspector aside is shown next to the active table.
+    pub show_inspector: bool,
+    /// Pane grid (table | inspector) of the Inventory / slot sections.
+    pub viewer_pane_state: Option<pane_grid::State<ViewerPaneContent>>,
     pub active_section: SaveFileSection,
     /// Which sub-view the Events section shows.
-    pub events_sub_view: EventsSubView,
+    /// Which sub-view the Saved Viewport section shows.
+    pub viewport_sub_view: ViewportSubView,
     /// Map ID → display name lookup from AllMap.ini (empty if unavailable).
     pub map_name_lookup: HashMap<u32, String>,
     pub loading: bool,
@@ -619,15 +790,26 @@ pub struct SaveFileViewerState {
     pub selected_map: Option<usize>,
     /// Which entity sub-table is selected in the Maps section.
     pub selected_entity_kind: MapsTableKind,
+    /// Whether the Maps section shows the extra-objects trailer tab instead of an entity table.
+    pub show_map_trailer: bool,
     pub journal_section: JournalSection,
+    /// Whether the Journal section shows the Header tab instead of a section table.
+    pub journal_show_header: bool,
     pub selected_journal_entry: Option<usize>,
     pub inventory_category: Option<InventoryCategory>,
-    /// Which character table (equipment/belt/inventory placement) is selected.
-    pub character_kind: Option<CharacterTableKind>,
+    /// Which slot table (equipment/belt/inventory placement) is selected in
+    /// the Inventory → Slots sub-view.
+    pub slot_kind: Option<SlotTableKind>,
+    /// Slot grids (paperdoll/belt/placement) whose collapsible panel is
+    /// expanded in the Inventory → Slots sub-view. All expanded by default.
+    pub slot_grid_expanded: HashSet<SlotTableKind>,
 
     // Events table display data (built on load, amortized across views)
     pub events_display_cache: Vec<Vec<String>>,
     pub events_filtered_indices: Vec<usize>,
+    pub spells_cache: Vec<Vec<String>>,
+    pub spells_indices: Vec<usize>,
+    pub spells_table_state: TableInteractionState,
 
     // Journal display caches (built on load, indexed by JournalSection)
     pub journal_display_caches: std::collections::HashMap<JournalSection, Vec<Vec<String>>>,
@@ -642,11 +824,11 @@ pub struct SaveFileViewerState {
     // Inventory table interaction state, keyed by category.
     pub inventory_table_states: HashMap<InventoryCategory, TableInteractionState>,
     // Character display caches (built on load, rendered as TableWidget per kind)
-    pub character_display_caches: HashMap<CharacterTableKind, Vec<Vec<String>>>,
+    pub slot_display_caches: HashMap<SlotTableKind, Vec<Vec<String>>>,
     // Character filtered indices (always `(0..n).collect()` — no filtering yet)
-    pub character_filtered_indices: HashMap<CharacterTableKind, Vec<usize>>,
-    // Character table interaction state, keyed by kind.
-    pub character_table_states: HashMap<CharacterTableKind, TableInteractionState>,
+    pub slot_filtered_indices: HashMap<SlotTableKind, Vec<usize>>,
+    // Slot table interaction state, keyed by kind.
+    pub slot_table_states: HashMap<SlotTableKind, TableInteractionState>,
     // Events table interaction state (single table).
     pub events_table_state: TableInteractionState,
     // Read-only runtime and post-event tables.
@@ -655,10 +837,30 @@ pub struct SaveFileViewerState {
     pub waypoint_table_state: TableInteractionState,
     pub walk_milestone_cache: Vec<Vec<String>>,
     pub walk_milestone_indices: Vec<usize>,
-    pub walk_milestone_table_state: TableInteractionState,
     pub walk_completion_cache: Vec<Vec<String>>,
     pub walk_completion_indices: Vec<usize>,
-    pub walk_completion_table_state: TableInteractionState,
+    /// Companion world-presence table (Party Members → Companions).
+    pub presence_cache: Vec<Vec<String>>,
+    pub presence_indices: Vec<usize>,
+    /// Dismissed-companion progression table (Party Members → Companions).
+    pub dismissed_cache: Vec<Vec<String>>,
+    pub dismissed_indices: Vec<usize>,
+    /// Per-kind interaction state for every post-event table.
+    pub post_event_table_states: HashMap<PostEventTableKind, TableInteractionState>,
+    /// The walk-decal table currently shown / navigated in Runtime → Walk Decals.
+    pub active_walk_kind: PostEventTableKind,
+    /// The companion table currently shown / navigated in Party Members → Companions.
+    pub active_companion_kind: PostEventTableKind,
+    pub inventory_sub_view: InventorySubView,
+    pub runtime_sub_view: RuntimeSubView,
+    pub party_sub_view: PartySubView,
+    pub viewport_cell_cache: Vec<Vec<String>>,
+    pub viewport_cell_indices: Vec<usize>,
+    pub viewport_cell_table_state: TableInteractionState,
+    // Party members table (Party Members -> Members sub-view)
+    pub party_display_cache: Vec<Vec<String>>,
+    pub party_indices: Vec<usize>,
+    pub party_table_state: TableInteractionState,
     // Journal table interaction state, keyed by section.
     pub journal_table_states: HashMap<JournalSection, TableInteractionState>,
     // Maps display caches (built on load, one per map at positional index)
@@ -683,9 +885,14 @@ impl Default for SaveFileViewerState {
     fn default() -> Self {
         SaveFileViewerState {
             save_file: None,
-            raw_hex_viewers: Vec::new(),
+            file_path: None,
+            edit_history: EditHistory::new(),
+            // Editing state lives in the model itself (spreadsheet idiom);
+            // nothing to initialise here.
+            show_inspector: false,
+            viewer_pane_state: None,
             active_section: SaveFileSection::Overview,
-            events_sub_view: EventsSubView::Scripts,
+            viewport_sub_view: ViewportSubView::Detail,
             map_name_lookup: HashMap::new(),
             loading: false,
             error: None,
@@ -693,30 +900,50 @@ impl Default for SaveFileViewerState {
             paragraph_cache: ParagraphCache::default(),
             selected_map: None,
             selected_entity_kind: MapsTableKind::Monsters,
+            show_map_trailer: false,
             journal_section: JournalSection::Main,
+            journal_show_header: false,
             selected_journal_entry: None,
             inventory_category: None,
-            character_kind: None,
+            slot_kind: None,
+            slot_grid_expanded: SlotTableKind::all().iter().copied().collect(),
             events_display_cache: Vec::new(),
             events_filtered_indices: Vec::new(),
+            spells_cache: Vec::new(),
+            spells_indices: Vec::new(),
+            spells_table_state: TableInteractionState::default(),
             journal_display_caches: HashMap::new(),
             journal_filtered_indices: HashMap::new(),
             inventory_display_caches: HashMap::new(),
             inventory_filtered_indices: HashMap::new(),
             inventory_table_states: HashMap::new(),
-            character_display_caches: HashMap::new(),
-            character_filtered_indices: HashMap::new(),
-            character_table_states: HashMap::new(),
+            slot_display_caches: HashMap::new(),
+            slot_filtered_indices: HashMap::new(),
+            slot_table_states: HashMap::new(),
             events_table_state: TableInteractionState::default(),
             waypoint_cache: Vec::new(),
             waypoint_indices: Vec::new(),
             waypoint_table_state: TableInteractionState::default(),
             walk_milestone_cache: Vec::new(),
             walk_milestone_indices: Vec::new(),
-            walk_milestone_table_state: TableInteractionState::default(),
             walk_completion_cache: Vec::new(),
             walk_completion_indices: Vec::new(),
-            walk_completion_table_state: TableInteractionState::default(),
+            presence_cache: Vec::new(),
+            presence_indices: Vec::new(),
+            dismissed_cache: Vec::new(),
+            dismissed_indices: Vec::new(),
+            post_event_table_states: HashMap::new(),
+            active_walk_kind: PostEventTableKind::WalkMilestones,
+            active_companion_kind: PostEventTableKind::CompanionPresence,
+            inventory_sub_view: InventorySubView::Items,
+            runtime_sub_view: RuntimeSubView::Overview,
+            party_sub_view: PartySubView::Members,
+            viewport_cell_cache: Vec::new(),
+            viewport_cell_indices: Vec::new(),
+            viewport_cell_table_state: TableInteractionState::default(),
+            party_display_cache: Vec::new(),
+            party_indices: Vec::new(),
+            party_table_state: TableInteractionState::default(),
             journal_table_states: HashMap::new(),
             maps_display_caches: Vec::new(),
             maps_table_states: Vec::new(),
@@ -724,6 +951,430 @@ impl Default for SaveFileViewerState {
             last_resize_press: None,
             show_preview: false,
             map_preview: None,
+        }
+    }
+}
+
+impl SaveFileViewerState {
+    /// Apply an undo action: restore the field's old value in the model.
+    pub fn undo_edit(&mut self) -> Option<String> {
+        let action = self.edit_history.undo()?;
+        self.apply_edit_action(&action);
+        self.rebuild_waypoint_cache();
+        self.rebuild_viewport_cell_cache();
+        self.rebuild_party_caches();
+        self.rebuild_inventory_caches();
+        self.rebuild_slot_caches();
+        self.rebuild_post_event_caches();
+        self.rebuild_maps_caches();
+        self.rebuild_events_caches();
+        self.rebuild_journal_caches();
+        self.rebuild_spells_caches();
+        Some(String::new())
+    }
+
+    /// Apply a redo action. `EditHistory::redo` pops the inverted action,
+    /// whose `old_value` is the value to restore forward.
+    pub fn redo_edit(&mut self) -> Option<String> {
+        let action = self.edit_history.redo()?;
+        self.apply_edit_action(&action);
+        self.rebuild_waypoint_cache();
+        self.rebuild_viewport_cell_cache();
+        self.rebuild_party_caches();
+        self.rebuild_inventory_caches();
+        self.rebuild_slot_caches();
+        self.rebuild_post_event_caches();
+        self.rebuild_maps_caches();
+        self.rebuild_events_caches();
+        self.rebuild_journal_caches();
+        self.rebuild_spells_caches();
+        Some(String::new())
+    }
+
+    fn apply_edit_action(&mut self, action: &EditAction) {
+        let Some(save) = self.save_file.as_mut() else {
+            return;
+        };
+        match action {
+            EditAction::FieldChange {
+                record_idx,
+                field,
+                old_value,
+                ..
+            } => {
+                if let Some(spell_field) = super::spell_fields::parse_history_field(field) {
+                    match spell_field {
+                        super::spell_fields::SpellHistoryField::Slot(idx, name) => {
+                            let _ = super::spell_fields::set_spell_flag(
+                                &mut save.learned_spells,
+                                idx,
+                                &name,
+                                old_value,
+                            );
+                        }
+                        super::spell_fields::SpellHistoryField::UiIndex => {
+                            let _ = super::spell_fields::set_ui_index(
+                                &mut save.character_identity,
+                                old_value,
+                            );
+                        }
+                    }
+                } else if let Some(rec) = super::event_journal_fields::parse_history_field(field) {
+                    match rec {
+                        super::event_journal_fields::RecordHistoryField::Event(idx, name) => {
+                            let _ = super::event_journal_fields::set_event_field(
+                                &mut save.events,
+                                idx,
+                                &name,
+                                old_value,
+                            );
+                        }
+                        super::event_journal_fields::RecordHistoryField::Journal(
+                            section,
+                            idx,
+                            name,
+                        ) => {
+                            let _ = super::event_journal_fields::set_journal_field(
+                                &mut save.journal,
+                                section,
+                                idx,
+                                &name,
+                                old_value,
+                            );
+                        }
+                    }
+                } else if let Some(map_field) = super::map_fields::parse_history_field(field) {
+                    match map_field {
+                        super::map_fields::MapHistoryField::Table(map_idx, kind, idx, name) => {
+                            if let Some(map) = save.maps.get_mut(map_idx) {
+                                let _ =
+                                    super::map_fields::set_field(map, kind, idx, &name, old_value);
+                            }
+                        }
+                        super::map_fields::MapHistoryField::Trailer(map_idx, name) => {
+                            if let Some(map) = save.maps.get_mut(map_idx) {
+                                let _ = super::map_fields::set_trailer_field(map, &name, old_value);
+                            }
+                        }
+                    }
+                } else if let Some((cat, item_field)) =
+                    super::inventory_fields::parse_history_field(field)
+                {
+                    let _ = super::inventory_fields::set_item_field(
+                        &mut save.inventory,
+                        cat,
+                        *record_idx,
+                        &item_field,
+                        old_value,
+                    );
+                } else if let Some((kind, idx, slot_field)) =
+                    super::slot_fields::parse_history_field(field)
+                {
+                    let _ = super::slot_fields::set_slot_field(
+                        &mut save.inventory_slots,
+                        kind,
+                        idx,
+                        &slot_field,
+                        old_value,
+                    );
+                } else if let Some(post_field) =
+                    super::post_event_fields::parse_history_field(field)
+                {
+                    match post_field {
+                        super::post_event_fields::PostHistoryField::Scalar(name) => {
+                            let _ = super::post_event_fields::set_scalar(
+                                &mut save.post_events,
+                                &name,
+                                old_value,
+                            );
+                        }
+                        super::post_event_fields::PostHistoryField::Table(kind, idx, name) => {
+                            let _ = super::post_event_fields::set_table_field(
+                                &mut save.post_events,
+                                kind,
+                                idx,
+                                &name,
+                                old_value,
+                            );
+                        }
+                    }
+                } else if field == super::party_fields::COUNT_FIELD {
+                    if let Ok(v) = old_value.parse::<u32>() {
+                        save.party_members_count = v;
+                    }
+                } else if let Some(rest) = field.strip_prefix("party:") {
+                    if let Some((idx, member_field)) = rest.split_once(':')
+                        && let Ok(idx) = idx.parse::<usize>()
+                        && let Some(member) = save.party_members.get_mut(idx)
+                    {
+                        let _ =
+                            super::party_fields::set_member_field(member, member_field, old_value);
+                    }
+                } else if super::overview_fields::is_overview_field(field) {
+                    let _ = super::overview_fields::set(save, field, old_value);
+                } else if let Some(rest) = field.strip_prefix("viewport_cell:") {
+                    if let Some((idx, cell_field)) = rest.split_once(':')
+                        && let Ok(idx) = idx.parse::<usize>()
+                    {
+                        let _ = super::viewport_fields::set_cell(
+                            &mut save.map_viewport_state,
+                            idx,
+                            cell_field,
+                            old_value,
+                        );
+                    }
+                } else if let Some(rest) = field.strip_prefix("viewport_boundary:") {
+                    if let Some((idx, tile_field)) = rest.split_once(':')
+                        && let Ok(idx) = idx.parse::<usize>()
+                    {
+                        let _ = super::viewport_fields::set_boundary(
+                            &mut save.map_viewport_state,
+                            idx,
+                            tile_field,
+                            old_value,
+                        );
+                    }
+                } else if field.starts_with("viewport:") {
+                    let _ =
+                        super::viewport_fields::set(&mut save.map_viewport_state, field, old_value);
+                } else if field.starts_with("journal_header:") {
+                    let _ = super::journal_header_fields::set(
+                        &mut save.journal.header,
+                        field,
+                        old_value,
+                    );
+                } else if let Some((idx, waypoint_field)) =
+                    super::runtime_fields::parse_waypoint_history_field(field)
+                {
+                    let _ = super::runtime_fields::set_waypoint_field(
+                        &mut save.character_state.waypoint_data,
+                        idx,
+                        &waypoint_field,
+                        old_value,
+                    );
+                } else if super::runtime_fields::is_runtime_field(field) {
+                    let _ = super::runtime_fields::set_runtime_field(
+                        &mut save.character_state,
+                        field,
+                        old_value,
+                    );
+                } else {
+                    let _ =
+                        super::edit_fields::set_stat_field(&mut save.character, field, old_value);
+                }
+            }
+            // Undo of an add removes the record; the inverted action (a
+            // remove) re-inserts it — both carry the JSON envelope in `data`.
+            EditAction::RecordAdd { record_idx, data } => {
+                if let Some(cat) = super::inventory_fields::envelope_category(data) {
+                    let _ =
+                        super::inventory_fields::remove_item(&mut save.inventory, cat, *record_idx);
+                }
+            }
+            EditAction::RecordRemove { record_idx, data } => {
+                if let Some(cat) = super::inventory_fields::envelope_category(data) {
+                    let _ = super::inventory_fields::insert_item(
+                        &mut save.inventory,
+                        cat,
+                        *record_idx,
+                        data,
+                    );
+                }
+            }
+        }
+    }
+
+    /// Rebuild every inventory display cache from the model.
+    pub fn rebuild_inventory_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        for cat in [
+            InventoryCategory::Weapon,
+            InventoryCategory::Heal,
+            InventoryCategory::Edit,
+            InventoryCategory::Event,
+            InventoryCategory::Misc,
+        ] {
+            let rows = super::update::table::inventory_rows(cat, &save.inventory);
+            let n = rows.len();
+            self.inventory_display_caches.insert(cat, rows);
+            self.inventory_filtered_indices
+                .insert(cat, (0..n).collect());
+        }
+    }
+
+    /// Create the editor pane state with only the Table pane, like
+    /// `SpreadsheetState::init_pane_state`.
+    pub fn init_viewer_pane_state(&mut self) {
+        let (state, _first) = pane_grid::State::new(ViewerPaneContent::Table);
+        self.viewer_pane_state = Some(state);
+    }
+
+    /// Open the inspector on row select, like `SpreadsheetState::select_row`.
+    pub fn open_inspector(&mut self) {
+        self.show_inspector = true;
+        self.ensure_inspector_pane();
+    }
+
+    /// Add or remove the inspector pane to match `show_inspector`
+    /// (mirrors `SpreadsheetState::ensure_inspector_pane`).
+    pub fn ensure_inspector_pane(&mut self) {
+        if self.viewer_pane_state.is_none() {
+            self.init_viewer_pane_state();
+        }
+        let Some(ref mut ps) = self.viewer_pane_state else {
+            return;
+        };
+        if self.show_inspector {
+            let has_inspector = ps
+                .iter()
+                .any(|(_, c)| matches!(c, ViewerPaneContent::Inspector));
+            if !has_inspector {
+                let table_pane = ps
+                    .iter()
+                    .find_map(|(p, c)| matches!(c, ViewerPaneContent::Table).then_some(*p));
+                if let Some(pane) = table_pane
+                    && let Some((_, split)) = ps.split(
+                        pane_grid::Axis::Vertical,
+                        pane,
+                        ViewerPaneContent::Inspector,
+                    )
+                {
+                    ps.resize(split, 0.70);
+                }
+            }
+        } else {
+            let inspector_panes: Vec<Pane> = ps
+                .iter()
+                .filter_map(|(p, c)| matches!(c, ViewerPaneContent::Inspector).then_some(*p))
+                .collect();
+            for pane in inspector_panes {
+                if ps.len() > 1 {
+                    ps.close(pane);
+                }
+            }
+        }
+    }
+
+    /// Rebuild the learned-spells table cache from the model.
+    pub fn rebuild_spells_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        let rows = super::update::spell_rows(&save.learned_spells);
+        let n = rows.len();
+        self.spells_cache = rows;
+        self.spells_indices = (0..n).collect();
+    }
+
+    /// Rebuild the events (script) table cache from the model.
+    pub fn rebuild_events_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        let rows = super::update::events_rows(&save.events);
+        let n = rows.len();
+        self.events_display_cache = rows;
+        self.events_filtered_indices = (0..n).collect();
+    }
+
+    /// Rebuild every journal sub-section cache from the model.
+    pub fn rebuild_journal_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        for (section, entries) in [
+            (JournalSection::Main, &save.journal.main),
+            (JournalSection::Side, &save.journal.side),
+            (JournalSection::Trade, &save.journal.trade),
+        ] {
+            let rows = super::update::journal_rows(entries);
+            let n = rows.len();
+            self.journal_display_caches.insert(section, rows);
+            self.journal_filtered_indices
+                .insert(section, (0..n).collect());
+        }
+    }
+
+    /// Rebuild every per-map entity table cache from the model.
+    pub fn rebuild_maps_caches(&mut self) {
+        let Some(save) = self.save_file.as_mut() else {
+            return;
+        };
+        let maps = std::mem::take(&mut save.maps);
+        self.maps_display_caches = maps.iter().map(super::update::build_maps_cache).collect();
+        save.maps = maps;
+    }
+
+    /// Rebuild every post-event display cache from the model.
+    /// Rebuild the party members table display cache from the model.
+    pub fn rebuild_party_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        self.party_display_cache = super::update::party_rows(&save.party_members);
+        self.party_indices = (0..self.party_display_cache.len()).collect();
+    }
+
+    /// Rebuild the saved-viewport cell table display cache from the model.
+    pub fn rebuild_viewport_cell_cache(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        self.viewport_cell_cache =
+            super::update::viewport_cell_rows(&save.map_viewport_state.cells);
+        self.viewport_cell_indices = (0..self.viewport_cell_cache.len()).collect();
+    }
+
+    /// Rebuild the waypoint table display cache from the model.
+    pub fn rebuild_waypoint_cache(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        self.waypoint_cache = super::update::waypoint_rows(&save.character_state.waypoint_data);
+        self.waypoint_indices = (0..self.waypoint_cache.len()).collect();
+    }
+
+    pub fn rebuild_post_event_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        let post = &save.post_events;
+        for kind in PostEventTableKind::all() {
+            let rows = super::update::post_event_rows(*kind, post);
+            let n = rows.len();
+            match kind {
+                PostEventTableKind::WalkMilestones => {
+                    self.walk_milestone_cache = rows;
+                    self.walk_milestone_indices = (0..n).collect();
+                }
+                PostEventTableKind::WalkCompletions => {
+                    self.walk_completion_cache = rows;
+                    self.walk_completion_indices = (0..n).collect();
+                }
+                PostEventTableKind::CompanionPresence => {
+                    self.presence_cache = rows;
+                    self.presence_indices = (0..n).collect();
+                }
+                PostEventTableKind::DismissedProgression => {
+                    self.dismissed_cache = rows;
+                    self.dismissed_indices = (0..n).collect();
+                }
+            }
+        }
+    }
+
+    /// Rebuild every placement-grid display cache from the model.
+    pub fn rebuild_slot_caches(&mut self) {
+        let Some(save) = self.save_file.as_ref() else {
+            return;
+        };
+        for kind in SlotTableKind::all() {
+            let rows = super::update::table::character_rows(*kind, &save.inventory_slots);
+            let n = rows.len();
+            self.slot_display_caches.insert(*kind, rows);
+            self.slot_filtered_indices.insert(*kind, (0..n).collect());
         }
     }
 }
@@ -763,15 +1414,10 @@ impl InventoryCategory {
                 ("magical_strength", 60.0),
                 ("modification_budget", 60.0),
                 ("weapon_proc", 60.0),
-                ("padding3", 60.0),
                 ("req_strength", 60.0),
-                ("padding4", 60.0),
                 ("req_agility", 60.0),
-                ("padding5", 60.0),
                 ("req_wisdom", 60.0),
-                ("padding6", 60.0),
-                ("padding7", 60.0),
-                ("padding8", 60.0),
+                ("req_constitution", 60.0),
                 ("item_category", 60.0),
                 ("inventory_instance_id", 90.0),
             ],
@@ -787,7 +1433,7 @@ impl InventoryCategory {
                 ("poison_heal", 60.0),
                 ("cures_paralysis", 60.0),
                 ("polimorph_heal", 60.0),
-                ("reserved_definition_byte", 100.0),
+                ("reserved_0xf9", 100.0),
                 ("item_category", 70.0),
                 ("inventory_record_index", 100.0),
                 ("reserved_runtime_bytes", 120.0),
@@ -796,8 +1442,7 @@ impl InventoryCategory {
                 ("name", 160.0),
                 ("description", 160.0),
                 ("base_price", 60.0),
-                ("unknown_1", 60.0),
-                ("unknown_2", 60.0),
+                ("edit_item_id", 60.0),
                 ("health_points", 60.0),
                 ("mana_points", 60.0),
                 ("strength", 60.0),
@@ -809,12 +1454,11 @@ impl InventoryCategory {
                 ("offense", 60.0),
                 ("defense", 60.0),
                 ("magical_power", 60.0),
-                ("item_destroying_power", 60.0),
-                ("unknown_3", 60.0),
+                ("modification_cost", 60.0),
+                ("reserved_0x108", 60.0),
                 ("modifies_item", 60.0),
                 ("additional_effect", 60.0),
                 ("item_category", 70.0),
-                ("item_category_padding", 110.0),
                 ("inventory_record_index", 100.0),
             ],
             InventoryCategory::Event => &[
@@ -823,14 +1467,13 @@ impl InventoryCategory {
                 ("base_price", 60.0),
                 ("event_item_id", 60.0),
                 ("item_category", 70.0),
-                ("item_category_padding", 110.0),
                 ("inventory_record_index", 100.0),
             ],
             InventoryCategory::Misc => &[
                 ("name", 160.0),
                 ("description", 160.0),
                 ("base_price", 60.0),
-                ("reserved_definition_bytes", 320.0),
+                ("unassigned_word", 80.0),
                 ("misc_item_id", 60.0),
                 ("item_category", 70.0),
                 ("inventory_record_index", 100.0),
@@ -848,28 +1491,136 @@ impl InventoryCategory {
     }
 }
 
-/// Identifies one of the character tables (equipment, belt potions,
-/// inventory placement) rendered in the Character section.
+/// Identifies one of the slot tables (equipment, belt potions,
+/// inventory placement) rendered in the Inventory → Slots sub-view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CharacterTableKind {
+pub enum SlotTableKind {
     Equipment,
     BeltPotions,
     InventoryPlacement,
 }
 
-impl CharacterTableKind {
+/// Tabular collections of the `post_events` block, shown with the
+/// spreadsheet table + inspector pattern. Each kind lives in the section
+/// matching its domain (see [`PostEventTableKind::home`]): the walk decal
+/// tracks in the Runtime tab, the companion tables in Party Members.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PostEventTableKind {
+    WalkMilestones,
+    WalkCompletions,
+    CompanionPresence,
+    DismissedProgression,
+}
+
+impl PostEventTableKind {
+    /// All post-event tables in the order they are rendered.
+    pub fn all() -> &'static [PostEventTableKind] {
+        use PostEventTableKind::*;
+        &[
+            WalkMilestones,
+            WalkCompletions,
+            CompanionPresence,
+            DismissedProgression,
+        ]
+    }
+
+    /// The section tab that hosts this table: walk decal tracks are stamped
+    /// by the player's walk steps, so they belong to the Runtime
+    /// tab; companion presence / dismissed progression are party state,
+    /// so they belong to Party Members.
+    pub fn home(&self) -> SaveFileSection {
+        use PostEventTableKind::*;
+        match self {
+            WalkMilestones | WalkCompletions => SaveFileSection::Runtime,
+            CompanionPresence | DismissedProgression => SaveFileSection::PartyMembers,
+        }
+    }
+
+    /// The post-event tables hosted by a section, in display order.
+    pub fn home_kinds(section: SaveFileSection) -> &'static [PostEventTableKind] {
+        use PostEventTableKind::*;
+        match section {
+            SaveFileSection::Runtime => &[WalkMilestones, WalkCompletions],
+            SaveFileSection::PartyMembers => &[CompanionPresence, DismissedProgression],
+            _ => &[],
+        }
+    }
+
+    /// Human-readable label for each post-event table.
+    pub fn label(&self) -> &'static str {
+        match self {
+            PostEventTableKind::WalkMilestones => "Walk Milestones (footprint decals)",
+            PostEventTableKind::WalkCompletions => "Walk Completions (gore decals)",
+            PostEventTableKind::CompanionPresence => "Companion World Presence",
+            PostEventTableKind::DismissedProgression => "Dismissed Companion Progression",
+        }
+    }
+
+    /// The table's `TableKey` for filter/CSV routing.
+    pub fn table_key(&self) -> TableKey {
+        match self {
+            PostEventTableKind::WalkMilestones => TableKey::WalkMilestones,
+            PostEventTableKind::WalkCompletions => TableKey::WalkCompletions,
+            PostEventTableKind::CompanionPresence => TableKey::CompanionPresence,
+            PostEventTableKind::DismissedProgression => TableKey::DismissedProgression,
+        }
+    }
+
+    /// Inverse of [`Self::table_key`].
+    pub fn from_table_key(key: TableKey) -> Option<PostEventTableKind> {
+        match key {
+            TableKey::WalkMilestones => Some(PostEventTableKind::WalkMilestones),
+            TableKey::WalkCompletions => Some(PostEventTableKind::WalkCompletions),
+            TableKey::CompanionPresence => Some(PostEventTableKind::CompanionPresence),
+            TableKey::DismissedProgression => Some(PostEventTableKind::DismissedProgression),
+            _ => None,
+        }
+    }
+
+    /// Default column layout for this table.
+    pub fn default_columns(&self) -> Vec<TableColumn> {
+        let labels: &[&str] = match self {
+            PostEventTableKind::WalkMilestones => &[
+                "decal ttl",
+                "footprint group",
+                "mirror",
+                "decal slot",
+                "x",
+                "y",
+            ],
+            PostEventTableKind::WalkCompletions => {
+                &["task tag", "direction", "diagonal", "character", "x", "y"]
+            }
+            PostEventTableKind::CompanionPresence => &["companion", "in world"],
+            PostEventTableKind::DismissedProgression => {
+                &["companion", "released", "companion level", "player level"]
+            }
+        };
+        labels
+            .iter()
+            .map(|label| TableColumn {
+                width_px: 90.0,
+                label: label.to_string(),
+                sort: None,
+                has_filter: false,
+            })
+            .collect()
+    }
+}
+
+impl SlotTableKind {
     /// All character tables in the order they are rendered.
-    pub fn all() -> &'static [CharacterTableKind] {
-        use CharacterTableKind::*;
+    pub fn all() -> &'static [SlotTableKind] {
+        use SlotTableKind::*;
         &[Equipment, BeltPotions, InventoryPlacement]
     }
 
     /// Human-readable label for each character table.
     pub fn label(&self) -> &'static str {
         match self {
-            CharacterTableKind::Equipment => "Equipped Equipment",
-            CharacterTableKind::BeltPotions => "Belt Potions",
-            CharacterTableKind::InventoryPlacement => "Inventory Placement",
+            SlotTableKind::Equipment => "Equipped Equipment",
+            SlotTableKind::BeltPotions => "Belt Potions",
+            SlotTableKind::InventoryPlacement => "Inventory Placement",
         }
     }
 
@@ -878,15 +1629,15 @@ impl CharacterTableKind {
     /// `width_px` from the per-table state and `sort` from the active sort.
     pub fn default_columns(&self) -> Vec<TableColumn> {
         let labels: &[&str] = match self {
-            CharacterTableKind::Equipment => &[
+            SlotTableKind::Equipment => &[
                 "panel_slot_marker",
                 "weapon_catalog_index",
                 "weapon_inventory_instance_id",
             ],
-            CharacterTableKind::BeltPotions => {
+            SlotTableKind::BeltPotions => {
                 &["item_category", "item_catalog_index", "icon_x", "icon_y"]
             }
-            CharacterTableKind::InventoryPlacement => &[
+            SlotTableKind::InventoryPlacement => &[
                 "item_category",
                 "item_catalog_index",
                 "icon_x",
@@ -920,6 +1671,15 @@ impl JournalSection {
         &[Main, Side, Trade]
     }
 
+    /// Human-readable sub-section name.
+    pub fn label(&self) -> &'static str {
+        match self {
+            JournalSection::Main => "Main Journal",
+            JournalSection::Side => "Side Journal",
+            JournalSection::Trade => "Trade Journal",
+        }
+    }
+
     /// Default column layout for a journal table (same across sub-sections).
     pub fn default_columns(&self) -> Vec<TableColumn> {
         vec![
@@ -931,7 +1691,7 @@ impl JournalSection {
             },
             TableColumn {
                 width_px: 200.0,
-                label: "quest_title".into(),
+                label: "cached_quest_title".into(),
                 sort: None,
                 has_filter: false,
             },
@@ -943,13 +1703,13 @@ impl JournalSection {
             },
             TableColumn {
                 width_px: 60.0,
-                label: "follow_up_quest_id_1".into(),
+                label: "successor_slot_1".into(),
                 sort: None,
                 has_filter: false,
             },
             TableColumn {
                 width_px: 60.0,
-                label: "follow_up_quest_id_2".into(),
+                label: "successor_slot_2".into(),
                 sort: None,
                 has_filter: false,
             },
@@ -961,6 +1721,25 @@ impl JournalSection {
             },
         ]
     }
+}
+
+/// Default column layout for the learned-spells table. Slot `i` holds the
+/// learned flag of spell id `i + 1` (slot = id − 1).
+pub fn spell_columns() -> Vec<TableColumn> {
+    vec![
+        TableColumn {
+            width_px: 60.0,
+            label: "spell_id".into(),
+            sort: None,
+            has_filter: false,
+        },
+        TableColumn {
+            width_px: 100.0,
+            label: "learned".into(),
+            sort: None,
+            has_filter: false,
+        },
+    ]
 }
 
 /// Default column layout for the events table.
@@ -992,19 +1771,19 @@ pub fn events_default_columns() -> Vec<TableColumn> {
         },
         TableColumn {
             width_px: 100.0,
-            label: "execution_limit".into(),
+            label: "quest_threshold".into(),
             sort: None,
             has_filter: false,
         },
         TableColumn {
             width_px: 100.0,
-            label: "execution_count".into(),
+            label: "quest_progress".into(),
             sort: None,
             has_filter: false,
         },
         TableColumn {
             width_px: 90.0,
-            label: "has_triggered".into(),
+            label: "quest_satisfied".into(),
             sort: None,
             has_filter: false,
         },
@@ -1018,174 +1797,6 @@ pub enum InventoryCategory {
     Edit,
     Weapon,
     Heal,
-}
-
-pub fn get_hex_editors(save_file: &SaveFile) -> Vec<RawHexEditorData> {
-    // Build embedded hex viewers for unknown/raw blocks
-    let hex_editors: Vec<RawHexEditorData> = vec![
-        // RawHexEditorData {
-        //     label: "Equipped Equipment".into(),
-        //     data: save_file
-        //         .character_identity
-        //         .equipped_equipment
-        //         .iter()
-        //         .flat_map(|s| {
-        //             let mut b = Vec::with_capacity(9);
-        //             b.push(s.panel_slot_marker);
-        //             b.extend_from_slice(&s.weapon_catalog_index.to_le_bytes());
-        //             b.extend_from_slice(&s.weapon_inventory_instance_id.to_le_bytes());
-        //             b
-        //         })
-        //         .collect::<Vec<_>>(),
-        // },
-        // RawHexEditorData {
-        //     label: "Belt Potions".into(),
-        //     data: save_file
-        //         .character_identity
-        //         .belt_potions
-        //         .iter()
-        //         .flat_map(|s| {
-        //             let mut b = Vec::with_capacity(16);
-        //             b.extend_from_slice(&s.item_category.to_le_bytes());
-        //             b.extend_from_slice(&s.item_catalog_index.to_le_bytes());
-        //             b.extend_from_slice(&s.icon_x.to_le_bytes());
-        //             b.extend_from_slice(&s.icon_y.to_le_bytes());
-        //             b
-        //         })
-        //         .collect(),
-        // },
-        // RawHexEditorData {
-        //     label: "Inventory Placement".into(),
-        //     data: save_file
-        //         .character_identity
-        //         .inventory_placement
-        //         .iter()
-        //         .flat_map(|e| {
-        //             let mut b = Vec::with_capacity(20);
-        //             b.extend_from_slice(&e.unknown_a.to_le_bytes());
-        //             b.extend_from_slice(&e.unknown_b.to_le_bytes());
-        //             b.extend_from_slice(&e.unknown_c.to_le_bytes());
-        //             b.extend_from_slice(&e.unknown_d.to_le_bytes());
-        //             b.extend_from_slice(&e.unknown_e.to_le_bytes());
-        //             b
-        //         })
-        //         .collect(),
-        // },
-        // RawHexEditorData {
-        //     label: "Character Stats Header".into(),
-        //     data: {
-        //         let header = &save_file.character;
-        //         let mut bytes = Vec::with_capacity(24);
-        //         bytes.push(header.unknown_a);
-        //         bytes.extend_from_slice(&header.unknown_b.to_le_bytes());
-        //         bytes.extend_from_slice(&header.unknown_block);
-        //         bytes
-        //     },
-        // },
-        // RawHexEditorData {
-        //     label: "character_identity.unknown_00".into(),
-        //     data: save_file.character_identity.unknown_00.clone(),
-        // },
-        // RawHexEditorData {
-        //     label: "character_identity.unknown_02".into(),
-        //     data: save_file.character_identity.unknown_02.clone(),
-        // },
-        RawHexEditorData {
-            label: "post_events.shake_active".into(),
-            data: save_file.post_events.shake_active.to_le_bytes().to_vec(),
-        },
-        RawHexEditorData {
-            label: "post_events.shake_frames_remaining".into(),
-            data: save_file
-                .post_events
-                .shake_frames_remaining
-                .to_le_bytes()
-                .to_vec(),
-        },
-        RawHexEditorData {
-            label: "post_events.walk_milestones".into(),
-            data: save_file
-                .post_events
-                .walk_milestones
-                .iter()
-                .flat_map(|record| {
-                    let mut bytes = Vec::with_capacity(24);
-                    bytes.extend_from_slice(&record.id.to_le_bytes());
-                    bytes.extend_from_slice(&record.direction.to_le_bytes());
-                    bytes.extend_from_slice(&record.state.to_le_bytes());
-                    bytes.extend_from_slice(&record.walk_type.to_le_bytes());
-                    bytes.extend_from_slice(&record.x.to_le_bytes());
-                    bytes.extend_from_slice(&record.y.to_le_bytes());
-                    bytes
-                })
-                .collect(),
-        },
-        RawHexEditorData {
-            label: "post_events.walk_completions".into(),
-            data: save_file
-                .post_events
-                .walk_completions
-                .iter()
-                .flat_map(|record| {
-                    let mut bytes = Vec::with_capacity(24);
-                    bytes.extend_from_slice(&record.id.to_le_bytes());
-                    bytes.extend_from_slice(&record.direction.to_le_bytes());
-                    bytes.extend_from_slice(&record.diagonal.to_le_bytes());
-                    bytes.extend_from_slice(&record.character_index.to_le_bytes());
-                    bytes.extend_from_slice(&record.x.to_le_bytes());
-                    bytes.extend_from_slice(&record.y.to_le_bytes());
-                    bytes
-                })
-                .collect(),
-        },
-        RawHexEditorData {
-            label: "post_events.recruitable_companion_world_presence".into(),
-            data: save_file
-                .post_events
-                .recruitable_companion_world_presence
-                .iter()
-                .flat_map(|flag| flag.to_le_bytes())
-                .collect(),
-        },
-        RawHexEditorData {
-            label: "post_events.dismissed_companion_progression".into(),
-            data: save_file
-                .post_events
-                .dismissed_companion_progression
-                .iter()
-                .flat_map(|progression| {
-                    [
-                        progression.is_saved,
-                        progression.companion_level,
-                        progression.player_level,
-                    ]
-                })
-                .collect(),
-        },
-    ];
-
-    // for map in &save_file.maps {
-    //     let trailer = &map.extra_objects_trailer;
-    //     // `tail_size` (4 bytes) plus the seven-byte trailer header; the five
-    //     // ground-item sections are exposed separately below.
-    //     let mut data = Vec::with_capacity(4 + 7 + trailer.records.len() * 24);
-    //     data.extend_from_slice(&trailer.tail_size.to_le_bytes());
-    //     data.extend_from_slice(&(trailer.records.len() as u16).to_le_bytes());
-    //     for record in &trailer.records {
-    //         record
-    //             .write(&mut data)
-    //             .expect("writing a trailer record to memory cannot fail");
-    //     }
-    //     data.push(trailer.automatic_placement_active);
-    //     data.extend_from_slice(&trailer.automatic_placement_value.to_le_bytes());
-    //     data.extend_from_slice(&trailer.automatic_placement_global_item_index.to_le_bytes());
-    //     hex_editors.push(RawHexEditorData {
-    //         label: format!("Map {} Extra-Object Trailer", map.map_id),
-    //         data,
-    //     });
-    // }
-
-    hex_editors
 }
 
 #[cfg(test)]

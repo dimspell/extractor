@@ -137,7 +137,7 @@ impl InventorySlots {
 /// An empty entry has catalog index `100` and panel marker `0xff`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct EquipmentSlot {
-    /// Equipment-panel marker used by the game to restore this slot's UI state; `0xff` is empty.
+    /// Equipment-panel slot marker; `0xff` is empty.
     pub panel_slot_marker: u8,
     /// Zero-based index in the weapon-item catalog; `100` is empty.
     pub weapon_catalog_index: i32,
@@ -291,9 +291,9 @@ pub struct InventoryMiscItem {
     pub rune_mark_y: i32,
     /// Map ID of a Rune Stone mark. Zero when no mark is stored.
     pub rune_mark_map_id: u32,
-    /// Reserved bytes after the mark data. They are zero in known saves.
-    #[binary_record(size = 4)]
-    pub reserved_mark_tail_bytes: Vec<u8>,
+    /// Fourth tail word of the miscellaneous-item definition (offset `0xf8`
+    /// in the def). Zero by default.
+    pub unassigned_word: u32,
     /// Zero-based index of the corresponding miscellaneous-item definition.
     pub misc_item_id: u32,
     /// Zero-based inventory category: `0`=weapon, `1`=heal, `2`=edit, `3`=misc, `4`=event.
@@ -313,9 +313,7 @@ pub struct InventoryEventItem {
     pub base_price: u32,    // 236
     pub event_item_id: u32, // 240
     /// Zero-based inventory category: `0`=weapon, `1`=heal, `2`=edit, `3`=misc, `4`=event.
-    pub item_category: u8,
-    /// Alignment byte following the category; observed as zero.
-    pub item_category_padding: u8,
+    pub item_category: u16,
     /// Zero-based index of this record in the save's event-item array.
     pub inventory_record_index: u16,
 }
@@ -342,14 +340,12 @@ pub struct InventoryEditItem {
     pub defense: i16,    // 260
     pub magical_power: i16, // 262
     pub modification_cost: i16, // 264
-    /// Reserved byte; observed as zero and not used by the game.
-    pub reserved_byte: u8, // 265
+    /// Padding byte at offset `0x108` of the edit-item definition; zero by default.
+    pub reserved_0x108: u8, // 265
     pub modifies_item: u8, // 266
     pub additional_effect: i16, // 268
     /// Zero-based inventory category: `0`=weapon, `1`=heal, `2`=edit, `3`=misc, `4`=event.
-    pub item_category: u8,
-    /// Alignment byte following the category; observed as zero.
-    pub item_category_padding: u8,
+    pub item_category: u16,
     /// Zero-based index of this record in the save's edit-item array.
     pub inventory_record_index: u16,
 }
@@ -370,13 +366,13 @@ pub struct InventoryHealItem {
     pub poison_heal: u8,         // 247
     pub cures_paralysis: u8,     // 248
     pub polimorph_heal: u8,      // 249
-    /// First byte of the item definition's reserved trailer; normally zero.
-    pub reserved_definition_byte: u8,
+    /// Padding byte at offset `0xf9` of the heal-item definition; zero by default.
+    pub reserved_0xf9: u8,
     /// Zero-based inventory category: `0`=weapon, `1`=heal, `2`=edit, `3`=misc, `4`=event.
     pub item_category: u16,
     /// Zero-based index of this record in the save's heal-item array.
     pub inventory_record_index: u16,
-    /// Runtime scratch bytes. They are normally zero but are not initialized consistently.
+    /// Scratch bytes at the end of the record; normally zero, preserved verbatim.
     pub reserved_runtime_bytes: [u8; 2],
 }
 
@@ -401,17 +397,17 @@ pub struct InventoryWeaponItem {
     pub defense: i16,             // 260
     pub magical_strength: i16,    // 262
     pub modification_budget: i16, // 264
-    /// Proc carried by the weapon; see [`crate::references::enums::WeaponProc`].
-    pub weapon_proc: i16, // 266
-    pub padding3: i16,            // 268
-    pub req_strength: i16,        // 270
-    pub padding4: i16,            // 272
-    pub req_agility: i16,         // 274
-    pub padding5: i16,            // 276
-    pub req_wisdom: i16,          // 278
-    pub padding6: i16,            // 280
-    pub padding7: i16,            // 282
-    pub padding8: i16,            // 284
+    /// Proc carried by the weapon, stored as the 32-bit word at `0x108`; the
+    /// proc id is its low byte. See [`crate::references::enums::WeaponProc`].
+    pub weapon_proc: i32, // 264
+    /// Strength requirement, stored as the 32-bit word at `0x10c`.
+    pub req_strength: i32, // 268
+    /// Agility requirement, 32-bit word at `0x110`.
+    pub req_agility: i32, // 272
+    /// Wisdom requirement, 32-bit word at `0x114`.
+    pub req_wisdom: i32, // 276
+    /// Constitution requirement, 32-bit word at `0x118`.
+    pub req_constitution: i32, // 280
     /// Zero-based inventory category: `0`=weapon, `1`=heal, `2`=edit, `3`=misc, `4`=event.
     pub item_category: u32,
     /// Per-save item identity referenced by equipped slots and inventory placement cells.
@@ -448,22 +444,20 @@ mod tests {
         assert_round_trip(&misc, InventoryMiscItem::parse, InventoryMiscItem::write);
 
         let mut event = vec![0; INVENTORY_EVENT_ITEM_SIZE];
-        event[240] = 4;
-        event[241] = 0xaa;
+        event[240..242].copy_from_slice(&0xaa04u16.to_le_bytes());
         event[242..244].copy_from_slice(&9u16.to_le_bytes());
         let parsed_event = InventoryEventItem::parse(&event).unwrap();
-        assert_eq!(parsed_event.item_category, 4);
-        assert_eq!(parsed_event.item_category_padding, 0xaa);
+        assert_eq!(parsed_event.item_category, 0xaa04);
         assert_eq!(parsed_event.inventory_record_index, 9);
         assert_round_trip(&event, InventoryEventItem::parse, InventoryEventItem::write);
 
         let mut edit = vec![0; INVENTORY_EDIT_ITEM_SIZE];
-        edit[268] = 2;
-        edit[269] = 0xbb;
+        edit[264] = 0xdd; // reserved_0x108
+        edit[268..270].copy_from_slice(&0xbb02u16.to_le_bytes());
         edit[270..272].copy_from_slice(&11u16.to_le_bytes());
         let parsed_edit = InventoryEditItem::parse(&edit).unwrap();
-        assert_eq!(parsed_edit.item_category, 2);
-        assert_eq!(parsed_edit.item_category_padding, 0xbb);
+        assert_eq!(parsed_edit.reserved_0x108, 0xdd);
+        assert_eq!(parsed_edit.item_category, 0xbb02);
         assert_eq!(parsed_edit.inventory_record_index, 11);
         assert_round_trip(&edit, InventoryEditItem::parse, InventoryEditItem::write);
 
@@ -473,16 +467,26 @@ mod tests {
         heal[252..254].copy_from_slice(&13u16.to_le_bytes());
         heal[254..256].copy_from_slice(&[0x6c, 0x6c]);
         let parsed_heal = InventoryHealItem::parse(&heal).unwrap();
-        assert_eq!(parsed_heal.reserved_definition_byte, 0xcc);
+        assert_eq!(parsed_heal.reserved_0xf9, 0xcc);
         assert_eq!(parsed_heal.item_category, 1);
         assert_eq!(parsed_heal.inventory_record_index, 13);
         assert_eq!(parsed_heal.reserved_runtime_bytes, [0x6c, 0x6c]);
         assert_round_trip(&heal, InventoryHealItem::parse, InventoryHealItem::write);
 
         let mut weapon = vec![0; INVENTORY_WEAPON_ITEM_SIZE];
+        weapon[264..268].copy_from_slice(&2i32.to_le_bytes()); // weapon_proc
+        weapon[268..272].copy_from_slice(&130i32.to_le_bytes()); // req_strength
+        weapon[272..276].copy_from_slice(&80i32.to_le_bytes()); // req_agility
+        weapon[276..280].copy_from_slice(&110i32.to_le_bytes()); // req_wisdom
+        weapon[280..284].copy_from_slice(&7i32.to_le_bytes()); // req_constitution
         weapon[284..288].copy_from_slice(&0u32.to_le_bytes());
         weapon[288..292].copy_from_slice(&5152u32.to_le_bytes());
         let parsed_weapon = InventoryWeaponItem::parse(&weapon).unwrap();
+        assert_eq!(parsed_weapon.weapon_proc, 2);
+        assert_eq!(parsed_weapon.req_strength, 130);
+        assert_eq!(parsed_weapon.req_agility, 80);
+        assert_eq!(parsed_weapon.req_wisdom, 110);
+        assert_eq!(parsed_weapon.req_constitution, 7);
         assert_eq!(parsed_weapon.item_category, 0);
         assert_eq!(parsed_weapon.inventory_instance_id, 5152);
         assert_round_trip(

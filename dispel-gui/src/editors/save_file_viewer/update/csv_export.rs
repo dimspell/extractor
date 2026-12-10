@@ -1,6 +1,6 @@
 use crate::editors::save_file_viewer::message::TableKey;
 use crate::editors::save_file_viewer::state::{
-    CharacterTableKind, InventoryCategory, JournalSection, MapsTableKind, SaveFileViewerState,
+    InventoryCategory, JournalSection, MapsTableKind, SaveFileViewerState, SlotTableKind,
 };
 
 /// Fixed CSV header keys, one per entry in the matching `default_columns()` list.
@@ -13,14 +13,13 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "base_price",
             "event_item_id",
             "item_category",
-            "item_category_padding",
             "inventory_record_index",
         ],
         TableKey::Inventory(InventoryCategory::Misc) => &[
             "name",
             "description",
             "base_price",
-            "reserved_definition_bytes",
+            "unassigned_word",
             "misc_item_id",
             "item_category",
             "inventory_record_index",
@@ -30,8 +29,7 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "name",
             "description",
             "base_price",
-            "unknown_1",
-            "unknown_2",
+            "edit_item_id",
             "health_points",
             "mana_points",
             "strength",
@@ -43,12 +41,11 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "offense",
             "defense",
             "magical_power",
-            "item_destroying_power",
-            "unknown_3",
+            "modification_cost",
+            "reserved_0x108",
             "modifies_item",
             "additional_effect",
             "item_category",
-            "item_category_padding",
             "inventory_record_index",
         ],
         TableKey::Inventory(InventoryCategory::Weapon) => &[
@@ -69,15 +66,10 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "magical_strength",
             "modification_budget",
             "weapon_proc",
-            "padding3",
             "req_strength",
-            "padding4",
             "req_agility",
-            "padding5",
             "req_wisdom",
-            "padding6",
-            "padding7",
-            "padding8",
+            "req_constitution",
             "item_category",
             "inventory_instance_id",
         ],
@@ -93,41 +85,42 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "poison_heal",
             "cures_paralysis",
             "polimorph_heal",
-            "reserved_definition_byte",
+            "reserved_0xf9",
             "item_category",
             "inventory_record_index",
             "reserved_runtime_bytes",
         ],
-        TableKey::Character(CharacterTableKind::Equipment) => &[
+        TableKey::Slot(SlotTableKind::Equipment) => &[
             "panel_slot_marker",
             "weapon_catalog_index",
             "weapon_inventory_instance_id",
         ],
-        TableKey::Character(CharacterTableKind::BeltPotions) => {
+        TableKey::Slot(SlotTableKind::BeltPotions) => {
             &["item_category", "item_catalog_index", "icon_x", "icon_y"]
         }
-        TableKey::Character(CharacterTableKind::InventoryPlacement) => &[
+        TableKey::Slot(SlotTableKind::InventoryPlacement) => &[
             "item_category",
             "item_catalog_index",
             "icon_x",
             "icon_y",
             "item_instance_index",
         ],
+        TableKey::Spells => &["spell_id", "learned"],
         TableKey::Events => &[
             "event_id",
             "required_event_id",
             "event_type",
             "script_filename",
-            "execution_limit",
-            "execution_count",
-            "has_triggered",
+            "quest_threshold",
+            "quest_progress",
+            "quest_satisfied",
         ],
         TableKey::Journal(_) => &[
             "entry_index",
-            "quest_title",
+            "cached_quest_title",
             "quest_id",
-            "follow_up_quest_id_1",
-            "follow_up_quest_id_2",
+            "successor_slot_1",
+            "successor_slot_2",
             "is_completed",
         ],
         TableKey::Map(_, MapsTableKind::Monsters) => &[
@@ -168,7 +161,7 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "target_position_y",
             "status_effect_ticks_remaining",
             "status_effect_type",
-            "awake_flag",
+            "polymorph_transition_gate",
             "combat_target_entity_index",
             "event_id_on_kill",
             "status_effect_parameter",
@@ -176,13 +169,13 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "current_position_y",
             "spawn_position_x",
             "spawn_position_y",
-            "home_position_x",
-            "home_position_y",
+            "path_target_x",
+            "path_target_y",
             "render_direction_flag",
             "cell_offset_x",
             "cell_offset_y",
             "own_entity_id",
-            "constructor_marker",
+            "marker_byte",
             "movement_animation_frame",
             "dead_or_removed_flag",
             "sprite_render_override_pending",
@@ -223,10 +216,10 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "sight_backup",
             "patrol_countdown_backup",
             "hidden_or_delisted_flag",
-            "path_buffer_position_x",
-            "path_buffer_position_y",
-            "nested_summon_flag",
-            "nested_summon_record",
+            "path_waypoint_x",
+            "path_waypoint_y",
+            "polymorph_form_present",
+            "polymorph_form_record",
         ],
         TableKey::Map(_, MapsTableKind::Npcs) => &[
             "name",
@@ -260,8 +253,8 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "current_waypoint_index",
             "player_interaction_latched",
             "wait_tick_counter",
-            "reserved_runtime_90",
-            "reserved_runtime_94",
+            "padding_0x90",
+            "footprint_flag",
             "npc_ref_party_member_slot",
             "npc_ref_show_on_event_id",
             "npc_ref_movement_mode",
@@ -270,25 +263,25 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "waypoint1_y",
             "waypoint1_wait_time",
             "waypoint1_facing_direction",
-            "waypoint1_reserved",
+            "waypoint1_animation_category",
             "waypoint2_filled",
             "waypoint2_x",
             "waypoint2_y",
             "waypoint2_wait_time",
             "waypoint2_facing_direction",
-            "waypoint2_reserved",
+            "waypoint2_animation_category",
             "waypoint3_filled",
             "waypoint3_x",
             "waypoint3_y",
             "waypoint3_wait_time",
             "waypoint3_facing_direction",
-            "waypoint3_reserved",
+            "waypoint3_animation_category",
             "waypoint4_filled",
             "waypoint4_x",
             "waypoint4_y",
             "waypoint4_wait_time",
             "waypoint4_facing_direction",
-            "waypoint4_reserved",
+            "waypoint4_animation_category",
             "activation_rect_x1",
             "activation_rect_y1",
             "activation_rect_x2",
@@ -319,14 +312,14 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "direction",
             "interaction_state",
             "requires_key",
-            "required_item_and_padding",
-            "required_item2_and_padding",
+            "required_item",
+            "required_item2",
             "requirement_range_2_start",
             "requirement_range_2_end",
             "requirement_range_3_start",
             "requirement_range_3_end",
             "gold_amount",
-            "loot_item_and_padding",
+            "loot_item",
             "loot_item_count",
             "additional_loot_1",
             "additional_loot_1_count",
@@ -335,8 +328,8 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "loot_delivery_mode",
             "is_trapped",
             "trap_spell_id",
-            "interaction_config_reserved_1",
-            "interaction_config_reserved_2",
+            "padding_0x78",
+            "padding_0x7c",
             "use_counter",
             "interaction_event_id",
             "interaction_message_id",
@@ -373,15 +366,10 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "magical_strength",
             "modification_budget",
             "weapon_proc",
-            "padding3",
             "req_strength",
-            "padding4",
             "req_agility",
-            "padding5",
             "req_wisdom",
-            "padding6",
-            "padding7",
-            "padding8",
+            "req_constitution",
             "map_coordinate_x",
             "map_coordinate_y",
             "ground_item_object_id",
@@ -399,7 +387,8 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "poison_heal",
             "cures_paralysis",
             "polimorph_heal",
-            "reserved_trailer",
+            "reserved_0xf9",
+            "stock_instance_count",
             "map_coordinate_x",
             "map_coordinate_y",
             "ground_item_object_id",
@@ -421,8 +410,8 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "offense",
             "defense",
             "magical_power",
-            "item_destroying_power",
-            "unknown_3",
+            "modification_cost",
+            "reserved_0x108",
             "modifies_item",
             "additional_effect",
             "map_coordinate_x",
@@ -444,9 +433,47 @@ fn stable_csv_keys(key: TableKey) -> &'static [&'static str] {
             "ground_item_object_id",
             "ground_item_object_id_padding",
         ],
+        TableKey::Map(_, MapsTableKind::PendingPlacements) => &[
+            "item_category",
+            "padding_0x01",
+            "global_item_id",
+            "landing_draw_count",
+            "landing_draw_limit",
+            "category_table_index",
+            "owner_player_id",
+            "map_x",
+            "map_y",
+        ],
         TableKey::Waypoints => &["#", "x", "y", "raw"],
-        TableKey::WalkMilestones => &["decal bucket", "direction", "state", "class", "x", "y"],
-        TableKey::WalkCompletions => &["value", "direction", "diagonal", "sprite", "x", "y"],
+        TableKey::WalkMilestones => &[
+            "decal_ttl",
+            "footprint_group",
+            "mirror_byte",
+            "decal_slot",
+            "x",
+            "y",
+        ],
+        TableKey::WalkCompletions => &[
+            "task_tag",
+            "direction",
+            "diagonal",
+            "character_index",
+            "x",
+            "y",
+        ],
+        TableKey::CompanionPresence => &["companion", "in_world"],
+        TableKey::DismissedProgression => {
+            &["companion", "released", "companion_level", "player_level"]
+        }
+        TableKey::ViewportCells => &[
+            "#",
+            "screen_x",
+            "screen_y",
+            "map_x",
+            "map_y",
+            "map_tile_index",
+        ],
+        TableKey::PartyMembers => &["#", "name", "class", "level", "hp", "mp"],
         TableKey::Map(_, MapsTableKind::Event) => &[
             "name",
             "description",
@@ -472,18 +499,23 @@ fn csv_headers(key: TableKey) -> Vec<String> {
 pub fn csv_default_filename(key: TableKey) -> String {
     match key {
         TableKey::Inventory(cat) => format!("inventory-{}.csv", cat.label()),
-        TableKey::Character(kind) => {
+        TableKey::Slot(kind) => {
             let label = match kind {
-                CharacterTableKind::Equipment => "equipment",
-                CharacterTableKind::BeltPotions => "belt",
-                CharacterTableKind::InventoryPlacement => "inventory",
+                SlotTableKind::Equipment => "equipment",
+                SlotTableKind::BeltPotions => "belt",
+                SlotTableKind::InventoryPlacement => "inventory",
             };
-            format!("character-{label}.csv")
+            format!("slot-{label}.csv")
         }
         TableKey::Events => "events.csv".to_string(),
+        TableKey::Spells => "spells.csv".to_string(),
         TableKey::Waypoints => "waypoints.csv".to_string(),
         TableKey::WalkMilestones => "walk-milestones.csv".to_string(),
         TableKey::WalkCompletions => "walk-completions.csv".to_string(),
+        TableKey::CompanionPresence => "companion-presence.csv".to_string(),
+        TableKey::DismissedProgression => "dismissed-companions.csv".to_string(),
+        TableKey::ViewportCells => "viewport-cells.csv".to_string(),
+        TableKey::PartyMembers => "party-members.csv".to_string(),
         TableKey::Journal(section) => {
             let label = match section {
                 JournalSection::Main => "main",
@@ -502,6 +534,7 @@ pub fn csv_default_filename(key: TableKey) -> String {
                 MapsTableKind::Edit => "edits",
                 MapsTableKind::Misc => "misc",
                 MapsTableKind::Event => "events",
+                MapsTableKind::PendingPlacements => "pending-placements",
             };
             format!("map-{label}.csv")
         }
@@ -525,10 +558,10 @@ pub fn resolve_csv_export_data(
                 .collect();
             Some((headers, rows))
         }
-        TableKey::Character(kind) => {
-            let headers = csv_headers(TableKey::Character(kind));
-            let cache = state.character_display_caches.get(&kind)?;
-            let indices = state.character_filtered_indices.get(&kind)?;
+        TableKey::Slot(kind) => {
+            let headers = csv_headers(TableKey::Slot(kind));
+            let cache = state.slot_display_caches.get(&kind)?;
+            let indices = state.slot_filtered_indices.get(&kind)?;
             let rows: Vec<Vec<String>> = indices
                 .iter()
                 .filter_map(|&i| cache.get(i).cloned())
@@ -541,6 +574,15 @@ pub fn resolve_csv_export_data(
                 .events_filtered_indices
                 .iter()
                 .filter_map(|&i| state.events_display_cache.get(i).cloned())
+                .collect();
+            Some((headers, rows))
+        }
+        TableKey::Spells => {
+            let headers = csv_headers(TableKey::Spells);
+            let rows: Vec<Vec<String>> = state
+                .spells_indices
+                .iter()
+                .filter_map(|&i| state.spells_cache.get(i).cloned())
                 .collect();
             Some((headers, rows))
         }
@@ -578,6 +620,38 @@ pub fn resolve_csv_export_data(
                 .filter_map(|&i| state.walk_completion_cache.get(i).cloned())
                 .collect(),
         )),
+        TableKey::ViewportCells => Some((
+            csv_headers(TableKey::ViewportCells),
+            state
+                .viewport_cell_indices
+                .iter()
+                .filter_map(|&i| state.viewport_cell_cache.get(i).cloned())
+                .collect(),
+        )),
+        TableKey::PartyMembers => Some((
+            csv_headers(TableKey::PartyMembers),
+            state
+                .party_indices
+                .iter()
+                .filter_map(|&i| state.party_display_cache.get(i).cloned())
+                .collect(),
+        )),
+        TableKey::CompanionPresence => Some((
+            csv_headers(TableKey::CompanionPresence),
+            state
+                .presence_indices
+                .iter()
+                .filter_map(|&i| state.presence_cache.get(i).cloned())
+                .collect(),
+        )),
+        TableKey::DismissedProgression => Some((
+            csv_headers(TableKey::DismissedProgression),
+            state
+                .dismissed_indices
+                .iter()
+                .filter_map(|&i| state.dismissed_cache.get(i).cloned())
+                .collect(),
+        )),
         TableKey::Map(map_idx, kind) => {
             let headers = csv_headers(TableKey::Map(map_idx, kind));
             let cache = state.maps_display_caches.get(map_idx)?;
@@ -592,6 +666,9 @@ pub fn resolve_csv_export_data(
                 MapsTableKind::Edit => (&cache.draw_items_edit, &cache.draw_items_edit_indices),
                 MapsTableKind::Misc => (&cache.draw_items_misc, &cache.draw_items_misc_indices),
                 MapsTableKind::Event => (&cache.draw_items_event, &cache.draw_items_event_indices),
+                MapsTableKind::PendingPlacements => {
+                    (&cache.pending_placements, &cache.pending_placements_indices)
+                }
             };
             let rows: Vec<Vec<String>> = indices_slice
                 .iter()
@@ -605,7 +682,7 @@ pub fn resolve_csv_export_data(
 #[cfg(test)]
 mod tests {
     use super::{
-        CharacterTableKind, InventoryCategory, JournalSection, MapsTableKind, SaveFileViewerState,
+        InventoryCategory, JournalSection, MapsTableKind, SaveFileViewerState, SlotTableKind,
         TableKey, csv_default_filename, csv_headers, resolve_csv_export_data, stable_csv_keys,
     };
     use crate::editors::save_file_viewer::state::events_default_columns;
@@ -617,14 +694,11 @@ mod tests {
             TableKey::Waypoints,
             TableKey::WalkMilestones,
             TableKey::WalkCompletions,
+            TableKey::ViewportCells,
+            TableKey::PartyMembers,
         ];
         keys.extend(JournalSection::all().iter().copied().map(TableKey::Journal));
-        keys.extend(
-            CharacterTableKind::all()
-                .iter()
-                .copied()
-                .map(TableKey::Character),
-        );
+        keys.extend(SlotTableKind::all().iter().copied().map(TableKey::Slot));
         keys.extend(
             [
                 InventoryCategory::Event,
@@ -646,8 +720,9 @@ mod tests {
         for key in keys {
             let columns = match key {
                 TableKey::Inventory(category) => category.default_columns(),
-                TableKey::Character(kind) => kind.default_columns(),
+                TableKey::Slot(kind) => kind.default_columns(),
                 TableKey::Events => events_default_columns(),
+                TableKey::Spells => crate::editors::save_file_viewer::state::spell_columns(),
                 TableKey::Journal(section) => section.default_columns(),
                 TableKey::Map(_, kind) => kind.default_columns(),
                 TableKey::Waypoints => crate::editors::save_file_viewer::state::waypoint_columns(),
@@ -656,6 +731,18 @@ mod tests {
                 }
                 TableKey::WalkCompletions => {
                     crate::editors::save_file_viewer::state::walk_completion_columns()
+                }
+                TableKey::ViewportCells => {
+                    crate::editors::save_file_viewer::state::viewport_cell_columns()
+                }
+                TableKey::PartyMembers => crate::editors::save_file_viewer::state::party_columns(),
+                TableKey::CompanionPresence => {
+                    crate::editors::save_file_viewer::state::PostEventTableKind::CompanionPresence
+                        .default_columns()
+                }
+                TableKey::DismissedProgression => {
+                    crate::editors::save_file_viewer::state::PostEventTableKind::DismissedProgression
+                        .default_columns()
                 }
             };
             let expected: Vec<String> = stable_csv_keys(key)
@@ -682,15 +769,78 @@ mod tests {
     }
 
     #[test]
+    fn csv_new_tables_keep_header_and_row_parity() {
+        let state = SaveFileViewerState {
+            waypoint_cache: vec![vec!["0".into(), "1".into(), "2".into(), "raw".into()]],
+            waypoint_indices: vec![0],
+            walk_milestone_cache: vec![vec![
+                "0".into(),
+                "1".into(),
+                "2".into(),
+                "3".into(),
+                "4".into(),
+                "5".into(),
+            ]],
+            walk_milestone_indices: vec![0],
+            walk_completion_cache: vec![vec![
+                "0".into(),
+                "1".into(),
+                "2".into(),
+                "3".into(),
+                "4".into(),
+                "5".into(),
+            ]],
+            walk_completion_indices: vec![0],
+            viewport_cell_cache: vec![vec![
+                "0".into(),
+                "1".into(),
+                "2".into(),
+                "3".into(),
+                "4".into(),
+                "5".into(),
+            ]],
+            viewport_cell_indices: vec![0],
+            ..Default::default()
+        };
+        for key in [
+            TableKey::Waypoints,
+            TableKey::WalkMilestones,
+            TableKey::WalkCompletions,
+            TableKey::ViewportCells,
+        ] {
+            let (headers, rows) = resolve_csv_export_data(&state, key).unwrap();
+            assert_eq!(headers.len(), rows[0].len(), "{key:?}");
+        }
+
+        let placements = csv_headers(TableKey::Map(0, MapsTableKind::PendingPlacements));
+        assert_eq!(placements.len(), 9);
+        assert_eq!(placements[0], "item_category");
+    }
+
+    #[test]
     fn csv_new_tables_use_fixed_headers_and_cached_rows() {
         assert_eq!(csv_headers(TableKey::Waypoints), ["#", "x", "y", "raw"]);
         assert_eq!(
             csv_headers(TableKey::WalkMilestones),
-            ["decal bucket", "direction", "state", "class", "x", "y"]
+            [
+                "decal_ttl",
+                "footprint_group",
+                "mirror_byte",
+                "decal_slot",
+                "x",
+                "y"
+            ]
         );
         assert_eq!(
             csv_headers(TableKey::WalkCompletions),
-            ["value", "direction", "diagonal", "sprite", "x", "y"]
+            [
+                "task_tag",
+                "direction",
+                "diagonal",
+                "character_index",
+                "x",
+                "y"
+            ]
         );
 
         let state = SaveFileViewerState {
@@ -736,21 +886,20 @@ mod tests {
     }
 
     #[test]
-    fn csv_filename_character_equipment() {
-        let name = csv_default_filename(TableKey::Character(CharacterTableKind::Equipment));
-        assert_eq!(name, "character-equipment.csv");
+    fn csv_filename_slot_equipment() {
+        let name = csv_default_filename(TableKey::Slot(SlotTableKind::Equipment));
+        assert_eq!(name, "slot-equipment.csv");
     }
 
     #[test]
-    fn csv_filename_character_belt() {
-        let name = csv_default_filename(TableKey::Character(CharacterTableKind::BeltPotions));
-        assert_eq!(name, "character-belt.csv");
+    fn csv_filename_slot_belt() {
+        let name = csv_default_filename(TableKey::Slot(SlotTableKind::BeltPotions));
+        assert_eq!(name, "slot-belt.csv");
     }
 
     #[test]
-    fn csv_filename_character_inventory() {
-        let name =
-            csv_default_filename(TableKey::Character(CharacterTableKind::InventoryPlacement));
-        assert_eq!(name, "character-inventory.csv");
+    fn csv_filename_slot_inventory() {
+        let name = csv_default_filename(TableKey::Slot(SlotTableKind::InventoryPlacement));
+        assert_eq!(name, "slot-inventory.csv");
     }
 }

@@ -19,8 +19,8 @@ const TAIL_SIZE: usize = 32;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SavTail {
     pub game_version: f32,
-    pub game_tmp_key: u32,
-    pub map_id: u32,
+    pub all_map_ini_id: u32,
+    pub entrance_row_index: u32,
     pub reserved: u32,
     pub journal_strides: [u32; 4],
 }
@@ -37,8 +37,8 @@ impl SavTail {
 
         let mut cursor = std::io::Cursor::new(&buf[..]);
         let game_version = cursor.read_f32::<LittleEndian>()?;
-        let game_tmp_key = cursor.read_u32::<LittleEndian>()?;
-        let map_id = cursor.read_u32::<LittleEndian>()?;
+        let all_map_ini_id = cursor.read_u32::<LittleEndian>()?;
+        let entrance_row_index = cursor.read_u32::<LittleEndian>()?;
         let reserved = cursor.read_u32::<LittleEndian>()?;
         let mut journal_strides = [0u32; 4];
         for count in journal_strides.iter_mut() {
@@ -46,8 +46,8 @@ impl SavTail {
         }
         Ok(SavTail {
             game_version,
-            game_tmp_key,
-            map_id,
+            all_map_ini_id,
+            entrance_row_index,
             reserved,
             journal_strides,
         })
@@ -56,8 +56,8 @@ impl SavTail {
     #[cfg(test)]
     fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         writer.write_f32::<LittleEndian>(self.game_version)?;
-        writer.write_u32::<LittleEndian>(self.game_tmp_key)?;
-        writer.write_u32::<LittleEndian>(self.map_id)?;
+        writer.write_u32::<LittleEndian>(self.all_map_ini_id)?;
+        writer.write_u32::<LittleEndian>(self.entrance_row_index)?;
         writer.write_u32::<LittleEndian>(self.reserved)?;
         for count in &self.journal_strides {
             writer.write_u32::<LittleEndian>(*count)?;
@@ -77,9 +77,9 @@ pub struct SlotSummary {
     pub hour: u32,
     pub minute: u32,
     /// None when the `.sav` is missing or unreadable.
-    pub game_tmp_key: Option<u32>,
+    pub all_map_ini_id: Option<u32>,
     /// None when the `.sav` is missing or unreadable.
-    pub map_id: Option<u32>,
+    pub entrance_row_index: Option<u32>,
 }
 
 fn ifo_path(game_root: &Path) -> std::path::PathBuf {
@@ -111,10 +111,14 @@ pub fn summarize_slots(game_root: &Path) -> std::io::Result<Vec<SlotSummary>> {
     let mut summaries = Vec::with_capacity(SLOT_COUNT);
     for (index, slot) in ifo.slots.iter().enumerate() {
         let path = sav_path(game_root, index);
-        let (sav_present, game_tmp_key, map_id) = match std::fs::File::open(&path) {
+        let (sav_present, all_map_ini_id, entrance_row_index) = match std::fs::File::open(&path) {
             Err(_) => (false, None, None),
             Ok(mut file) => match SavTail::peek(&mut file) {
-                Ok(tail) => (true, Some(tail.game_tmp_key), Some(tail.map_id)),
+                Ok(tail) => (
+                    true,
+                    Some(tail.all_map_ini_id),
+                    Some(tail.entrance_row_index),
+                ),
                 // Present but corrupt: report presence without tail values.
                 Err(_) => (true, None, None),
             },
@@ -127,8 +131,8 @@ pub fn summarize_slots(game_root: &Path) -> std::io::Result<Vec<SlotSummary>> {
             day: slot.day,
             hour: slot.hour,
             minute: slot.minute,
-            game_tmp_key,
-            map_id,
+            all_map_ini_id,
+            entrance_row_index,
         });
     }
     Ok(summaries)
@@ -351,8 +355,8 @@ mod tests {
         out.write_u32::<LittleEndian>(0).unwrap(); // blob size
         SavTail {
             game_version: 1.4,
-            game_tmp_key: key,
-            map_id: map,
+            all_map_ini_id: key,
+            entrance_row_index: map,
             reserved: 0,
             journal_strides: [key, key * 2, 0, key * 3],
         }
@@ -392,15 +396,15 @@ mod tests {
 
         // File contents exchanged.
         let tail0 = read_tail(root, 0);
-        assert_eq!(tail0.game_tmp_key, 200);
-        assert_eq!(tail0.map_id, 2);
+        assert_eq!(tail0.all_map_ini_id, 200);
+        assert_eq!(tail0.entrance_row_index, 2);
         let tail2 = read_tail(root, 2);
-        assert_eq!(tail2.game_tmp_key, 100);
-        assert_eq!(tail2.map_id, 1);
+        assert_eq!(tail2.all_map_ini_id, 100);
+        assert_eq!(tail2.entrance_row_index, 1);
 
         // Global tail untouched.
         assert_eq!(ifo.game_version, 0.0);
-        assert_eq!(ifo.game_tmp_key, 0);
+        assert_eq!(ifo.all_map_ini_id, 0);
         assert_eq!(ifo.journal_strides, [0; 4]);
     }
 
@@ -415,8 +419,8 @@ mod tests {
 
         assert!(!sav_path(root, 3).exists());
         let tail1 = read_tail(root, 1);
-        assert_eq!(tail1.game_tmp_key, 300);
-        assert_eq!(tail1.map_id, 9);
+        assert_eq!(tail1.all_map_ini_id, 300);
+        assert_eq!(tail1.entrance_row_index, 9);
 
         let ifo = read_ifo_bytes(root);
         // Record 3 (source of the moved content) cleared.
@@ -491,19 +495,19 @@ mod tests {
         let s0 = &summaries[0];
         assert!(s0.occupied && s0.sav_present);
         assert_eq!(s0.month, 2);
-        assert_eq!(s0.game_tmp_key, Some(100));
-        assert_eq!(s0.map_id, Some(1));
+        assert_eq!(s0.all_map_ini_id, Some(100));
+        assert_eq!(s0.entrance_row_index, Some(1));
 
         let s2 = &summaries[2];
         assert!(s2.sav_present);
-        assert_eq!(s2.game_tmp_key, Some(200));
+        assert_eq!(s2.all_map_ini_id, Some(200));
 
         for &i in &[1usize, 3, 4, 5] {
             let s = &summaries[i];
             assert!(s.occupied);
             assert!(!s.sav_present);
-            assert_eq!(s.game_tmp_key, None);
-            assert_eq!(s.map_id, None);
+            assert_eq!(s.all_map_ini_id, None);
+            assert_eq!(s.entrance_row_index, None);
         }
     }
 
@@ -521,15 +525,15 @@ mod tests {
         let s1 = &summaries[1];
         assert!(s1.occupied);
         assert!(s1.sav_present);
-        assert_eq!(s1.game_tmp_key, None);
-        assert_eq!(s1.map_id, None);
+        assert_eq!(s1.all_map_ini_id, None);
+        assert_eq!(s1.entrance_row_index, None);
 
         // Other slots unaffected.
-        assert_eq!(summaries[2].game_tmp_key, Some(200));
-        assert_eq!(summaries[2].map_id, Some(2));
+        assert_eq!(summaries[2].all_map_ini_id, Some(200));
+        assert_eq!(summaries[2].entrance_row_index, Some(2));
         for &i in &[0usize, 3, 4, 5] {
             assert!(!summaries[i].sav_present);
-            assert_eq!(summaries[i].game_tmp_key, None);
+            assert_eq!(summaries[i].all_map_ini_id, None);
         }
     }
 }

@@ -53,7 +53,7 @@ pub(super) fn read_maps<R: Read>(
     // on its first missing record instead of requesting a huge allocation.
     let mut maps = Vec::new();
 
-    for _ in 0..map_count {
+    for index in 0..map_count {
         let map_id = reader.read_u32::<LittleEndian>()?;
         let monsters = read_counted_records(
             reader,
@@ -82,9 +82,9 @@ pub(super) fn read_maps<R: Read>(
         let extra_objects_trailer = MapExtraObjectsTrailer {
             tail_size,
             records,
-            automatic_placement_active: reader.read_u8()?,
-            automatic_placement_value: reader.read_u16::<LittleEndian>()?,
-            automatic_placement_global_item_index: reader.read_u16::<LittleEndian>()?,
+            give_offer_active: reader.read_u8()?,
+            pending_target_object_id: reader.read_u16::<LittleEndian>()?,
+            armed_item_global_id: reader.read_u16::<LittleEndian>()?,
         };
 
         let draw_items_weapon = read_counted_records(
@@ -132,7 +132,11 @@ pub(super) fn read_maps<R: Read>(
         };
         check_map_trailer_size(&section)?;
 
-        let _separator = reader.read_u32::<LittleEndian>()?;
+        // The final map's trailing word is the world object count. It belongs
+        // to the session header after the blob boundary, so leave it unread.
+        if index + 1 < map_count {
+            let _separator = reader.read_u32::<LittleEndian>()?;
+        }
         maps.push(section);
     }
 
@@ -140,7 +144,7 @@ pub(super) fn read_maps<R: Read>(
 }
 
 pub(super) fn write_maps<W: Write>(maps: &[MapSectionData], writer: &mut W) -> std::io::Result<()> {
-    for map in maps {
+    for (index, map) in maps.iter().enumerate() {
         writer.write_u32::<LittleEndian>(map.map_id)?;
         write_counted_records(
             writer,
@@ -177,12 +181,9 @@ pub(super) fn write_maps<W: Write>(maps: &[MapSectionData], writer: &mut W) -> s
             "extra-object trailer record count",
             |record, writer| record.write(writer),
         )?;
-        writer.write_u8(map.extra_objects_trailer.automatic_placement_active)?;
-        writer.write_u16::<LittleEndian>(map.extra_objects_trailer.automatic_placement_value)?;
-        writer.write_u16::<LittleEndian>(
-            map.extra_objects_trailer
-                .automatic_placement_global_item_index,
-        )?;
+        writer.write_u8(map.extra_objects_trailer.give_offer_active)?;
+        writer.write_u16::<LittleEndian>(map.extra_objects_trailer.pending_target_object_id)?;
+        writer.write_u16::<LittleEndian>(map.extra_objects_trailer.armed_item_global_id)?;
 
         write_counted_records(
             writer,
@@ -224,7 +225,9 @@ pub(super) fn write_maps<W: Write>(maps: &[MapSectionData], writer: &mut W) -> s
             "event ground-item count",
             |item, writer| item.write(writer),
         )?;
-        writer.write_u32::<LittleEndian>(0)?;
+        if index + 1 < maps.len() {
+            writer.write_u32::<LittleEndian>(0)?;
+        }
     }
     Ok(())
 }
@@ -285,9 +288,9 @@ pub struct MonsterRecord {
     pub oversize: u8,
     /// Magic level from Monster.db.
     pub magic_level: u32,
-    /// Countdown used while scanning/patrolling; initialized from MonsterRef padding 1.
+    /// Countdown used while scanning/patrolling.
     pub patrol_countdown: u8,
-    /// Behaviour flag; one skips an AI action. Initialized from MonsterRef padding 2.
+    /// Behaviour flag; one skips an AI action.
     pub behavior_flag: u8,
     /// Current AI state (`0xff` means not spawned).
     pub ai_state: u8,
@@ -301,10 +304,10 @@ pub struct MonsterRecord {
     pub target_position_y: u32,
     /// Remaining ticks for the active status effect.
     pub status_effect_ticks_remaining: u32,
-    /// Active status-effect type. Observed values include 0=none, 1, 2, 3, 4, 7, and 12.
+    /// Active status-effect type. Known values: `0`=none, `1`, `2`, `3`, `4`, `7`, `12`.
     pub status_effect_type: u32,
-    /// Active/awake flag, initialized from MonsterRef padding 3.
-    pub awake_flag: u8,
+    /// Gate for the saved polymorph form.
+    pub polymorph_transition_gate: u8,
     /// Runtime entity index of the current combat target.
     pub combat_target_entity_index: u32,
     /// Event ID that runs when this monster dies.
@@ -319,10 +322,10 @@ pub struct MonsterRecord {
     pub spawn_position_x: u16,
     /// Spawn tile Y coordinate.
     pub spawn_position_y: u16,
-    /// Home tile X coordinate used for respawn.
-    pub home_position_x: u16,
-    /// Home tile Y coordinate used for respawn.
-    pub home_position_y: u16,
+    /// Target tile X coordinate of the current path.
+    pub path_target_x: u16,
+    /// Target tile Y coordinate of the current path.
+    pub path_target_y: u16,
     /// Sprite mirroring flag: 0=normal, 1=mirrored.
     pub render_direction_flag: u8,
     /// Screen-space X offset while moving between cells.
@@ -331,8 +334,8 @@ pub struct MonsterRecord {
     pub cell_offset_y: u8,
     /// This entity's own id.
     pub own_entity_id: u16,
-    /// Constructor-initialized to `0xff`.
-    pub constructor_marker: u8,
+    /// Marker byte; `0xff` in stored records.
+    pub marker_byte: u8,
     /// Current frame within the active movement animation.
     pub movement_animation_frame: u8,
     /// Set when the monster is dead or removed.
@@ -372,7 +375,7 @@ pub struct MonsterRecord {
     pub force_ai_update: u32,
     /// MonsterRef `drop_all_loot`. The save format stores it after `force_ai_update`.
     pub drop_all_loot: u32,
-    /// Initialized to 12,000 by the constructor.
+    /// Respawn countdown in ticks; starts at 12,000.
     pub respawn_timer: u32,
     /// Sprite frame saved before a temporary animation replaces it.
     pub saved_sprite_frame_id: u32,
@@ -418,15 +421,16 @@ pub struct MonsterRecord {
     pub patrol_countdown_backup: u8,
     /// Hides the monster from the active list when set.
     pub hidden_or_delisted_flag: u8,
-    /// Path-buffer tile X coordinate.
-    pub path_buffer_position_x: u32,
-    /// Path-buffer tile Y coordinate.
-    pub path_buffer_position_y: u32,
-    /// A nested 72-byte summon record follows when this is non-zero.
-    pub nested_summon_flag: u8,
-    /// Opaque nested summon record. No observed saves contain one yet.
+    /// X coordinate of the one eight-byte path waypoint node.
+    pub path_waypoint_x: u32,
+    /// Y coordinate of the same path waypoint node. These two words form one
+    /// node, not two separate positions.
+    pub path_waypoint_y: u32,
+    /// A 72-byte polymorph form record follows when this is non-zero.
+    pub polymorph_form_present: u8,
+    /// Polymorph form record; empty in stored saves.
     #[binary_record(size = 72)]
-    pub nested_summon_record: Vec<u8>,
+    pub polymorph_form_record: Vec<u8>,
 }
 
 /// NPC record from save file (349 bytes)
@@ -480,10 +484,10 @@ pub struct NpcRecord {
     /// Player-interaction latch: 0=not interacting, 1=interaction already started.
     pub player_interaction_latched: u8,
     pub wait_tick_counter: u32,
-    /// Reserved runtime word. It is initialized to zero and preserved in saves.
-    pub reserved_runtime_90: u32,
-    /// Reserved runtime word. It is initialized to zero and preserved in saves.
-    pub reserved_runtime_94: u32,
+    /// Alignment padding word; zero by default.
+    pub padding_0x90: u32,
+    /// Large-footprint flag: zero means single-tile occupancy, one means a 3×3 footprint.
+    pub footprint_flag: u32,
     /// Party-member slot from NpcRef.
     pub npc_ref_party_member_slot: u8,
     /// Event ID that controls NPC visibility.
@@ -495,25 +499,37 @@ pub struct NpcRecord {
     pub waypoint1_y: u32,
     pub waypoint1_wait_time: u32,
     pub waypoint1_facing_direction: u32,
-    pub waypoint1_reserved: u32,
+    /// Animation category the NPC switches to on waypoint arrival: the value
+    /// becomes the entity state word, which indexes the sprite's animation
+    /// categories (`0` = idle, `1` = walking). Zero in stored saves.
+    pub waypoint1_animation_category: u32,
     pub waypoint2_filled: u32,
     pub waypoint2_x: u32,
     pub waypoint2_y: u32,
     pub waypoint2_wait_time: u32,
     pub waypoint2_facing_direction: u32,
-    pub waypoint2_reserved: u32,
+    /// Animation category the NPC switches to on waypoint arrival: the value
+    /// becomes the entity state word, which indexes the sprite's animation
+    /// categories (`0` = idle, `1` = walking). Zero in stored saves.
+    pub waypoint2_animation_category: u32,
     pub waypoint3_filled: u32,
     pub waypoint3_x: u32,
     pub waypoint3_y: u32,
     pub waypoint3_wait_time: u32,
     pub waypoint3_facing_direction: u32,
-    pub waypoint3_reserved: u32,
+    /// Animation category the NPC switches to on waypoint arrival: the value
+    /// becomes the entity state word, which indexes the sprite's animation
+    /// categories (`0` = idle, `1` = walking). Zero in stored saves.
+    pub waypoint3_animation_category: u32,
     pub waypoint4_filled: u32,
     pub waypoint4_x: u32,
     pub waypoint4_y: u32,
     pub waypoint4_wait_time: u32,
     pub waypoint4_facing_direction: u32,
-    pub waypoint4_reserved: u32,
+    /// Animation category the NPC switches to on waypoint arrival: the value
+    /// becomes the entity state word, which indexes the sprite's animation
+    /// categories (`0` = idle, `1` = walking). Zero in stored saves.
+    pub waypoint4_animation_category: u32,
     /// Activation rectangle, first X coordinate.
     pub activation_rect_x1: u32,
     /// Activation rectangle, first Y coordinate.
@@ -545,10 +561,8 @@ pub struct NpcRecord {
 /// Extra object record (200-byte data per record)
 #[derive(Debug, Clone, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct ExtraObjectRecord {
-    /// Active render-state slot (0–2).
-    ///
-    /// The engine selects this from the object type and activation state, then
-    /// uses it to index the object's render-state table.
+    /// Active render-state slot (0–2), selected from the object type and
+    /// activation state; indexes the object's render-state table.
     pub render_state_slot: u32,
     /// Render variant selected from [`Self::render_state_slot`].
     ///
@@ -578,17 +592,19 @@ pub struct ExtraObjectRecord {
     pub interaction_state: u32,
     /// Key/requirement configuration from `ExtraRef.requires_key`.
     pub requires_key: u32,
-    /// Packed `ExtraRef.required_item` followed by its two-byte padding.
-    pub required_item_and_padding: u32,
-    /// Packed `ExtraRef.required_item2` followed by its two-byte padding.
-    pub required_item2_and_padding: u32,
+    /// Required item, stored as one packed inventory-item word (see
+    /// `ExtraRef.required_item` and [`crate::references::enums::InventoryItem`]).
+    pub required_item: u32,
+    /// Second required item, stored as one packed inventory-item word.
+    pub required_item2: u32,
     pub requirement_range_2_start: u32,
     pub requirement_range_2_end: u32,
     pub requirement_range_3_start: u32,
     pub requirement_range_3_end: u32,
     pub gold_amount: u32,
-    /// Packed `ExtraRef.loot_item` followed by its two-byte padding.
-    pub loot_item_and_padding: u32,
+    /// Loot item, stored as one packed inventory-item word (see
+    /// `ExtraRef.loot_item`).
+    pub loot_item: u32,
     pub loot_item_count: u32,
     pub additional_loot_1: u32,
     pub additional_loot_1_count: u32,
@@ -601,10 +617,10 @@ pub struct ExtraObjectRecord {
     pub is_trapped: u32,
     /// Trap spell id (record `+0x74`). See `ExtraRef`.
     pub trap_spell_id: u32,
-    /// Unassigned configuration word (record `+0x78`). Preserve verbatim.
-    pub interaction_config_reserved_1: u32,
-    /// Unassigned configuration word (record `+0x7C`). Preserve verbatim.
-    pub interaction_config_reserved_2: u32,
+    /// Padding word at record `+0x78`. Zero in all records; preserve verbatim.
+    pub padding_0x78: u32,
+    /// Padding word at record `+0x7C`. Zero in all records; preserve verbatim.
+    pub padding_0x7c: u32,
     /// Remaining interaction uses (record `+0x80`). See `ExtraRef`.
     pub use_counter: u32,
     pub interaction_event_id: u32,
@@ -626,60 +642,66 @@ pub struct ExtraObjectRecord {
     pub active_overlay_enabled: u32,
     /// Map-grid/update participation: 0=inactive, non-zero=active.
     pub map_object_active: u32,
-    /// Pending interaction latch.
-    ///
-    /// The engine sets this when activation is requested, processes the
-    /// object-specific interaction on the next update, then clears it.
+    /// Pending interaction latch, cleared after the interaction runs.
     /// Values: 0=no request, 1=activation requested.
     pub interaction_pending: u32,
 }
 
-/// A pending ground-item placement (24 bytes).
+/// A pending ground-item drop (24 bytes, `0x18`).
 ///
-/// The game creates these records when an entity drops an item. It later
-/// materializes them in one of the five ground-item sections.
+/// Written when an item is dropped. It is removed once `landing_draw_count`
+/// reaches `landing_draw_limit` (the fourth draw visit by default), when the
+/// drop is committed into the tile word.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, BinaryRecord)]
 pub struct ExtraObjectTrailerRecord {
-    /// Ground-item category: 1 weapon, 2 heal, 3 edit, 4 misc, or 5 event.
+    /// Ground-item category: 1 weapon, 2 heal, 3 edit, 4 misc/gold, 5 event.
     pub item_category: u8,
-    /// Reserved constructor byte. Preserve it verbatim.
-    pub reserved_1: u8,
-    /// Index across all five ground-item categories.
-    pub global_item_index: u16,
-    /// Number of placement attempts already made.
-    pub placement_attempt_count: u8,
-    /// Maximum placement attempts; the constructor initializes it to three.
-    pub placement_attempt_limit: u8,
-    /// These bytes are not initialized by the constructor and must be preserved.
-    pub reserved_6_7: [u8; 2],
-    /// Index into the selected category's ground-item section.
-    pub category_item_index: u32,
-    /// ID of the entity that created this pending item placement.
-    pub source_entity_id: u16,
-    /// These bytes are not initialized by the constructor and must be preserved.
-    pub reserved_14_15: [u8; 2],
-    /// Map X coordinate of the deferred item.
+    /// Padding byte at offset `0x01`.
+    pub padding_0x01: u8,
+    /// Global cross-category item id: category base (`0x000`/`0x100`/
+    /// `0x200`/`0x300`/`0x400`) plus the per-category definition id.
+    pub global_item_id: u16,
+    /// Draw visits already spent on the landing (bobbing) animation; starts
+    /// at 0.
+    pub landing_draw_count: u8,
+    /// Draw-visit limit of the landing animation; 3 by default. The commit
+    /// into the tile happens on the visit where count reaches the limit.
+    pub landing_draw_limit: u8,
+    /// Padding bytes at offsets `0x06`-`0x07`.
+    pub padding_0x06_0x07: [u8; 2],
+    /// Index of the placed definition copy in the per-category ground-item
+    /// instance table; identifies the entry that carries the tile x/y.
+    pub category_table_index: u32,
+    /// Id of the owning player.
+    pub owner_player_id: u16,
+    /// Padding bytes at offsets `0x0e`-`0x0f`.
+    pub padding_0x0e_0x0f: [u8; 2],
+    /// Drop position X (map tile coordinate).
     pub map_x: i32,
-    /// Map Y coordinate of the deferred item.
+    /// Drop position Y (map tile coordinate).
     pub map_y: i32,
 }
 
-/// Ground-item manager data after a map's extra-object records.
+/// The per-map ground-item journal block ("extra-objects trailer").
 ///
-/// Its seven-byte header contains a pending-placement count and five runtime
-/// control bytes. Including the five empty ground-item section counts, its
-/// smallest payload is 17 bytes. `tail_size` excludes its own four bytes and
-/// covers everything through the five item sections.
+/// On disk this is a byte-length-framed block: `tail_size` (u32) is the exact
+/// byte length of everything that follows — the pending-drop array, the
+/// give-item offer triple and the five ground-item section tables.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct MapExtraObjectsTrailer {
+    /// Byte size of the whole block after this field: u16 pending count +
+    /// records + 3 offer words + the five u16-counted item sections.
+    /// Validated against the actual payload on save.
     pub tail_size: u32,
+    /// Pending mid-flight ground-item drops (u16 count + `0x18`-byte records).
     pub records: Vec<ExtraObjectTrailerRecord>,
-    /// Runtime flag used while placing an item automatically.
-    pub automatic_placement_active: u8,
-    /// Runtime value used while placing an item automatically.
-    pub automatic_placement_value: u16,
-    /// Global item index used while placing an item automatically.
-    pub automatic_placement_global_item_index: u16,
+    /// Give-item offer active flag: set when a scripted drop targets an extra
+    /// object, cleared once the interaction runs.
+    pub give_offer_active: u8,
+    /// Pending target extra-object id, stored as the object id plus 700.
+    pub pending_target_object_id: u16,
+    /// Armed or used item global id, matched against keyhole ranges.
+    pub armed_item_global_id: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, BinaryRecord)]
@@ -739,8 +761,8 @@ pub struct DrawItemEditItem {
     pub defense: i16,           // 260
     pub magical_power: i16,     // 262
     pub modification_cost: i16, // 264
-    /// Reserved byte; observed as zero and not used by the game.
-    pub reserved_byte: u8, // 265
+    /// Padding byte at offset `0x108`; zero by default.
+    pub reserved_0x108: u8, // 265
     pub modifies_item: u8,      // 266
     pub additional_effect: i16, // 268
     pub map_coordinate_x: u32,  // 272
@@ -767,10 +789,12 @@ pub struct DrawItemHealItem {
     pub poison_heal: u8,         // 247
     pub cures_paralysis: u8,     // 248
     pub polimorph_heal: u8,      // 249
-    /// Reserved trailer bytes; preserve them verbatim.
-    pub reserved_trailer: [u8; 3], // 252
-    pub map_coordinate_x: u32,   // 256
-    pub map_coordinate_y: u32,   // 260
+    /// Padding byte at offset `0xf9` of the item definition.
+    pub reserved_0xf9: u8, // 252
+    /// Stock instance count from the item definition's `0xfa` word; zero by default.
+    pub stock_instance_count: u16,
+    pub map_coordinate_x: u32, // 256
+    pub map_coordinate_y: u32, // 260
     /// One-based encoded object ID used by the map's ground-item grid.
     pub ground_item_object_id: u16,
     /// Preserved bytes following the ground-item object ID.
@@ -798,19 +822,19 @@ pub struct DrawItemWeaponItem {
     pub defense: i16,             // 260
     pub magical_strength: i16,    // 262
     pub modification_budget: i16, // 264
-    /// Proc carried by the weapon; see [`crate::references::enums::WeaponProc`].
-    pub weapon_proc: i16, // 266
-    pub padding3: i16,            // 268
-    pub req_strength: i16,        // 270
-    pub padding4: i16,            // 272
-    pub req_agility: i16,         // 274
-    pub padding5: i16,            // 276
-    pub req_wisdom: i16,          // 278
-    pub padding6: i16,            // 280
-    pub padding7: i16,            // 282
-    pub padding8: i16,            // 284
-    pub map_coordinate_x: u32,    // 288
-    pub map_coordinate_y: u32,    // 292
+    /// Proc carried by the weapon, stored as the 32-bit word at offset `266`;
+    /// the proc id is its low byte. See [`crate::references::enums::WeaponProc`].
+    pub weapon_proc: i32, // 266
+    /// Strength requirement, stored as the 32-bit word at offset `270`.
+    pub req_strength: i32, // 270
+    /// Agility requirement, 32-bit word at offset `274`.
+    pub req_agility: i32, // 274
+    /// Wisdom requirement, 32-bit word at offset `278`.
+    pub req_wisdom: i32, // 278
+    /// Constitution requirement, 32-bit word at offset `282`.
+    pub req_constitution: i32, // 282
+    pub map_coordinate_x: u32,    // 286
+    pub map_coordinate_y: u32,    // 290
     /// One-based encoded object ID used by the map's ground-item grid.
     pub ground_item_object_id: u16,
     /// Preserved bytes following the ground-item object ID.

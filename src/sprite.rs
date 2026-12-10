@@ -302,7 +302,7 @@ fn ensure_sprite_archive<R: Read + Seek>(reader: &mut BufReader<R>) -> Result<()
     if magic == *b"BM" {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "BMP data uses a .spr extension; it is not a DISPEL® sprite archive",
+            "BMP data uses a .spr extension; it is not a Dispel sprite archive",
         ));
     }
     reader.seek(SeekFrom::Start(0))?;

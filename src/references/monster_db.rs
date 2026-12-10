@@ -81,7 +81,7 @@ use serde::{Deserialize, Serialize};
 /// - **Behavior**: `detection_sight_size` (aggro), `distance_range_size` (attack range), `attack_speed`
 /// - **Special**: `special_attack` with `chance` and `duration` — one
 ///   attack rider (see the field docs and `docs/files/MonsterInGame/
-///   Monster.db.md` §Special-attack rider)
+///   Monster.db.md`, section "Special-attack rider")
 ///
 /// # Special Values
 ///

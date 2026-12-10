@@ -6,6 +6,9 @@ use std::io::{Read, Write};
 /// Number of isometric viewport cells stored in each save.
 pub const MAP_VIEWPORT_CELL_COUNT: usize = 500;
 
+/// Size of one world object record in the final map block.
+const WORLD_OBJECT_RECORD_SIZE: usize = 8;
+
 /// Fixed size of the serialized map viewport state stored after the map-ID list.
 pub const MAP_VIEWPORT_STATE_SIZE: usize = 10_148;
 
@@ -19,26 +22,29 @@ pub const MAP_VIEWPORT_STATE_SIZE: usize = 10_148;
 /// has a record size of zero.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PostMapsData {
-    /// Terminator after the final map section. Known saves store zero.
-    pub map_section_terminator: u32,
+    /// World object count of the final map section. Known saves store zero.
+    pub world_object_count: u32,
+    /// Original eight-byte world object records that follow the count.
+    #[serde(default)]
+    pub world_object_bytes: Vec<u8>,
     /// Save-format version, observed as 1.45.
     pub game_version: f32,
     /// `AllMap.ini` record ID for the loaded map's resources, geometry, and presentation.
-    pub all_map_ini_id: u32,
+    pub current_allmap_id: u32,
     /// `Ref/Map.ini` record ID for the entrance and spawn configuration used to enter the map.
-    pub ref_map_ini_id: u32,
+    pub entrance_row_index: u32,
     /// Reserved save-header word; observed as zero.
-    pub reserved_header_word: u32,
+    pub avatar_layer_index: u32,
     /// Size of a MonsterRecord in the map section.
-    pub monster_block_size: u32,
+    pub monster_record_stride: u32,
     /// Size of an NpcRecord in the map section.
-    pub npc_block_size: u32,
+    pub npc_record_stride: u32,
     /// Record size for an unused map-object section; observed as zero.
-    pub unused_map_object_block_size: u32,
+    pub spell_state_stride: u32,
     /// Size of an ExtraObjectRecord in the map section.
-    pub extra_object_block_size: u32,
+    pub extra_record_stride: u32,
     /// Number of visited maps, which must match the preceding map section.
-    pub number_of_visited_maps: u32,
+    pub journal_block_count: u32,
     /// IDs of the visited maps.
     pub map_ids: Vec<u32>,
 }
@@ -46,59 +52,68 @@ pub struct PostMapsData {
 impl PostMapsData {
     pub(super) fn read_from<R: Read>(
         reader: &mut R,
-        expected_map_count: u32,
+        _header_map_count: u32,
     ) -> std::io::Result<Self> {
-        let map_section_terminator = reader.read_u32::<LittleEndian>()?;
-        let game_version = reader.read_f32::<LittleEndian>()?;
-        let all_map_ini_id = reader.read_u32::<LittleEndian>()?;
-        let ref_map_ini_id = reader.read_u32::<LittleEndian>()?;
-        let reserved_header_word = reader.read_u32::<LittleEndian>()?;
-        let monster_block_size = reader.read_u32::<LittleEndian>()?;
-        let npc_block_size = reader.read_u32::<LittleEndian>()?;
-        let unused_map_object_block_size = reader.read_u32::<LittleEndian>()?;
-        let extra_object_block_size = reader.read_u32::<LittleEndian>()?;
-        let number_of_visited_maps = reader.read_u32::<LittleEndian>()?;
-
-        if number_of_visited_maps != expected_map_count {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!(
-                    "post-maps visited-map count is {number_of_visited_maps}, expected {expected_map_count}"
-                ),
-            ));
+        let world_object_count = reader.read_u32::<LittleEndian>()?;
+        let mut world_object_bytes = Vec::new();
+        let mut record = [0u8; WORLD_OBJECT_RECORD_SIZE];
+        for _ in 0..world_object_count {
+            reader.read_exact(&mut record)?;
+            world_object_bytes.extend_from_slice(&record);
         }
+        let game_version = reader.read_f32::<LittleEndian>()?;
+        let current_allmap_id = reader.read_u32::<LittleEndian>()?;
+        let entrance_row_index = reader.read_u32::<LittleEndian>()?;
+        let avatar_layer_index = reader.read_u32::<LittleEndian>()?;
+        let monster_record_stride = reader.read_u32::<LittleEndian>()?;
+        let npc_record_stride = reader.read_u32::<LittleEndian>()?;
+        let spell_state_stride = reader.read_u32::<LittleEndian>()?;
+        let extra_record_stride = reader.read_u32::<LittleEndian>()?;
+        let journal_block_count = reader.read_u32::<LittleEndian>()?;
 
-        let mut map_ids = vec![0u32; number_of_visited_maps as usize];
-        for map_id in &mut map_ids {
-            *map_id = reader.read_u32::<LittleEndian>()?;
+        // Read map ids one at a time: the count is untrusted, so it must not
+        // drive a preallocation before the bytes are read.
+        let mut map_ids = Vec::new();
+        for _ in 0..journal_block_count {
+            map_ids.push(reader.read_u32::<LittleEndian>()?);
         }
 
         Ok(Self {
-            map_section_terminator,
+            world_object_count,
+            world_object_bytes,
             game_version,
-            all_map_ini_id,
-            ref_map_ini_id,
-            reserved_header_word,
-            monster_block_size,
-            npc_block_size,
-            unused_map_object_block_size,
-            extra_object_block_size,
-            number_of_visited_maps,
+            current_allmap_id,
+            entrance_row_index,
+            avatar_layer_index,
+            monster_record_stride,
+            npc_record_stride,
+            spell_state_stride,
+            extra_record_stride,
+            journal_block_count,
             map_ids,
         })
     }
 
     pub(super) fn write_to<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
-        writer.write_u32::<LittleEndian>(self.map_section_terminator)?;
+        if self.world_object_bytes.len()
+            != self.world_object_count as usize * WORLD_OBJECT_RECORD_SIZE
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "world object bytes do not match the stored count",
+            ));
+        }
+        writer.write_u32::<LittleEndian>(self.world_object_count)?;
+        writer.write_all(&self.world_object_bytes)?;
         writer.write_f32::<LittleEndian>(self.game_version)?;
-        writer.write_u32::<LittleEndian>(self.all_map_ini_id)?;
-        writer.write_u32::<LittleEndian>(self.ref_map_ini_id)?;
-        writer.write_u32::<LittleEndian>(self.reserved_header_word)?;
-        writer.write_u32::<LittleEndian>(self.monster_block_size)?;
-        writer.write_u32::<LittleEndian>(self.npc_block_size)?;
-        writer.write_u32::<LittleEndian>(self.unused_map_object_block_size)?;
-        writer.write_u32::<LittleEndian>(self.extra_object_block_size)?;
-        writer.write_u32::<LittleEndian>(self.number_of_visited_maps)?;
+        writer.write_u32::<LittleEndian>(self.current_allmap_id)?;
+        writer.write_u32::<LittleEndian>(self.entrance_row_index)?;
+        writer.write_u32::<LittleEndian>(self.avatar_layer_index)?;
+        writer.write_u32::<LittleEndian>(self.monster_record_stride)?;
+        writer.write_u32::<LittleEndian>(self.npc_record_stride)?;
+        writer.write_u32::<LittleEndian>(self.spell_state_stride)?;
+        writer.write_u32::<LittleEndian>(self.extra_record_stride)?;
+        writer.write_u32::<LittleEndian>(self.journal_block_count)?;
         for map_id in &self.map_ids {
             writer.write_u32::<LittleEndian>(*map_id)?;
         }
