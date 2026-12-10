@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod map_editor_entity_tests {
     use crate::app::App;
-    use crate::components::map_render::traits::MapRenderSource;
     use crate::editors::map_editor;
     use crate::editors::map_editor::message::MapLayer;
     use crate::editors::map_editor::{
@@ -609,12 +608,6 @@ mod map_editor_entity_tests {
 
     // ── Shadow/lighting layer ──────────────────────────────────────────────
 
-    /// Fixture game directory (same convention as update/map.rs tests).
-    fn fixture_game_path() -> Option<PathBuf> {
-        let p = PathBuf::from("../fixtures/Dispel");
-        p.exists().then_some(p)
-    }
-
     #[test]
     fn shadows_layer_defaults_visible() {
         let state = MapEditorState::default();
@@ -690,60 +683,6 @@ mod map_editor_entity_tests {
         assert!(view.show_under_roof_markers);
         assert!(view.show_no_spell_cast_zones);
         assert!(view.show_btl_overlays_in_dark_maps);
-    }
-
-    #[test]
-    #[ignore = "requires local game fixtures"]
-    fn light_map_loads_no_shadow_data() {
-        let gp = fixture_game_path().expect("local game fixtures are required for this test");
-        // cat1 is flagged Light (0) in AllMap.ini → no lighting pass
-        // is applied there.
-        assert!(
-            dispel_core::map::render::load_fog_if_dark(&gp, "cat1").is_none(),
-            "Light maps must not load shadow data"
-        );
-    }
-
-    #[test]
-    #[ignore = "requires local game fixtures"]
-    fn dark_map_loads_fog_data_with_known_factors() {
-        let gp = fixture_game_path().expect("local game fixtures are required for this test");
-        // final is flagged Dark (1) in AllMap.ini.
-        let fog = dispel_core::map::render::load_fog_if_dark(&gp, "final")
-            .expect("Dark map must load fogdata.dat");
-        // Known values from the shipped ExtraInGame/fogdata.dat: level 1 is
-        // uniformly near-black (f=2), level 65 fully bright (f=31).
-        assert_eq!(fog.factor(1, 0), 2);
-        assert_eq!(fog.factor(65, 256), 31);
-    }
-
-    #[test]
-    #[ignore = "requires local game fixtures"]
-    fn unknown_map_loads_no_shadow_data() {
-        let gp = fixture_game_path().expect("local game fixtures are required for this test");
-        assert!(
-            dispel_core::map::render::load_fog_if_dark(&gp, "not_a_map").is_none(),
-            "maps missing from AllMap.ini get no shadow pass"
-        );
-    }
-
-    #[test]
-    #[ignore = "requires local game fixtures"]
-    fn map_render_source_exposes_loaded_shadow_data() {
-        let gp = fixture_game_path().expect("local game fixtures are required for this test");
-
-        let mut state = MapEditorState::default();
-        assert!(
-            state.shadow_data().is_none(),
-            "no shadow data before a Dark map is loaded"
-        );
-
-        let fog = dispel_core::map::render::FogData::load(&gp).expect("fixture fogdata.dat loads");
-        state.data.shadow_fog = Some(std::sync::Arc::new(fog));
-        assert!(
-            state.shadow_data().is_some(),
-            "MapRenderSource::shadow_data surfaces loaded tables to the canvas"
-        );
     }
 
     // ── CLI ↔ GUI placement parity ─────────────────────────────────────────

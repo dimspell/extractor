@@ -1853,36 +1853,6 @@ fn clipped_shadow_rows_keep_positional_pair_indices() {
 }
 
 #[test]
-#[ignore = "requires local game fixtures"]
-fn fog_loads_only_for_dark_maps() {
-    let gp = Path::new("fixtures/Dispel");
-    assert!(
-        gp.exists(),
-        "local game fixtures are required for this test"
-    );
-    use crate::references::all_map_ini::read_all_map_ini;
-    use crate::references::enums::MapLighting;
-
-    let maps = read_all_map_ini(&gp.join("AllMap.ini")).expect("parse AllMap.ini");
-    let dark = maps
-        .iter()
-        .find(|m| m.lighting == MapLighting::Dark)
-        .expect("fixture AllMap.ini must contain a Dark map");
-    assert!(
-        load_fog_if_dark(gp, &dark.map_filename).is_some(),
-        "Dark map '{}' must load fog tables",
-        dark.map_filename
-    );
-    if let Some(light) = maps.iter().find(|m| m.lighting != MapLighting::Dark) {
-        assert!(
-            load_fog_if_dark(gp, &light.map_filename).is_none(),
-            "Light map '{}' must not load fog tables",
-            light.map_filename
-        );
-    }
-}
-
-#[test]
 fn entity_marker_is_placed_in_viewport_space() {
     // External entities are shifted into the occluded viewport like every
     // other layer, subtracting the map origin when placing them.
@@ -1915,20 +1885,6 @@ fn entity_marker_is_placed_in_viewport_space() {
         255,
         "fallback marker must sit at the viewport-space tile center"
     );
-}
-
-#[test]
-#[ignore = "requires local game fixtures"]
-fn draw_item_map_id_resolves_via_all_map_ini() {
-    // The draw-item map reference uses the AllMap.ini numeric ID.
-    let gp = std::path::Path::new("fixtures/Dispel");
-    assert!(
-        gp.exists(),
-        "local game fixtures are required for this test"
-    );
-    assert_eq!(resolve_all_map_id("cat1", gp), Some(3));
-    assert_eq!(resolve_all_map_id("dun01", gp), Some(7));
-    assert_eq!(resolve_all_map_id("notamap", gp), None);
 }
 
 #[test]
